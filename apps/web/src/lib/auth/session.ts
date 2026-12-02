@@ -89,6 +89,17 @@ export function getSession(): Promise<SessionData | null> {
   return entry.promise
 }
 
+/**
+ * The space the session acts on, or null when the user has none (or the
+ * session is not loaded). Everything space-scoped follows this id.
+ */
+export function getActiveSpaceId(
+  session: SessionData | null | undefined
+): string | null {
+  const id: unknown = session?.session.activeOrganizationId
+  return typeof id === "string" && id.length > 0 ? id : null
+}
+
 /** Forget the answer: call after signing in, signing out or verifying. */
 export function invalidateSession() {
   cached = null

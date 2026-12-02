@@ -1,0 +1,140 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useRouter } from "@tanstack/react-router"
+
+import { api, unwrap, unwrapAuth } from "@/lib/api"
+import { authClient } from "@/lib/auth/client"
+import { invalidateSession } from "@/lib/auth/session"
+import { queryKeys } from "@/lib/query-keys"
+import type {
+  AccountDeletionStep,
+  ConfirmationAction,
+} from "@/lib/spaces/types"
+
+/** Drops everything cached for the person who just left and goes to sign-in. */
+function useLeaveAccount() {
+  const queryClient = useQueryClient()
+  const router = useRouter()
+
+  return async () => {
+    invalidateSession()
+    queryClient.clear()
+    await router.navigate({ to: "/sign-in", replace: true })
+  }
+}
+
+export function useSignOut() {
+  const leave = useLeaveAccount()
+
+  return useMutation({
+    mutationFn: () => unwrapAuth(authClient.signOut()),
+    onSuccess: () => leave(),
+  })
+}
+
+/**
+ * E-mails a 6-digit code for a destructive action. Resolves with
+ * `{ cooldownSeconds }`; asking again within the cooldown fails with
+ * `COOLDOWN` (`ApiError.retryAfter` has the seconds left).
+ */
+export function useConfirmationCode() {
+  return useMutation({
+    mutationFn: (input: { action: ConfirmationAction }) =>
+      unwrap(api.api.account["confirmation-code"].$post({ json: input })),
+  })
+}
+
+/** Refreshes the session so the new name shows up everywhere. */
+function useRefreshUser() {
+  const router = useRouter()
+
+  return async () => {
+    invalidateSession()
+    await router.invalidate()
+  }
+}
+
+export function useUpdateName() {
+  const refresh = useRefreshUser()
+
+  return useMutation({
+    mutationFn: (input: { name: string }) =>
+      unwrapAuth(authClient.updateUser({ name: input.name })),
+    onSuccess: () => refresh(),
+  })
+}
+
+/** Step 1 of an e-mail change: sends a code to the NEW address. */
+export function useRequestEmailChange() {
+  return useMutation({
+    mutationFn: (input: { newEmail: string }) =>
+      unwrapAuth(authClient.emailOtp.requestEmailChange(input)),
+  })
+}
+
+/** Step 2: the code from the new address completes the change. */
+export function useChangeEmail() {
+  const refresh = useRefreshUser()
+
+  return useMutation({
+    mutationFn: (input: { newEmail: string; code: string }) =>
+      unwrapAuth(
+        authClient.emailOtp.changeEmail({
+          newEmail: input.newEmail,
+          otp: input.code,
+        })
+      ),
+    onSuccess: () => refresh(),
+  })
+}
+
+/** Wrong current password fails with `INVALID_PASSWORD`. */
+export function useChangePassword() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: {
+      currentPassword: string
+      newPassword: string
+      revokeOtherSessions: boolean
+    }) => unwrapAuth(authClient.changePassword(input)),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+  })
+}
+
+/** `token` comes from the `useSessions` rows. */
+export function useRevokeSession() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { token: string }) =>
+      unwrapAuth(authClient.revokeSession(input)),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+  })
+}
+
+export function useRevokeOtherSessions() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => unwrapAuth(authClient.revokeOtherSessions()),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessions }),
+  })
+}
+
+/**
+ * Deletes the account after the e-mailed code. `plan` must cover every owned
+ * space. On success the session is gone: the cache is dropped and the user
+ * is sent to sign-in.
+ */
+export function useDeleteAccount() {
+  const leave = useLeaveAccount()
+
+  return useMutation({
+    mutationFn: (input: { plan: AccountDeletionStep[]; code: string }) =>
+      unwrap(api.api.account.$delete({ json: input })),
+    onSuccess: () => leave(),
+  })
+}

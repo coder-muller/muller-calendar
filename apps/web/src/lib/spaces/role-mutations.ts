@@ -1,0 +1,57 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+
+import { api, unwrap } from "@/lib/api"
+import { queryKeys } from "@/lib/query-keys"
+import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+import type { PermissionMap } from "@/lib/spaces/types"
+
+/** A role change can alter labels in the members list and my own rights. */
+function useInvalidateRoles() {
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.roles(spaceId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.members(spaceId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.current(spaceId) }),
+    ])
+}
+
+export function useCreateRole() {
+  const invalidate = useInvalidateRoles()
+
+  return useMutation({
+    mutationFn: async (input: { label: string; permissions: PermissionMap }) =>
+      (await unwrap(api.api.spaces.roles.$post({ json: input }))).role,
+    onSuccess: () => invalidate(),
+  })
+}
+
+/** `id` is `SpaceRole.id` (never the owner role, whose id is null). */
+export function useUpdateRole() {
+  const invalidate = useInvalidateRoles()
+
+  return useMutation({
+    mutationFn: (input: {
+      id: string
+      label?: string
+      permissions?: PermissionMap
+    }) => {
+      const { id, ...json } = input
+      return unwrap(api.api.spaces.roles[":id"].$patch({ param: { id }, json }))
+    },
+    onSuccess: () => invalidate(),
+  })
+}
+
+/** Fails with `ROLE_IN_USE` or `ROLE_DEFAULT`; see `apiErrorMessage`. */
+export function useDeleteRole() {
+  const invalidate = useInvalidateRoles()
+
+  return useMutation({
+    mutationFn: (input: { id: string }) =>
+      unwrap(api.api.spaces.roles[":id"].$delete({ param: { id: input.id } })),
+    onSuccess: () => invalidate(),
+  })
+}
