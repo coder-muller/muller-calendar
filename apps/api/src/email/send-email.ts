@@ -9,11 +9,6 @@ function getClient(apiKey: string) {
   return client
 }
 
-/** Whether a real provider is configured; false is only allowed outside production. */
-export function isEmailConfigured() {
-  return Boolean(getEnv().RESEND_API_KEY)
-}
-
 export async function sendEmail({
   to,
   subject,
@@ -47,20 +42,16 @@ export async function sendEmail({
 }
 
 /**
- * Sends through Resend, or, without a provider outside production, prints
- * `devLog` so the console stands in for the inbox. Production without a key
- * fails loudly instead of silently dropping the message.
+ * Sends through Resend, or prints the message when `EMAIL_DELIVERY` is
+ * `console` (the env schema never allows that in production), so the API log
+ * stands in for the inbox during development.
  */
 export async function deliverEmail(
   message: { to: string; subject: string; html: string; text: string },
-  devLog: string
+  consoleLine: string
 ): Promise<void> {
-  if (!isEmailConfigured()) {
-    if (process.env.NODE_ENV === "production") {
-      console.error("[email] RESEND_API_KEY is required in production")
-      throw new Error("Could not send the email")
-    }
-    console.info(`[email] ${devLog}`)
+  if (getEnv().EMAIL_DELIVERY === "console") {
+    console.info(`[email] ${message.to} · ${message.subject} · ${consoleLine}`)
     return
   }
 

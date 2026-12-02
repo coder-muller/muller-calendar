@@ -16,6 +16,41 @@ describe("envSchema", () => {
     expect(parsed.RESEND_API_KEY).toBeUndefined()
   })
 
+  test("prints emails when no key is set, sends when one is", () => {
+    expect(envSchema.parse(valid).EMAIL_DELIVERY).toBe("console")
+    expect(
+      envSchema.parse({ ...valid, RESEND_API_KEY: "re_x" }).EMAIL_DELIVERY
+    ).toBe("resend")
+  })
+
+  test("EMAIL_DELIVERY=console wins over a key in development", () => {
+    const parsed = envSchema.parse({
+      ...valid,
+      RESEND_API_KEY: "re_x",
+      EMAIL_DELIVERY: "console",
+    })
+    expect(parsed.EMAIL_DELIVERY).toBe("console")
+  })
+
+  test("resend without a key is rejected", () => {
+    expect(
+      envSchema.safeParse({ ...valid, EMAIL_DELIVERY: "resend" }).success
+    ).toBe(false)
+  })
+
+  test("production refuses console delivery", () => {
+    expect(
+      envSchema.safeParse({ ...valid, NODE_ENV: "production" }).success
+    ).toBe(false)
+    expect(
+      envSchema.safeParse({
+        ...valid,
+        NODE_ENV: "production",
+        RESEND_API_KEY: "re_x",
+      }).success
+    ).toBe(true)
+  })
+
   test("rejects a short secret", () => {
     expect(
       envSchema.safeParse({ ...valid, BETTER_AUTH_SECRET: "short" }).success

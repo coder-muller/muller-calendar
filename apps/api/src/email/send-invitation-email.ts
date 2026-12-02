@@ -28,6 +28,6 @@ export async function sendInvitationEmail({
       html: invitationEmailHtml(input),
       text: invitationEmailText(input),
     },
-    `invitation link for ${email}: ${input.url}`
+    `invitation link: ${input.url}`
   )
 }

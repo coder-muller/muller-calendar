@@ -22,6 +22,6 @@ export async function sendConfirmationEmail({
       html: confirmationEmailHtml({ code, action }),
       text: confirmationEmailText({ code, action }),
     },
-    `${action} confirmation code for ${email}: ${code}`
+    `${action} code: ${code}`
   )
 }
