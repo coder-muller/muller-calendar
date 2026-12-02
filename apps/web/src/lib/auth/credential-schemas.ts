@@ -1,7 +1,9 @@
 import {
   OTP_LENGTH,
+  PASSWORD_DIGIT,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  PASSWORD_UPPERCASE,
 } from "api/auth-constants"
 import { z } from "zod"
 
@@ -37,6 +39,8 @@ const newPasswordSchema = z
     PASSWORD_MAX_LENGTH,
     `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres`
   )
+  .regex(PASSWORD_UPPERCASE, "A senha deve ter pelo menos uma letra maiúscula")
+  .regex(PASSWORD_DIGIT, "A senha deve ter pelo menos um número")
 
 const otpMessage = `Digite os ${OTP_LENGTH} dígitos do código`
 

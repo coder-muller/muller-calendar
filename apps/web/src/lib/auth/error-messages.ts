@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_OTP: "Código inválido ou expirado. Peça um novo código.",
   INVALID_EMAIL: "Informe um e-mail válido",
   PASSWORD_TOO_SHORT: `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres`,
+  PASSWORD_TOO_WEAK: "A senha deve ter uma letra maiúscula e um número",
   PASSWORD_TOO_LONG: `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres`,
 }
 

@@ -8,12 +8,18 @@ import * as schema from "../db/schema"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
 import {
+  isStrongPassword,
   OTP_EXPIRES_IN_SECONDS,
   OTP_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants"
 import { OTP_ROUTES } from "./mask-otp-status"
+
+const NEW_PASSWORD_ROUTES = new Set([
+  "/sign-up/email",
+  "/email-otp/reset-password",
+])
 
 function createAuth() {
   const env = getEnv()
@@ -101,6 +107,28 @@ function createAuth() {
     },
 
     hooks: {
+      /**
+       * better-auth only checks a new password's length; the composition
+       * rule (an uppercase letter and a digit) is enforced here, on the two
+       * routes that set one.
+       */
+      before: createAuthMiddleware(async (ctx) => {
+        if (!NEW_PASSWORD_ROUTES.has(ctx.path)) return
+
+        const body: unknown = ctx.body
+        if (
+          body &&
+          typeof body === "object" &&
+          "password" in body &&
+          typeof body.password === "string" &&
+          !isStrongPassword(body.password)
+        ) {
+          throw APIError.from("BAD_REQUEST", {
+            code: "PASSWORD_TOO_WEAK",
+            message: "Password needs an uppercase letter and a digit",
+          })
+        }
+      }),
       /**
        * Unknown emails always answer INVALID_OTP, so the other code errors
        * (expired, too many attempts) would reveal that an account exists.

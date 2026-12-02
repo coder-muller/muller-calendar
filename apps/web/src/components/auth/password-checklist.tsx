@@ -1,4 +1,8 @@
-import { PASSWORD_MIN_LENGTH } from "api/auth-constants"
+import {
+  PASSWORD_DIGIT,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_UPPERCASE,
+} from "api/auth-constants"
 import {
   useWatch,
   type Control,
@@ -12,7 +16,7 @@ import { IconCheck } from "@tabler/icons-react"
 
 /**
  * Live rules for a new password. It lists exactly what the schema enforces
- * (the length floor), nothing invented on top. It watches the field itself,
+ * (length, an uppercase letter, a digit), nothing invented on top. It watches the field itself,
  * so typing re-renders this list and not the form around it. The tick fades
  * in and the colours follow in 150ms.
  */
@@ -33,6 +37,8 @@ export function PasswordChecklist<T extends FieldValues>({
       label: `Pelo menos ${PASSWORD_MIN_LENGTH} caracteres`,
       met: password.length >= PASSWORD_MIN_LENGTH,
     },
+    { label: "Uma letra maiúscula", met: PASSWORD_UPPERCASE.test(password) },
+    { label: "Um número", met: PASSWORD_DIGIT.test(password) },
   ]
 
   return (
