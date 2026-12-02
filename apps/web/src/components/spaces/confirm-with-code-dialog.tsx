@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useRef, useState, type ReactNode, type RefObject } from "react"
+import { LazyMotion, domAnimation } from "motion/react"
 import { CONFIRMATION_CODE_LENGTH } from "api/spaces-shared"
 
 import { Button } from "@workspace/ui/components/button"
@@ -24,12 +19,19 @@ import { OtpCodeField } from "@/components/auth/otp-code-field"
 import { OtpStatus } from "@/components/auth/otp-status"
 import { ResendCodeButton } from "@/components/auth/resend-code-button"
 import type { ResendOutcome } from "@/components/auth/run-resend"
+import {
+  AnimatedHeight,
+  StepTransition,
+  type StepDirection,
+} from "@/components/auth/step-transition"
 import { apiErrorMessage, isApiError } from "@/lib/api"
 import { useConfirmationCode } from "@/lib/account/mutations"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import type { ConfirmationAction } from "@/lib/spaces/types"
 
-type SendState = "sending" | "sent" | "failed"
+type Step = "intro" | "code"
+
+const RECENT_CODE_NOTICE = "Enviamos um código há pouco. Use o mais recente."
 
 export type ConfirmWithCodeDialogProps = {
   open: boolean
@@ -51,15 +53,16 @@ export type ConfirmWithCodeDialogProps = {
    * The dialog closes when it resolves.
    */
   onConfirm: (input: { code: string; confirmName?: string }) => Promise<unknown>
-  /** Extra content between the explanation and the code (choices, a list). */
+  /** Extra content under the explanation, on the first step (choices, a list). */
   children?: ReactNode
 }
 
 /**
- * The one confirmation for destructive actions: it explains the consequence,
- * e-mails a 6-digit code the moment it opens, and asks for that code (and,
- * when `confirmName` is set, the name) before the confirm button enables.
- * Not auto-submitted on the last digit, because the action cannot be undone.
+ * The one confirmation for destructive actions, in two steps. First it
+ * explains the consequence and, when `confirmName` is set, asks for the name;
+ * "Enviar código" is what e-mails the 6-digit code, so nothing is sent before
+ * the person has decided. Then it asks for that code. Not auto-submitted on
+ * the last digit, because the action cannot be undone.
  */
 export function ConfirmWithCodeDialog({
   open,
@@ -80,20 +83,20 @@ export function ConfirmWithCodeDialog({
     >
       <DialogContent
         showCloseButton={!pending}
-        // The name field comes first when asked for; otherwise the code.
-        initialFocus={() =>
-          rest.confirmName ? nameRef.current : codeRef.current
-        }
+        // The name field comes first when asked for; otherwise the default.
+        initialFocus={() => nameRef.current}
         className="sm:max-w-md"
       >
-        <ConfirmBody
-          {...rest}
-          pending={pending}
-          setPending={setPending}
-          nameRef={nameRef}
-          codeRef={codeRef}
-          close={() => onOpenChange(false)}
-        />
+        <LazyMotion features={domAnimation} strict>
+          <ConfirmBody
+            {...rest}
+            pending={pending}
+            setPending={setPending}
+            nameRef={nameRef}
+            codeRef={codeRef}
+            close={() => onOpenChange(false)}
+          />
+        </LazyMotion>
       </DialogContent>
     </Dialog>
   )
@@ -121,65 +124,81 @@ function ConfirmBody({
 }) {
   const user = useSessionUser()
   const sender = useConfirmationCode()
-  const [sendState, setSendState] = useState<SendState>("sending")
+  const [step, setStep] = useState<Step>("intro")
+  const [direction, setDirection] = useState<StepDirection>(1)
   const [code, setCode] = useState("")
   const [name, setName] = useState("")
+  const [cooldown, setCooldown] = useState<number | undefined>(undefined)
   const [rejected, setRejected] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const requested = useRef(false)
 
+  const sending = sender.isPending
   const nameOk = !confirmName || name.trim() === confirmName.expected.trim()
-  const ready = code.length === CONFIRMATION_CODE_LENGTH && nameOk && !pending
+  const ready = code.length === CONFIRMATION_CODE_LENGTH && !pending
 
-  // The code goes out once per opening (StrictMode runs effects twice).
-  useEffect(() => {
-    if (requested.current) return
-    requested.current = true
-
-    sender.mutate(
-      { action },
-      {
-        onSuccess: () => setSendState("sent"),
-        onError: (failure) => {
-          // A code sent a moment ago is still valid: carry on with that one.
-          if (isApiError(failure) && failure.code === "COOLDOWN") {
-            setSendState("sent")
-            setNotice("Enviamos um código há pouco. Use o mais recente.")
-            return
-          }
-          setSendState("failed")
-          setError(
-            apiErrorMessage(
-              failure,
-              "Não foi possível enviar o código. Toque em Reenviar código."
-            )
-          )
-        },
-      }
+  function go(next: Step, dir: StepDirection) {
+    setDirection(dir)
+    setStep(next)
+    // Focus follows the step once its pane is on screen.
+    requestAnimationFrame(() =>
+      (next === "code" ? codeRef : nameRef).current?.focus()
     )
-  }, [action, sender])
+  }
+
+  async function sendCode() {
+    if (!nameOk || sending) return
+
+    setSendError(null)
+
+    try {
+      const result = await sender.mutateAsync({ action })
+      setCooldown(result.cooldownSeconds)
+      setNotice(null)
+      go("code", 1)
+    } catch (failure) {
+      // A code sent a moment ago is still valid: carry on with that one.
+      if (isApiError(failure) && failure.code === "COOLDOWN") {
+        setCooldown(failure.retryAfter)
+        setNotice(RECENT_CODE_NOTICE)
+        go("code", 1)
+        return
+      }
+      setSendError(
+        apiErrorMessage(
+          failure,
+          "Não foi possível enviar o código. Tente novamente."
+        )
+      )
+    }
+  }
 
   async function resend(): Promise<ResendOutcome> {
     try {
-      await sender.mutateAsync({ action })
-      setSendState("sent")
+      const result = await sender.mutateAsync({ action })
       setError(null)
       setRejected(false)
       setCode("")
       setNotice("Enviamos um novo código.")
       codeRef.current?.focus()
-      return { sent: true }
+      return { sent: true, cooldownSeconds: result.cooldownSeconds }
     } catch (failure) {
-      const rateLimited = isApiError(failure) && failure.code === "COOLDOWN"
-      return {
-        sent: false,
-        rateLimited,
-        message: apiErrorMessage(
-          failure,
-          "Não foi possível reenviar o código. Tente novamente."
-        ),
+      if (isApiError(failure) && failure.code === "COOLDOWN") {
+        setNotice(RECENT_CODE_NOTICE)
+        return {
+          sent: false,
+          rateLimited: true,
+          retryAfter: failure.retryAfter,
+          message: RECENT_CODE_NOTICE,
+        }
       }
+      const message = apiErrorMessage(
+        failure,
+        "Não foi possível reenviar o código. Tente novamente."
+      )
+      setError(message)
+      return { sent: false, rateLimited: false, message }
     }
   }
 
@@ -209,6 +228,14 @@ function ConfirmBody({
     }
   }
 
+  function back() {
+    setCode("")
+    setRejected(false)
+    setError(null)
+    setNotice(null)
+    go("intro", -1)
+  }
+
   const statusId = "confirm-code-status"
 
   return (
@@ -216,114 +243,143 @@ function ConfirmBody({
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        void confirm()
+        if (step === "intro") void sendCode()
+        else void confirm()
       }}
       className="grid gap-6"
     >
-      <DialogHeader>
-        <DialogTitle className="text-base leading-snug text-balance">
-          {title}
-        </DialogTitle>
-        <DialogDescription className="text-pretty">
-          {description}
-        </DialogDescription>
-      </DialogHeader>
+      <AnimatedHeight>
+        <StepTransition stepKey={step} direction={direction}>
+          {step === "intro" ? (
+            <div className="grid gap-5">
+              <DialogHeader>
+                <DialogTitle className="text-base leading-snug text-balance">
+                  {title}
+                </DialogTitle>
+                <DialogDescription className="text-pretty">
+                  {description}
+                </DialogDescription>
+              </DialogHeader>
 
-      {children}
+              {children}
 
-      <div className="grid gap-5">
-        {confirmName ? (
-          <Field className="gap-1.5">
-            <FieldLabel
-              htmlFor="confirm-name"
-              className="text-xs text-muted-foreground"
-            >
-              {confirmName.label ?? "Digite o nome para confirmar"}
-            </FieldLabel>
-            <Input
-              id="confirm-name"
-              ref={nameRef}
-              value={name}
-              disabled={pending}
-              autoComplete="off"
-              placeholder={confirmName.expected}
-              onChange={(event) => setName(event.target.value)}
-              className="h-11 rounded-lg px-3.5"
-            />
-          </Field>
-        ) : null}
+              {confirmName ? (
+                <Field className="gap-1.5">
+                  <FieldLabel
+                    htmlFor="confirm-name"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {confirmName.label ?? "Digite o nome para confirmar"}
+                  </FieldLabel>
+                  <Input
+                    id="confirm-name"
+                    ref={nameRef}
+                    value={name}
+                    disabled={sending}
+                    autoComplete="off"
+                    placeholder={confirmName.expected}
+                    onChange={(event) => setName(event.target.value)}
+                    className="h-11 rounded-lg px-3.5 max-md:text-base"
+                  />
+                </Field>
+              ) : null}
 
-        <Field className="gap-3">
-          <FieldLabel
-            htmlFor="confirm-code"
-            className="text-sm font-normal text-pretty"
-          >
-            {sendState === "failed" ? (
-              "Peça um código para continuar."
-            ) : (
-              <>
-                Digite o código de {CONFIRMATION_CODE_LENGTH} dígitos que
-                enviamos para{" "}
-                <span className="font-medium [overflow-wrap:anywhere]">
-                  {user?.email ?? "o seu e-mail"}
-                </span>
-                .
-              </>
-            )}
-          </FieldLabel>
-          <OtpCodeField
-            id="confirm-code"
-            inputRef={codeRef}
-            value={code}
-            disabled={pending}
-            invalid={rejected}
-            aria-describedby={statusId}
-            onChange={(next) => {
-              setCode(next)
-              setRejected(false)
-              setError(null)
-              setNotice(null)
-            }}
-          />
-          <OtpStatus
-            id={statusId}
-            notice={sendState === "sending" ? "Enviando o código…" : notice}
-            error={error ? { message: error } : undefined}
-          />
-          {sendState === "sending" ? null : (
-            <div className="flex justify-center">
-              <ResendCodeButton
-                onResend={resend}
-                startCoolingDown={sendState === "sent"}
-                disabled={pending}
-              />
+              {sendError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {sendError}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="grid gap-5">
+              <DialogHeader>
+                <DialogTitle className="text-base leading-snug text-balance">
+                  {title}
+                </DialogTitle>
+                <DialogDescription className="text-pretty">
+                  Digite o código de {CONFIRMATION_CODE_LENGTH} dígitos que
+                  enviamos para{" "}
+                  <strong className="font-medium [overflow-wrap:anywhere] text-foreground">
+                    {user?.email ?? "o seu e-mail"}
+                  </strong>
+                  .
+                </DialogDescription>
+              </DialogHeader>
+
+              <Field className="gap-3">
+                <FieldLabel htmlFor="confirm-code" className="sr-only">
+                  Código de {CONFIRMATION_CODE_LENGTH} dígitos
+                </FieldLabel>
+                <OtpCodeField
+                  id="confirm-code"
+                  inputRef={codeRef}
+                  value={code}
+                  disabled={pending}
+                  invalid={rejected}
+                  aria-describedby={statusId}
+                  onChange={(next) => {
+                    setCode(next)
+                    setRejected(false)
+                    setError(null)
+                    setNotice(null)
+                  }}
+                />
+                <OtpStatus
+                  id={statusId}
+                  notice={notice}
+                  error={error ? { message: error } : undefined}
+                />
+                <div className="flex justify-center">
+                  <ResendCodeButton
+                    onResend={resend}
+                    initialSeconds={cooldown}
+                    disabled={pending}
+                  />
+                </div>
+              </Field>
             </div>
           )}
-        </Field>
-      </div>
+        </StepTransition>
+      </AnimatedHeight>
 
       <DialogFooter>
         <Button
+          key={`secondary-${step}`}
           type="button"
           variant="outline"
           size="lg"
           className="h-11 rounded-lg sm:h-10"
-          disabled={pending}
-          onClick={close}
+          disabled={pending || sending}
+          onClick={step === "intro" ? close : back}
         >
-          Cancelar
+          {step === "intro" ? "Cancelar" : "Voltar"}
         </Button>
-        <Button
-          type="submit"
-          variant="destructive"
-          size="lg"
-          className="h-11 rounded-lg sm:h-10"
-          disabled={!ready}
-          aria-busy={pending || undefined}
-        >
-          {pending ? <Spinner role="presentation" aria-hidden /> : null}
-          {confirmLabel}
-        </Button>
+        {step === "intro" ? (
+          <Button
+            key="send"
+            type="submit"
+            size="lg"
+            className="h-11 rounded-lg sm:h-10"
+            disabled={!nameOk || sending}
+            aria-busy={sending || undefined}
+          >
+            {sending ? <Spinner role="presentation" aria-hidden /> : null}
+            Enviar código
+          </Button>
+        ) : (
+          <Button
+            key="confirm"
+            type="submit"
+            variant="destructive"
+            size="lg"
+            className="h-11 rounded-lg sm:h-10"
+            disabled={!ready}
+            aria-busy={pending || undefined}
+          >
+            {pending ? <Spinner role="presentation" aria-hidden /> : null}
+            {confirmLabel}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   )
