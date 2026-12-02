@@ -17,16 +17,25 @@ function useLeaveAccount() {
 
   return async () => {
     invalidateSession()
-    queryClient.clear()
+    // Stop what the old user still has in flight before it answers 403.
+    await queryClient.cancelQueries()
     await router.navigate({ to: "/sign-in", replace: true })
+    // Only now: while the old screen was mounted, clearing would make its
+    // observers fetch again, as nobody.
+    queryClient.clear()
   }
 }
 
 export function useSignOut() {
+  const queryClient = useQueryClient()
   const leave = useLeaveAccount()
 
   return useMutation({
-    mutationFn: () => unwrapAuth(authClient.signOut()),
+    mutationFn: async () => {
+      // Nothing of the old user may start (or finish) once the session is gone.
+      await queryClient.cancelQueries()
+      return unwrapAuth(authClient.signOut())
+    },
     onSuccess: () => leave(),
   })
 }
