@@ -251,7 +251,7 @@ function Pending({
           <span className="text-sm text-pretty [overflow-wrap:anywhere] text-muted-foreground sm:text-base">
             {preview.inviterName
               ? `${preview.inviterName} convidou você para`
-              : "Você foi convidado para"}
+              : "Você recebeu um convite para"}
           </span>
           <span className="text-2xl font-semibold text-balance [overflow-wrap:anywhere] sm:text-[1.75rem]">
             {spaceName}
@@ -399,11 +399,15 @@ function Answer({
             error={declineError ? { message: declineError } : undefined}
           />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={reject.isPending}>
+            <AlertDialogCancel
+              disabled={reject.isPending}
+              size="lg"
+              className="h-11 rounded-lg sm:h-10"
+            >
               Voltar
             </AlertDialogCancel>
             <SubmitButton
-              className="sm:w-auto"
+              className="sm:h-10 sm:w-auto"
               pending={reject.isPending}
               onClick={() => void onDecline()}
             >
@@ -444,6 +448,7 @@ function WrongAccount({
     }
 
     invalidateSession()
+    await queryClient.cancelQueries()
     queryClient.clear()
     await navigate({
       to: "/sign-in",

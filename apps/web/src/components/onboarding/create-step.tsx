@@ -77,7 +77,7 @@ function LogoPreview({ name, logo }: { name: string; logo: string }) {
 
 /**
  * "Crie seu espaço": the name, with the logo taking shape as it is typed.
- * The logo starts as a random DiceBear squircle; "Sortear" swaps it and
+ * The logo starts as a random DiceBear squircle; "Sortear logo" swaps it and
  * "Personalizar logo" opens the URL field for people who have their own.
  */
 export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
@@ -154,7 +154,7 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
               >
                 <IconDice5 />
               </m.span>
-              Sortear
+              Sortear logo
             </Button>
             <Button
               type="button"

@@ -19,7 +19,7 @@ const schema = z.object({ name: spaceNameSchema })
 
 /**
  * Name and logo of a new space. The logo starts as a random DiceBear
- * squircle (the default for every space) and "Sortear outro" draws another;
+ * squircle (the default for every space) and "Sortear logo" draws another;
  * a custom URL is edited later in the space settings. On success the space
  * is already active: `onCreated` decides where to go next.
  */
@@ -90,7 +90,7 @@ export function CreateSpaceForm({
             onClick={() => setLogo(randomSpaceLogo())}
           >
             <IconDice5 aria-hidden />
-            Sortear outro logo
+            Sortear logo
           </Button>
           <p className="text-xs text-muted-foreground">
             Você pode trocar o logo depois.

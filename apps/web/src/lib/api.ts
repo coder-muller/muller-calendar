@@ -138,11 +138,11 @@ const API_MESSAGES: Record<string, string> = {
   ROLE_IN_USE: "Há membros ou convites usando este cargo. Troque-os antes.",
   ROLE_DEFAULT: "Os cargos padrão não podem ser excluídos.",
   CANNOT_CHANGE_OWNER: "O dono do espaço não pode ser alterado.",
-  CANNOT_REMOVE_SELF: "Você não pode remover a si mesmo. Use Sair do espaço.",
+  CANNOT_REMOVE_SELF: "Para sair, use Sair do espaço.",
   INVALID_CODE: "Código inválido ou expirado. Peça um novo código.",
   COOLDOWN: "Aguarde um instante para pedir um novo código.",
   NAME_MISMATCH: "O nome digitado não confere com o do espaço.",
-  PLAN_INCOMPLETE: "Escolha o que fazer com cada espaço de que você é dono.",
+  PLAN_INCOMPLETE: "Escolha o que fazer com cada espaço que é seu.",
   NETWORK: NETWORK_ERROR,
 }
 
@@ -167,7 +167,7 @@ const AUTH_MESSAGES: Record<string, string> = {
   USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION:
     "Você não faz mais parte deste espaço.",
   YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER:
-    "Você é o único dono. Transfira o espaço antes de sair.",
+    "Só você tem a propriedade do espaço. Transfira-a antes de sair.",
 }
 
 function lookup(table: Record<string, string>, code: string) {

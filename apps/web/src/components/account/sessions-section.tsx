@@ -46,7 +46,7 @@ export function SessionsSection() {
       await revokeOthers.mutateAsync()
       setConfirmOpen(false)
       headingRef.current?.focus()
-      toast.success("Os outros dispositivos foram desconectados.")
+      toast.success("Outras sessões encerradas.")
     } catch (failure) {
       toast.error(
         apiErrorMessage(
@@ -60,7 +60,7 @@ export function SessionsSection() {
   return (
     <section
       aria-labelledby="account-sessions-title"
-      className="rounded-xl border bg-card text-card-foreground"
+      className="overflow-hidden rounded-xl border bg-card text-card-foreground"
     >
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div className="flex flex-col gap-1">
@@ -73,7 +73,7 @@ export function SessionsSection() {
             Sessões
           </h2>
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            Onde você está conectado. Encerre as que não reconhece.
+            Onde sua conta está aberta. Encerre as que não reconhece.
           </p>
         </div>
         {others.length > 0 ? (
@@ -197,6 +197,7 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
     try {
       await revoke.mutateAsync({ token: session.token })
       neighbour?.focus()
+      toast.success("Sessão encerrada.")
     } catch (failure) {
       toast.error(
         apiErrorMessage(

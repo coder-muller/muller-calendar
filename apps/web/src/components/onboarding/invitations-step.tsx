@@ -86,7 +86,11 @@ export function InvitationsStep({
 
   return (
     <OnboardingPane
-      title="Você foi convidado"
+      title={
+        invitations.length === 1
+          ? "Você recebeu um convite"
+          : "Você recebeu convites"
+      }
       description={
         invitations.length === 1
           ? "Entre no espaço que está esperando por você."

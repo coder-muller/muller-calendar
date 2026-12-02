@@ -129,7 +129,7 @@ export function DangerSection() {
           }}
           action="delete-account"
           title="Excluir sua conta?"
-          description="Sua conta e seus dados serão apagados para sempre. Para confirmar, digite seu e-mail e o código que enviamos."
+          description="Sua conta e seus dados serão apagados para sempre. Digite seu e-mail para receber o código de confirmação."
           confirmLabel="Excluir conta"
           confirmName={
             user
@@ -171,9 +171,10 @@ function PlanDialog({
             O que fazer com seus espaços?
           </DialogTitle>
           <DialogDescription className="text-pretty">
-            Você é dono{" "}
-            {spaces.length === 1 ? "deste espaço" : "destes espaços"}. Transfira
-            para outro membro ou exclua junto com a conta.
+            {spaces.length === 1
+              ? "Este espaço é seu"
+              : "Estes espaços são seus"}
+            . Transfira para outro membro ou exclua junto com a conta.
           </DialogDescription>
         </DialogHeader>
 
