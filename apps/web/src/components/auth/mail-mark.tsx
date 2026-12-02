@@ -13,7 +13,8 @@ export function MailMark({ className }: { className?: string }) {
       strokeWidth={1.25}
       strokeLinejoin="round"
       aria-hidden
-      className={cn("h-14 w-auto", className)}
+      // The shadow lifts the card-on-page fills, which alone read as almost blank.
+      className={cn("h-14 w-auto drop-shadow-sm", className)}
     >
       {/* Back flap, open. */}
       <path d="M9 29 36 7l27 22Z" className="fill-muted stroke-border" />
@@ -47,6 +48,16 @@ export function MailMark({ className }: { className?: string }) {
         strokeWidth={1.5}
         strokeLinecap="round"
         className="stroke-border"
+      />
+      {/* The Agora mark embossed in the fold: the day, cut by the now line. */}
+      <circle cx="36" cy="42" r="4.5" className="fill-muted-foreground/35" />
+      <rect
+        x="31"
+        y="42.7"
+        width="7"
+        height="0.8"
+        rx="0.4"
+        className="fill-card"
       />
     </svg>
   )
