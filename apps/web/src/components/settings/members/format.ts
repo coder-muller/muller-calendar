@@ -30,8 +30,9 @@ export function formatExpiry(iso: string, now = Date.now()): string {
   if (left < HOUR) {
     return RELATIVE.format(Math.max(1, Math.round(left / MINUTE)), "minute")
   }
-  if (left < DAY) return RELATIVE.format(Math.floor(left / HOUR), "hour")
-  return RELATIVE.format(Math.floor(left / DAY), "day")
+  // Rounded, so a fresh 7-day invite reads "7 dias", not "6".
+  if (left < DAY) return RELATIVE.format(Math.round(left / HOUR), "hour")
+  return RELATIVE.format(Math.round(left / DAY), "day")
 }
 
 /** Case and accent insensitive, so "joao" finds "João". */
