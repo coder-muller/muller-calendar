@@ -44,7 +44,9 @@ export function RolesPage() {
   const data = roles.data
 
   const owner = data?.roles.filter((role) => role.isOwner) ?? []
-  const defaults = data?.roles.filter((role) => role.isDefault) ?? []
+  // The API also marks the owner as default; it is listed once, above.
+  const defaults =
+    data?.roles.filter((role) => role.isDefault && !role.isOwner) ?? []
   const custom =
     data?.roles.filter((role) => !role.isOwner && !role.isDefault) ?? []
 
