@@ -207,13 +207,18 @@ function PasswordStep({
       <FieldGroup className="gap-2">
         <TextField
           id="reset-password"
+          hintIds="reset-password-rules"
           label="Nova senha"
           password
           autoComplete="new-password"
           error={errors.password ?? errors.root}
           {...form.register("password")}
         />
-        <PasswordChecklist control={form.control} name="password" />
+        <PasswordChecklist
+          id="reset-password-rules"
+          control={form.control}
+          name="password"
+        />
       </FieldGroup>
 
       {/* No way back to the code: it was accepted, so going back would only

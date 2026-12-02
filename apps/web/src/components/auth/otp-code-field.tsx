@@ -75,23 +75,13 @@ export function OtpCodeField({
       >
         <InputOTPGroup className="flex-1">
           {FIRST_GROUP.map((index) => (
-            <InputOTPSlot
-              key={index}
-              index={index}
-              aria-invalid={invalid || undefined}
-              className={SLOT_CLASS}
-            />
+            <InputOTPSlot key={index} index={index} className={SLOT_CLASS} />
           ))}
         </InputOTPGroup>
         <InputOTPSeparator />
         <InputOTPGroup className="flex-1">
           {SECOND_GROUP.map((index) => (
-            <InputOTPSlot
-              key={index}
-              index={index}
-              aria-invalid={invalid || undefined}
-              className={SLOT_CLASS}
-            />
+            <InputOTPSlot key={index} index={index} className={SLOT_CLASS} />
           ))}
         </InputOTPGroup>
       </InputOTP>

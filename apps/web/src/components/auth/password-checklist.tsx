@@ -17,9 +17,12 @@ import { IconCheck } from "@tabler/icons-react"
  * in and the colours follow in 150ms.
  */
 export function PasswordChecklist<T extends FieldValues>({
+  id,
   control,
   name,
 }: {
+  /** Referenced by the password input's `aria-describedby`. */
+  id: string
   control: Control<T>
   name: FieldPath<T>
 }) {
@@ -33,7 +36,11 @@ export function PasswordChecklist<T extends FieldValues>({
   ]
 
   return (
-    <ul aria-label="Requisitos da senha" className="flex flex-col gap-1">
+    <ul
+      id={id}
+      aria-label="Requisitos da senha"
+      className="flex flex-col gap-1"
+    >
       {rules.map(({ label, met }) => (
         <li
           key={label}

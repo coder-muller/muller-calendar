@@ -22,6 +22,8 @@ type TextFieldProps = Omit<ComponentProps<typeof Input>, "id"> & {
   /** Sits on the right of the label, e.g. "Esqueci a senha". */
   labelAction?: ReactNode
   description?: ReactNode
+  /** Ids of hints rendered outside the field, e.g. the password checklist. */
+  hintIds?: string
   error?: FieldErrorLike
   password?: boolean
 }
@@ -37,6 +39,7 @@ export function TextField({
   hideLabel,
   labelAction,
   description,
+  hintIds,
   error,
   password,
   type = "text",
@@ -46,7 +49,11 @@ export function TextField({
   const descriptionId = `${id}-description`
   const errorId = `${id}-error`
   const describedBy =
-    [error?.message ? errorId : null, description ? descriptionId : null]
+    [
+      error?.message ? errorId : null,
+      description ? descriptionId : null,
+      hintIds ?? null,
+    ]
       .filter(Boolean)
       .join(" ") || undefined
 

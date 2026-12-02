@@ -151,13 +151,18 @@ function SignUpFields({
           <div className="flex flex-col gap-2">
             <TextField
               id="sign-up-password"
+              hintIds="sign-up-password-rules"
               label="Senha"
               password
               autoComplete="new-password"
               error={errors.password}
               {...form.register("password")}
             />
-            <PasswordChecklist control={form.control} name="password" />
+            <PasswordChecklist
+              id="sign-up-password-rules"
+              control={form.control}
+              name="password"
+            />
           </div>
           <FormError error={errors.root} />
         </FieldGroup>
