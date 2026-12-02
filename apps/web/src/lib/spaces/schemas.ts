@@ -32,7 +32,7 @@ export const spaceLogoSchema = z
     } catch {
       return false
     }
-  }, "Informe um endereço de imagem válido, começando com https://")
+  }, "Informe um endereço de logo válido, começando com https://")
 
 export const roleLabelSchema = z
   .string("Informe o nome do cargo")
@@ -59,7 +59,7 @@ const inviteEmailsSchema = z
   )
   .refine(
     (emails) => emails.every(isValidEmail),
-    "Corrija ou remova os e-mails marcados em vermelho"
+    "Corrija ou remova os e-mails inválidos"
   )
 
 export const inviteSchema = z.object({

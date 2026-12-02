@@ -1,9 +1,10 @@
-import { useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 
 import { invalidateSession } from "@/lib/auth/session"
 import { queryKeys } from "@/lib/query-keys"
+import { setSpaceChangedHandler } from "@/lib/spaces/space-header"
 
 /**
  * Call after anything that changes which space is active or which spaces I
@@ -26,4 +27,25 @@ export function useRefreshSpaces() {
       queryClient.invalidateQueries({ queryKey: queryKeys.ownedSpaces }),
     ])
   }, [queryClient, router])
+}
+
+/**
+ * Mount once in the signed-in layout: a 409 `SPACE_CHANGED` from any
+ * `/api/spaces/*` call (another tab switched spaces) refreshes the spaces,
+ * re-running the guards, instead of showing an error.
+ */
+export function useSpaceChangedRefresh() {
+  const refresh = useRefreshSpaces()
+  const running = useRef(false)
+
+  useEffect(() => {
+    setSpaceChangedHandler(() => {
+      if (running.current) return
+      running.current = true
+      void refresh().finally(() => {
+        running.current = false
+      })
+    })
+    return () => setSpaceChangedHandler(null)
+  }, [refresh])
 }

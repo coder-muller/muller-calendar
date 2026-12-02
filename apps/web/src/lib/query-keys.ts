@@ -12,8 +12,10 @@ export const queryKeys = {
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,
-  /** Invitations sent to my e-mail (better-auth `listUserInvitations`). */
+  /** Invitations sent to my e-mail (`GET /api/account/invitations`). */
   myInvitations: ["invitations", "mine"] as const,
+  /** The public preview behind an invite link. */
+  invitation: (invitationId: string) => ["invitation", invitationId] as const,
 
   ownedSpaces: ["account", "owned-spaces"] as const,
   sessions: ["account", "sessions"] as const,

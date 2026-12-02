@@ -112,6 +112,16 @@ export type AccountDeletionStep =
 
 export type TransferAfter = { type: "keep"; role: string } | { type: "leave" }
 
+/** An invitation addressed to me: `GET /api/account/invitations`. */
+export type MyInvitation = {
+  id: string
+  space: { id: string; name: string; logo: string | null }
+  /** Real label, custom roles included. */
+  roleLabel: string
+  inviterName: string
+  expiresAt: string
+}
+
 /** `GET /api/invitations/:id` (public). */
 export type InvitationPreview = {
   status:

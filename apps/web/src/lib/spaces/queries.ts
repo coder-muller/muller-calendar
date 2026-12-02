@@ -8,6 +8,7 @@ import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import type {
   CurrentSpace,
   InvitationPreview,
+  MyInvitation,
   SpaceMembers,
   SpaceRoles,
 } from "@/lib/spaces/types"
@@ -57,12 +58,13 @@ export function useMySpaces() {
 export function useMyInvitations() {
   return useQuery({
     queryKey: queryKeys.myInvitations,
-    queryFn: () => unwrapAuth(authClient.organization.listUserInvitations()),
+    queryFn: async (): Promise<MyInvitation[]> => {
+      const { invitations } = await unwrap(api.api.account.invitations.$get())
+      return invitations
+    },
     select: (invitations) =>
       invitations.filter(
-        (invitation) =>
-          invitation.status === "pending" &&
-          new Date(invitation.expiresAt).getTime() > Date.now()
+        (invitation) => new Date(invitation.expiresAt).getTime() > Date.now()
       ),
   })
 }
@@ -70,7 +72,7 @@ export function useMyInvitations() {
 /** What the public invite page shows. Works signed in or out. */
 export function useInvitationPreview(invitationId: string) {
   return useQuery({
-    queryKey: ["invitation", invitationId] as const,
+    queryKey: queryKeys.invitation(invitationId),
     queryFn: (): Promise<InvitationPreview> =>
       unwrap(api.api.invitations[":id"].$get({ param: { id: invitationId } })),
     // Someone may open the link twice; the status must be current.
@@ -97,8 +99,3 @@ export function useCan<R extends PermissionResource>(
   const { data } = useCurrentSpace()
   return can(data?.me, resource, action)
 }
-
-/** An invitation addressed to my e-mail, as `listUserInvitations` returns it. */
-export type MyInvitation = NonNullable<
-  ReturnType<typeof useMyInvitations>["data"]
->[number]

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react"
 
-import { isApiError } from "@/lib/api"
+import { apiErrorMessage, isApiError, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { useCurrentSpace } from "@/lib/spaces/queries"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
+import { toast } from "@/lib/toast"
 
 /** The session points at a space I no longer belong to (removed, or deleted). */
 const STALE_SPACE_CODES = new Set(["NO_ACTIVE_SPACE", "FORBIDDEN", "NOT_FOUND"])
@@ -26,8 +27,17 @@ export function useSpaceRecovery() {
 
     void (async () => {
       try {
-        await authClient.organization.setActive({ organizationId: null })
+        await unwrapAuth(
+          authClient.organization.setActive({ organizationId: null })
+        )
         await refresh()
+      } catch (failure) {
+        toast.error(
+          apiErrorMessage(
+            failure,
+            "Não foi possível voltar para seus espaços. Atualize a página."
+          )
+        )
       } finally {
         running.current = false
       }

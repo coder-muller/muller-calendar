@@ -3,9 +3,44 @@ import { hc } from "hono/client"
 import type { AppType } from "api/client"
 
 import { NETWORK_ERROR } from "@/lib/auth/error-messages"
+import {
+  getBelievedSpaceId,
+  notifySpaceChanged,
+  SPACE_HEADER,
+} from "@/lib/spaces/space-header"
+
+function pathOf(input: Parameters<typeof fetch>[0]): string {
+  const url =
+    typeof input === "string"
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url
+  try {
+    return new URL(url, window.location.origin).pathname
+  } catch {
+    return ""
+  }
+}
+
+/** Adds `x-space-id` to every `/api/spaces/*` call. */
+const fetchWithSpace: typeof fetch = (input, init) => {
+  const spaceId = getBelievedSpaceId()
+  if (!spaceId || !pathOf(input).startsWith("/api/spaces/")) {
+    return fetch(input, init)
+  }
+
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined)
+  )
+  headers.set(SPACE_HEADER, spaceId)
+  return fetch(input, { ...init, headers })
+}
 
 /** Typed RPC client for the custom routes (`/api/spaces/*`, `/api/account/*`). */
-export const api = hc<AppType>("/")
+export const api = hc<AppType>("/", { fetch: fetchWithSpace })
+
+const SPACE_CHANGED = "SPACE_CHANGED"
 
 /** Every failed call, from our routes or from better-auth, ends up as this. */
 export class ApiError extends Error {
@@ -85,6 +120,9 @@ export async function unwrap<R extends Response>(
       isRecord(body) && typeof body.retryAfter === "number"
         ? body.retryAfter
         : undefined
+
+    // Another tab or device switched spaces: refresh instead of showing an error.
+    if (response.status === 409 && code === SPACE_CHANGED) notifySpaceChanged()
 
     throw new ApiError(
       code || `HTTP_${response.status}`,
@@ -181,6 +219,9 @@ function lookup(table: Record<string, string>, code: string) {
  */
 export function apiErrorMessage(error: unknown, fallback: string): string {
   if (!isApiError(error)) return fallback
+
+  // Handled by refreshing spaces; there is nothing to tell the person.
+  if (error.code === SPACE_CHANGED) return ""
 
   const known =
     lookup(API_MESSAGES, error.code) ?? lookup(AUTH_MESSAGES, error.code)

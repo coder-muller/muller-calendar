@@ -52,13 +52,20 @@ export function useConfirmationCode() {
   })
 }
 
-/** Refreshes the session so the new name shows up everywhere. */
+/**
+ * Refreshes the session so the new name or e-mail shows up everywhere,
+ * members lists included (they show my name and e-mail too).
+ */
 function useRefreshUser() {
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   return async () => {
     invalidateSession()
-    await router.invalidate()
+    await Promise.all([
+      router.invalidate(),
+      queryClient.invalidateQueries({ queryKey: queryKeys.spaceScope }),
+    ])
   }
 }
 

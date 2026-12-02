@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
+import { useQueryClient } from "@tanstack/react-query"
 import { IconMailOpened } from "@tabler/icons-react"
 import { toast } from "@/lib/toast"
 
@@ -15,7 +16,9 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
-import { useMyInvitations, type MyInvitation } from "@/lib/spaces/queries"
+import { queryKeys } from "@/lib/query-keys"
+import { useMyInvitations } from "@/lib/spaces/queries"
+import type { MyInvitation } from "@/lib/spaces/types"
 import {
   useAcceptInvitation,
   useRejectInvitation,
@@ -64,6 +67,7 @@ function InboxBody({ onClose }: { onClose: () => void }) {
   const reject = useRejectInvitation()
   const open = useSetActiveSpace()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   // Take the first answer as the list; later refetches do not reshuffle it.
   if (frozen === null && query.data) setFrozen(query.data)
@@ -77,6 +81,10 @@ function InboxBody({ onClose }: { onClose: () => void }) {
         await reject.mutateAsync({ invitationId: invitation.id })
       }
       setOutcomes((current) => ({ ...current, [invitation.id]: outcome }))
+      // The invite page behind the e-mailed link now says something else.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.invitation(invitation.id),
+      })
     } catch (error) {
       toast.error(
         apiErrorMessage(
@@ -94,7 +102,7 @@ function InboxBody({ onClose }: { onClose: () => void }) {
   async function openSpace(invitation: MyInvitation) {
     setBusy(invitation.id)
     try {
-      await open.mutateAsync({ spaceId: invitation.organizationId })
+      await open.mutateAsync({ spaceId: invitation.space.id })
       await navigate({ to: "/app" })
       onClose()
     } catch (error) {
@@ -153,17 +161,21 @@ function InboxBody({ onClose }: { onClose: () => void }) {
             key={invitation.id}
             className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border p-3"
           >
-            <SpaceLogo name={invitation.organizationName} size="lg" />
+            <SpaceLogo
+              name={invitation.space.name}
+              logo={invitation.space.logo}
+              size="lg"
+            />
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-sm font-medium">
-                {invitation.organizationName}
+                {invitation.space.name}
               </span>
               <span className="truncate text-xs text-muted-foreground">
                 {outcome === "accepted"
                   ? "Você entrou neste espaço."
                   : outcome === "rejected"
                     ? "Convite recusado."
-                    : `Expira em ${DAY.format(new Date(invitation.expiresAt))}.`}
+                    : `${invitation.roleLabel} · de ${invitation.inviterName} · expira em ${DAY.format(new Date(invitation.expiresAt))}`}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full">

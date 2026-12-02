@@ -1,14 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { z } from "zod"
 
 import { SpaceSettingsPage } from "@/components/settings/space/space-settings-page"
 
-const searchSchema = z.object({
+type SpaceSettingsSearch = {
   /** A member id: opens the ownership transfer with that member chosen. */
-  transferTo: z.string().min(1).optional().catch(undefined),
-})
+  transferTo?: string
+}
 
 export const Route = createFileRoute("/_authed/_shell/settings/space")({
-  validateSearch: searchSchema,
+  // By hand: zod would ride in the entry chunk with the route's search parser.
+  validateSearch: (search: Record<string, unknown>): SpaceSettingsSearch =>
+    typeof search.transferTo === "string" && search.transferTo !== ""
+      ? { transferTo: search.transferTo }
+      : {},
   component: SpaceSettingsPage,
 })

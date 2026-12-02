@@ -1,3 +1,4 @@
+import { randomLogoSeed } from "api/spaces-shared"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, unwrap, unwrapAuth } from "@/lib/api"
@@ -19,7 +20,8 @@ export function makeSlug(name: string) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
 
-  return `${base || "espaco"}-${crypto.randomUUID().slice(0, 8)}`
+  // Not `crypto.randomUUID()`: it is undefined on plain http (insecure contexts).
+  return `${base || "espaco"}-${randomLogoSeed()}`
 }
 
 /**
@@ -108,17 +110,26 @@ export function useRejectInvitation() {
   })
 }
 
-/** Leaves a space (not allowed for its owner, who must transfer it). */
+/**
+ * Leaves the active space (not allowed for its owner, who must transfer it).
+ * The server repairs the active space for every session and says which one
+ * is next; activating it here makes the result certain.
+ */
 export function useLeaveSpace() {
   const refresh = useRefreshSpaces()
 
   return useMutation({
-    mutationFn: (input: { spaceId: string }) =>
-      unwrapAuth(
-        authClient.organization.leave({ organizationId: input.spaceId })
-      ),
-    // With another space left, the guards activate it; with none, onboarding.
-    onSuccess: () => refresh(),
+    mutationFn: async () => {
+      const result = await unwrap(api.api.spaces.leave.$post())
+      // Left on the server: refresh even if activating the next space fails.
+      // With none left, the guards go to onboarding.
+      try {
+        await activate(result.nextSpaceId)
+      } finally {
+        await refresh()
+      }
+      return result
+    },
   })
 }
 
@@ -131,10 +142,15 @@ export function useDeleteSpace() {
       const result = await unwrap(
         api.api.spaces.current.$delete({ json: input })
       )
-      await activate(result.nextSpaceId)
+      // The space is gone on the server: refresh even if activating the next
+      // one fails, or the screen would keep showing a deleted space.
+      try {
+        await activate(result.nextSpaceId)
+      } finally {
+        await refresh()
+      }
       return result
     },
-    onSuccess: () => refresh(),
   })
 }
 
@@ -154,10 +170,14 @@ export function useTransferOwnership() {
       const result = await unwrap(
         api.api.spaces["transfer-ownership"].$post({ json: input })
       )
-      // Left: the active space is gone from my list, move to the next one.
-      if (result.left) await activate(result.nextSpaceId)
+      // The transfer is done on the server: refresh whatever happens next.
+      try {
+        // Left: the active space is gone from my list, move to the next one.
+        if (result.left) await activate(result.nextSpaceId)
+      } finally {
+        await refresh()
+      }
       return result
     },
-    onSuccess: () => refresh(),
   })
 }

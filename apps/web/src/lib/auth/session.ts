@@ -17,6 +17,14 @@ function forget(entry: CacheEntry) {
   if (cached === entry) cached = null
 }
 
+/** A failed lookup (network, 5xx) is not "signed out": the guards must not act on it. */
+export class SessionUnavailableError extends Error {
+  constructor() {
+    super("Session unavailable")
+    this.name = "SessionUnavailableError"
+  }
+}
+
 /** Signed out answers `null`; anything without a user and session counts as that. */
 function isSessionData(value: unknown): value is SessionData {
   return (
@@ -42,35 +50,45 @@ function hasExpired(session: SessionData) {
  * chunk. The client only loads with the screens that sign in or out.
  */
 async function fetchSession(entry: CacheEntry): Promise<SessionData | null> {
+  let response: Response
   try {
-    const response = await fetch("/api/auth/get-session", {
+    response = await fetch("/api/auth/get-session", {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     })
-
-    // Signed out is an answer worth caching; a failed request is not.
-    if (!response.ok) {
-      if (response.status !== 401) forget(entry)
-      return null
-    }
-
-    const body: unknown = await response.json()
-    if (!isSessionData(body)) return null
-
-    if (hasExpired(body)) {
-      forget(entry)
-      return null
-    }
-
-    return body
   } catch {
+    forget(entry)
+    throw new SessionUnavailableError()
+  }
+
+  // Signed out is an answer worth caching; a failed request is not, and must
+  // never read as signed out (it would send people to sign-in).
+  if (response.status === 401) return null
+  if (!response.ok) {
+    forget(entry)
+    throw new SessionUnavailableError()
+  }
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    // An empty body is better-auth's "no session".
+    return null
+  }
+  if (!isSessionData(body)) return null
+
+  if (hasExpired(body)) {
     forget(entry)
     return null
   }
+
+  return body
 }
 
 /**
- * The current session, or null. Concurrent callers (route guards, the home
+ * The current session, or null when signed out. Throws
+ * `SessionUnavailableError` when the answer could not be had. Concurrent callers (route guards, the home
  * page) share one request. The answer is reused for a short while, so a
  * sign-out in another tab or an expired session is noticed on the next
  * navigation after it, without a request on every click.

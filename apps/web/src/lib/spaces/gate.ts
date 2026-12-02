@@ -2,40 +2,51 @@ import {
   getActiveSpaceId,
   getSession,
   invalidateSession,
+  SessionUnavailableError,
   type SessionData,
 } from "@/lib/auth/session"
 
 /**
  * Plain `fetch`, like the session itself: the route guards run in the entry
  * chunk, which must not pull in the auth client or the query layer.
+ *
+ * A failed call throws: an empty list is the only answer that means "no
+ * space", and a member must never land on onboarding because of a hiccup.
  */
 async function listMySpaceIds(): Promise<string[]> {
+  let response: Response
   try {
-    const response = await fetch("/api/auth/organization/list", {
+    response = await fetch("/api/auth/organization/list", {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     })
-    if (!response.ok) return []
-
-    const body: unknown = await response.json()
-    if (!Array.isArray(body)) return []
-
-    return body.flatMap((item: unknown) =>
-      typeof item === "object" &&
-      item !== null &&
-      "id" in item &&
-      typeof item.id === "string"
-        ? [item.id]
-        : []
-    )
   } catch {
-    return []
+    throw new SessionUnavailableError()
   }
+  if (!response.ok) throw new SessionUnavailableError()
+
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new SessionUnavailableError()
+  }
+  if (!Array.isArray(body)) throw new SessionUnavailableError()
+
+  return body.flatMap((item: unknown) =>
+    typeof item === "object" &&
+    item !== null &&
+    "id" in item &&
+    typeof item.id === "string"
+      ? [item.id]
+      : []
+  )
 }
 
-async function activateSpace(spaceId: string): Promise<boolean> {
+async function activateSpace(spaceId: string): Promise<void> {
+  let response: Response
   try {
-    const response = await fetch("/api/auth/organization/set-active", {
+    response = await fetch("/api/auth/organization/set-active", {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -44,10 +55,10 @@ async function activateSpace(spaceId: string): Promise<boolean> {
       },
       body: JSON.stringify({ organizationId: spaceId }),
     })
-    return response.ok
   } catch {
-    return false
+    throw new SessionUnavailableError()
   }
+  if (!response.ok) throw new SessionUnavailableError()
 }
 
 export type SpaceGate = {
@@ -61,17 +72,23 @@ export type SpaceGate = {
  * active space passes untouched (no request). Without one, a user who still
  * belongs to spaces (they left or lost the active one) gets the first
  * activated, so they never land on onboarding with a space waiting; a user
- * with none goes to onboarding.
+ * with a confirmed empty list goes to onboarding. Any failed request throws.
+ *
+ * `preload` (hover or focus on a link) only reads: activating a space is a
+ * write and waits for the real navigation.
  */
 export async function resolveSpaceGate(
-  session: SessionData
+  session: SessionData,
+  options: { preload?: boolean } = {}
 ): Promise<SpaceGate> {
   if (getActiveSpaceId(session)) return { session, hasSpace: true }
 
   const [first] = await listMySpaceIds()
   if (!first) return { session, hasSpace: false }
 
-  if (!(await activateSpace(first))) return { session, hasSpace: false }
+  if (options.preload) return { session, hasSpace: true }
+
+  await activateSpace(first)
 
   invalidateSession()
   return { session: (await getSession()) ?? session, hasSpace: true }

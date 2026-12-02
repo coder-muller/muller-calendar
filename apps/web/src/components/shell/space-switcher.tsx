@@ -129,6 +129,7 @@ export function SpaceSwitcher() {
                       // The id keeps two spaces with one name apart.
                       value={`${space.name} ${space.id}`}
                       data-checked={space.id === activeId}
+                      aria-current={space.id === activeId ? "true" : undefined}
                       onSelect={() => void select(space.id)}
                       className="max-md:min-h-11"
                     >
@@ -138,6 +139,9 @@ export function SpaceSwitcher() {
                         size="sm"
                       />
                       <span className="truncate">{space.name}</span>
+                      {space.id === activeId ? (
+                        <span className="sr-only">(atual)</span>
+                      ) : null}
                     </CommandItem>
                   ))}
                 </CommandGroup>
