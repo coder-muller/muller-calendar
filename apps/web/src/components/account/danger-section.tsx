@@ -56,6 +56,47 @@ function toPlan(spaces: OwnedSpace[], choices: Choices): AccountDeletionStep[] {
   })
 }
 
+/** What the person agreed to when they pressed "Continuar". */
+type Snapshot = { plan: AccountDeletionStep[]; spaces: OwnedSpace[] }
+
+/** Drops transfers to someone who is no longer a candidate (or a space I no longer own). */
+function validChoices(spaces: OwnedSpace[], choices: Choices): Choices {
+  const kept: Choices = {}
+  for (const space of spaces) {
+    const choice = choices[space.id]
+    if (choice === undefined) continue
+    if (choice === DELETE) {
+      kept[space.id] = choice
+    } else if (
+      choice.startsWith(TRANSFER) &&
+      space.candidates.some(
+        (candidate) => candidate.memberId === choice.slice(TRANSFER.length)
+      )
+    ) {
+      kept[space.id] = choice
+    }
+  }
+  return kept
+}
+
+/** Whether the agreed plan still matches what the server would accept. */
+function planIsCurrent(spaces: OwnedSpace[], plan: AccountDeletionStep[]) {
+  if (plan.length !== spaces.length) return false
+
+  return plan.every((step) => {
+    const space = spaces.find((item) => item.id === step.spaceId)
+    if (!space) return false
+    return step.action === "delete"
+      ? true
+      : space.candidates.some(
+          (candidate) => candidate.memberId === step.memberId
+        )
+  })
+}
+
+const CHANGED_NOTICE =
+  "Seus espaços mudaram enquanto você decidia. Revise o que fazer com cada um."
+
 type Stage = "closed" | "plan" | "confirm"
 
 export function DangerSection() {
@@ -64,12 +105,58 @@ export function DangerSection() {
   const deleteAccount = useDeleteAccount()
   const [stage, setStage] = useState<Stage>("closed")
   const [choices, setChoices] = useState<Choices>({})
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const spaces = owned.data ?? []
   const plan = toPlan(spaces, choices)
 
+  // The owned spaces and their members are live data. If a chosen candidate
+  // left, or a space appeared or went away, the choice is reset and the person
+  // is sent back to the plan: a transfer must never quietly become a deletion.
+  // (Adjusting state while rendering keeps this out of an effect.)
+  if (owned.data && stage !== "closed") {
+    const cleaned = validChoices(owned.data, choices)
+    const choicesChanged =
+      Object.keys(choices).length !== Object.keys(cleaned).length ||
+      Object.keys(cleaned).some((id) => cleaned[id] !== choices[id])
+    const planChanged =
+      stage === "confirm" &&
+      snapshot !== null &&
+      !planIsCurrent(owned.data, snapshot.plan)
+
+    if (choicesChanged || planChanged) {
+      setChoices(cleaned)
+      setNotice(CHANGED_NOTICE)
+      if (planChanged) {
+        setSnapshot(null)
+        setStage("plan")
+      }
+    }
+  }
+
   function start() {
-    setStage(spaces.length > 0 ? "plan" : "confirm")
+    setNotice(null)
+    if (spaces.length > 0) {
+      setStage("plan")
+    } else {
+      setSnapshot({ plan: [], spaces: [] })
+      setStage("confirm")
+    }
+  }
+
+  function cancelPlan() {
+    setChoices({})
+    setNotice(null)
+    setSnapshot(null)
+    setStage("closed")
+  }
+
+  function continueToConfirm() {
+    // Frozen here: what the code dialog lists and what is sent are this.
+    setSnapshot({ plan: toPlan(spaces, choices), spaces })
+    setNotice(null)
+    setStage("confirm")
   }
 
   const blocked = owned.isPending || owned.isError
@@ -111,21 +198,29 @@ export function DangerSection() {
     >
       <PlanDialog
         open={stage === "plan"}
-        onOpenChange={(open) => setStage(open ? "plan" : "closed")}
+        onOpenChange={(open) => {
+          if (open) setStage("plan")
+          else cancelPlan()
+        }}
         spaces={spaces}
         choices={choices}
-        setChoice={(spaceId, value) =>
+        notice={notice}
+        setChoice={(spaceId, value) => {
+          setNotice(null)
           setChoices((current) => ({ ...current, [spaceId]: value }))
-        }
+        }}
         complete={plan.length === spaces.length}
-        onContinue={() => setStage("confirm")}
+        onContinue={continueToConfirm}
       />
 
-      {stage === "confirm" ? (
+      {stage === "confirm" && snapshot ? (
         <ConfirmWithCodeDialog
           open
           onOpenChange={(open) => {
-            if (!open) setStage("closed")
+            if (!open) {
+              setSnapshot(null)
+              setStage("closed")
+            }
           }}
           action="delete-account"
           title="Excluir sua conta?"
@@ -139,10 +234,54 @@ export function DangerSection() {
                 }
               : undefined
           }
-          onConfirm={({ code }) => deleteAccount.mutateAsync({ plan, code })}
-        />
+          onConfirm={({ code }) =>
+            deleteAccount.mutateAsync({ plan: snapshot.plan, code })
+          }
+        >
+          <Outcomes snapshot={snapshot} />
+        </ConfirmWithCodeDialog>
       ) : null}
     </SettingsSection>
+  )
+}
+
+/** What will happen to each space, as agreed in the plan. */
+function Outcomes({ snapshot }: { snapshot: Snapshot }) {
+  if (snapshot.spaces.length === 0) return null
+
+  return (
+    <ul
+      aria-label="O que acontece com seus espaços"
+      className="flex flex-col divide-y rounded-lg border"
+    >
+      {snapshot.spaces.map((space) => {
+        const step = snapshot.plan.find((item) => item.spaceId === space.id)
+        const receiver =
+          step?.action === "transfer"
+            ? space.candidates.find(
+                (candidate) => candidate.memberId === step.memberId
+              )
+            : undefined
+
+        return (
+          <li key={space.id} className="flex items-center gap-3 p-3">
+            <SpaceLogo name={space.name} logo={space.logo} size="sm" />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+              {space.name}
+            </span>
+            <span
+              className={
+                receiver
+                  ? "shrink-0 text-xs text-muted-foreground"
+                  : "shrink-0 text-xs font-medium text-destructive"
+              }
+            >
+              {receiver ? `Transferido para ${receiver.name}` : "Será excluído"}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -151,6 +290,7 @@ function PlanDialog({
   onOpenChange,
   spaces,
   choices,
+  notice,
   setChoice,
   complete,
   onContinue,
@@ -159,6 +299,7 @@ function PlanDialog({
   onOpenChange: (open: boolean) => void
   spaces: OwnedSpace[]
   choices: Choices
+  notice: string | null
   setChoice: (spaceId: string, value: string) => void
   complete: boolean
   onContinue: () => void
@@ -177,6 +318,12 @@ function PlanDialog({
             . Transfira para outro membro ou exclua junto com a conta.
           </DialogDescription>
         </DialogHeader>
+
+        {notice ? (
+          <p role="alert" className="text-sm text-pretty text-destructive">
+            {notice}
+          </p>
+        ) : null}
 
         <ul className="flex flex-col divide-y rounded-lg border">
           {spaces.map((space) => (

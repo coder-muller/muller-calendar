@@ -61,10 +61,7 @@ export function SpaceSettingsPage() {
                 <DangerZone spaceName={current.space.name} />
               </>
             ) : (
-              <LeaveSection
-                spaceId={current.space.id}
-                spaceName={current.space.name}
-              />
+              <LeaveSection spaceName={current.space.name} />
             )}
           </div>
         ) : query.isError ? (

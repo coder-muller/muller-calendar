@@ -14,7 +14,7 @@ import {
 import type { SpaceInvitation } from "@/lib/spaces/types"
 import { toast } from "@/lib/toast"
 
-import { formatExpiry, formatFull } from "./format"
+import { formatExpiry, formatExpiryTitle } from "./format"
 import { LAYOUT_TRANSITION, rowVariants } from "./row-motion"
 
 /** How long a resent row says "Enviado". */
@@ -32,13 +32,27 @@ export function InvitationsSection({
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
   const cancel = useCancelInvitation()
+  const listRef = useRef<HTMLUListElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   // Cancelled ids collapse at once; they come back only if the call fails.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
 
   const visible = invitations.filter((invitation) => !gone.has(invitation.id))
 
   async function cancelInvitation(invitation: SpaceInvitation) {
+    // Where focus goes once this row is gone: the next row's action, else the
+    // previous one's, else the heading. Moved now: the row's button unmounts.
+    const buttons = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-cancel]") ?? []
+    )
+    const index = buttons.findIndex(
+      (button) => button.dataset.cancel === invitation.id
+    )
+    const neighbour =
+      buttons[index + 1] ?? (index > 0 ? buttons[index - 1] : undefined)
+
     setGone((current) => new Set(current).add(invitation.id))
+    ;(neighbour ?? headingRef.current)?.focus()
 
     try {
       await cancel.mutateAsync({ invitationId: invitation.id })
@@ -63,7 +77,12 @@ export function InvitationsSection({
       aria-labelledby="invitations-title"
       className="flex flex-col gap-3"
     >
-      <h2 id="invitations-title" className="text-sm font-medium">
+      <h2
+        id="invitations-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-sm font-medium outline-none"
+      >
         Convites pendentes{" "}
         <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
           {visible.length}
@@ -81,7 +100,11 @@ export function InvitationsSection({
         </div>
       ) : null}
 
-      <ul aria-label="Convites pendentes" className="relative border-t">
+      <ul
+        ref={listRef}
+        aria-label="Convites pendentes"
+        className="relative border-t"
+      >
         <AnimatePresence initial={false} mode="popLayout" custom={false}>
           {visible.map((invitation) => (
             <m.li
@@ -159,10 +182,10 @@ function InvitationRow({
           {" · "}
           <time
             dateTime={invitation.expiresAt}
-            title={`Expira em ${formatFull(invitation.expiresAt)}`}
+            title={formatExpiryTitle(invitation.expiresAt)}
             className="font-mono tabular-nums"
           >
-            expira {formatExpiry(invitation.expiresAt)}
+            {formatExpiry(invitation.expiresAt)}
           </time>
         </span>
       </div>
@@ -203,6 +226,7 @@ function InvitationRow({
                 size="sm"
                 className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:h-11"
                 aria-label={`Cancelar convite para ${invitation.email}`}
+                data-cancel={invitation.id}
                 onClick={onCancel}
               >
                 Cancelar

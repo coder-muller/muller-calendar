@@ -32,6 +32,7 @@ import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
+import { queryKeys } from "@/lib/query-keys"
 import {
   useAcceptInvitation,
   useRejectInvitation,
@@ -324,6 +325,9 @@ function Answer({
   const reject = useRejectInvitation()
   const [accepting, setAccepting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Set once the server accepted: a retry after a failed activation only
+  // activates (accepting again would fail).
+  const acceptedSpaceId = useRef<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [declineError, setDeclineError] = useState<string | null>(null)
 
@@ -332,9 +336,12 @@ function Answer({
     setError(null)
 
     try {
-      const { invitation } = await accept.mutateAsync({ invitationId })
+      if (acceptedSpaceId.current === null) {
+        const { invitation } = await accept.mutateAsync({ invitationId })
+        acceptedSpaceId.current = invitation.organizationId
+      }
       // The server only activates the space when I had none.
-      await activate.mutateAsync({ spaceId: invitation.organizationId })
+      await activate.mutateAsync({ spaceId: acceptedSpaceId.current })
     } catch (caught) {
       setAccepting(false)
       setError(
@@ -346,7 +353,13 @@ function Answer({
       return
     }
 
+    // After the confirmation takes over, so the page does not flip to
+    // "already accepted" while it is still activating.
     onJoined(spaceName)
+    void queryClient.invalidateQueries({
+      queryKey: queryKeys.invitation(invitationId),
+    })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myInvitations })
   }
 
   async function onDecline() {
@@ -366,8 +379,9 @@ function Answer({
 
     setConfirming(false)
     await queryClient.invalidateQueries({
-      queryKey: ["invitation", invitationId],
+      queryKey: queryKeys.invitation(invitationId),
     })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myInvitations })
   }
 
   return (

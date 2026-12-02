@@ -127,7 +127,11 @@ export function MembersSection({
   return (
     <section aria-labelledby="members-title" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
-        <h2 id="members-title" className="text-sm font-medium">
+        <h2
+          id="members-title"
+          tabIndex={-1}
+          className="text-sm font-medium outline-none"
+        >
           Membros{" "}
           <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
             {visible.length}

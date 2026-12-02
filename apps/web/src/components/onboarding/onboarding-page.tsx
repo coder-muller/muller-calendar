@@ -47,7 +47,10 @@ export function OnboardingPage() {
 
   const [direction, setDirection] = useState<StepDirection>(1)
   const [ownSpace, setOwnSpace] = useState(false)
-  const [joined, setJoined] = useState<{ name: string } | null>(null)
+  const [joined, setJoined] = useState<{
+    name: string
+    logo: string | null
+  } | null>(null)
   const [results, setResults] = useState<InviteResult[] | null>(null)
   const [retry, setRetry] = useState<string[]>([])
 
@@ -137,7 +140,11 @@ export function OnboardingPage() {
             ) : null}
 
             {step === "joined" && joined ? (
-              <JoinedStep name={joined.name} onContinue={() => void finish()} />
+              <JoinedStep
+                name={joined.name}
+                logo={joined.logo}
+                onContinue={() => void finish()}
+              />
             ) : null}
           </StepTransition>
         </AnimatedHeight>

@@ -64,13 +64,7 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
 }
 
 /** Everyone but the owner: leave the space, after a plain confirmation. */
-export function LeaveSection({
-  spaceId,
-  spaceName,
-}: {
-  spaceId: string
-  spaceName: string
-}) {
+export function LeaveSection({ spaceName }: { spaceName: string }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const leave = useLeaveSpace()
@@ -78,7 +72,7 @@ export function LeaveSection({
   async function confirm() {
     setError(null)
     try {
-      await leave.mutateAsync({ spaceId })
+      await leave.mutateAsync()
       setOpen(false)
       toast.success(`Você saiu de ${spaceName}.`)
     } catch (failure) {

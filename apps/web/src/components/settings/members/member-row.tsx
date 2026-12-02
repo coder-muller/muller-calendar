@@ -131,6 +131,7 @@ export function MemberRow({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Ações para ${member.name}`}
+                data-member-actions={member.id}
                 className="max-md:size-11"
               />
             }

@@ -134,7 +134,7 @@ export function InviteStep({
               )}
             />
             <FieldDescription id="invite-emails-hint" className="text-xs">
-              Separe por vírgula ou cole uma lista.
+              Digite um e-mail e toque em Adicionar, ou cole uma lista.
             </FieldDescription>
             <FieldError
               id="invite-emails-error"
@@ -200,10 +200,14 @@ const STATUS: Record<
     ok: true,
     icon: IconMinus,
   },
-  already_invited: { label: "Já tem um convite", ok: true, icon: IconMinus },
+  already_invited: {
+    label: "Já tem um convite pendente",
+    ok: true,
+    icon: IconMinus,
+  },
   invalid: { label: "E-mail inválido", ok: false, icon: IconAlertTriangle },
   failed: {
-    label: "Não foi possível enviar",
+    label: "Não foi possível enviar agora — reenvie depois em Membros",
     ok: false,
     icon: IconAlertTriangle,
   },
@@ -212,7 +216,7 @@ const STATUS: Record<
 /**
  * What happened to each address, all at once, in a calm sentence and a list.
  * Problems stay readable (text and icon, not just colour) and can be fixed:
- * "Corrigir e reenviar" goes back with only those e-mails.
+ * "Corrigir e reenviar" goes back with only the invalid e-mails.
  */
 export function InviteResults({
   results,
@@ -225,6 +229,10 @@ export function InviteResults({
 }) {
   const sent = results.filter((result) => result.status === "invited").length
   const problems = results.filter((result) => !STATUS[result.status].ok)
+  // Only invalid addresses go back to be corrected. A `failed` row is a valid,
+  // new address whose e-mail did not go out; sending it again as a new invite
+  // would answer `already_invited`, so it is resent later from Membros.
+  const fixable = results.filter((result) => result.status === "invalid")
 
   const title =
     sent > 0
@@ -287,10 +295,10 @@ export function InviteResults({
           >
             Ir para o espaço
           </Button>
-          {problems.length > 0 ? (
+          {fixable.length > 0 ? (
             <p className="pt-1 text-center">
               <AuthTextButton
-                onClick={() => onFix(problems.map((result) => result.email))}
+                onClick={() => onFix(fixable.map((result) => result.email))}
               >
                 <IconMailForward
                   aria-hidden

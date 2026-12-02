@@ -165,9 +165,7 @@ export function GeneralSection({
               error={errors.logo}
               className="max-md:text-base"
               description={
-                canEdit
-                  ? "Cole o endereço de uma imagem ou sorteie um logo."
-                  : undefined
+                canEdit ? "Cole o endereço do logo ou sorteie um." : undefined
               }
               {...register("logo", { onChange: () => setSaved(false) })}
             />

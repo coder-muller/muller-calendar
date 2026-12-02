@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import type { z } from "zod"
@@ -35,7 +35,7 @@ const OUTCOME: Record<InviteStatus, { text: string; problem: boolean }> = {
   already_invited: { text: "Já tem um convite pendente", problem: false },
   invalid: { text: "E-mail inválido", problem: true },
   failed: {
-    text: "Convite criado, mas o e-mail não saiu. Use Reenviar na lista",
+    text: "Não foi possível enviar agora — reenvie depois em Membros",
     problem: true,
   },
 }
@@ -48,8 +48,26 @@ function defaultRole(roles: SpaceRole[]): string {
   )
 }
 
-function shortcutLabel(): string {
-  return /mac|iphone|ipad/i.test(navigator.userAgent) ? "⌘↵" : "Ctrl ↵"
+function isApplePlatform(): boolean {
+  const nav: Navigator & { userAgentData?: { platform?: string } } = navigator
+  const platform = nav.userAgentData?.platform ?? nav.platform
+  return /mac|iphone|ipad/i.test(platform)
+}
+
+/** Two small key caps for the send shortcut, on the primary button. Hidden on touch and phones. */
+function ShortcutHint({ mac }: { mac: boolean }) {
+  const cap =
+    "inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] bg-primary-foreground/15 px-1 font-sans text-[11px] leading-none font-medium text-primary-foreground/80"
+
+  return (
+    <span
+      aria-hidden
+      className="ml-2 hidden items-center gap-0.5 sm:inline-flex pointer-coarse:hidden"
+    >
+      <kbd className={cap}>{mac ? "⌘" : "Ctrl"}</kbd>
+      <kbd className={cap}>↵</kbd>
+    </span>
+  )
 }
 
 export function InviteDialog({
@@ -61,8 +79,18 @@ export function InviteDialog({
   onOpenChange: (open: boolean) => void
   roles: SpaceRole[]
 }) {
+  // Escape, the overlay and the X must not close the dialog mid-send: the
+  // result would be lost, and sending again would double-invite.
+  const [busy, setBusy] = useState(false)
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && busy) return
+        onOpenChange(next)
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base">
@@ -72,7 +100,11 @@ export function InviteDialog({
             Cada pessoa recebe um e-mail com o convite, que vale por 7 dias.
           </DialogDescription>
         </DialogHeader>
-        <InviteBody roles={roles} onClose={() => onOpenChange(false)} />
+        <InviteBody
+          roles={roles}
+          onBusyChange={setBusy}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -80,20 +112,30 @@ export function InviteDialog({
 
 function InviteBody({
   roles,
+  onBusyChange,
   onClose,
 }: {
   roles: SpaceRole[]
+  onBusyChange: (busy: boolean) => void
   onClose: () => void
 }) {
   const invite = useInviteMembers()
   const [results, setResults] = useState<InviteResult[] | null>(null)
-  const [shortcut] = useState(shortcutLabel)
+  const [mac] = useState(isApplePlatform)
   const form = useForm<Values, unknown, z.output<typeof inviteSchema>>({
     resolver: zodResolver(inviteSchema),
     defaultValues: { emails: [], role: defaultRole(roles) },
   })
   const { errors, isSubmitting } = form.formState
   const emails = useWatch({ control: form.control, name: "emails" })
+
+  // Lets the dialog refuse Escape, the overlay and the X while sending.
+  useEffect(() => {
+    onBusyChange(isSubmitting)
+  }, [isSubmitting, onBusyChange])
+
+  const resultsRef = useRef<HTMLOutputElement>(null)
+  const refocusInput = useRef(false)
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -108,21 +150,38 @@ function InviteBody({
     }
   })
 
-  // Cmd/Ctrl+Enter sends from anywhere in the dialog (it is modal).
+  // Cmd/Ctrl+Enter sends from anywhere in the dialog (it is modal), unless a
+  // send is already running.
   const showingForm = results === null
+  const sendFromKeyboard = useEffectEvent((event: KeyboardEvent) => {
+    if (isSubmitting) return
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault()
+      void onSubmit()
+    }
+  })
+
   useEffect(() => {
     if (!showingForm) return undefined
 
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-        event.preventDefault()
-        void onSubmit()
-      }
+      sendFromKeyboard(event)
     }
 
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  })
+  }, [showingForm])
+
+  // The form is replaced by the results (or comes back): focus follows, or
+  // it would be left on a removed button.
+  useEffect(() => {
+    if (results) {
+      resultsRef.current?.focus()
+    } else if (refocusInput.current) {
+      refocusInput.current = false
+      form.setFocus("emails")
+    }
+  }, [results, form])
 
   if (results) {
     const invalid = results.filter((result) => result.status === "invalid")
@@ -130,7 +189,11 @@ function InviteBody({
 
     return (
       <div className="flex animate-quiet-fade flex-col gap-5">
-        <output className="text-sm font-medium">
+        <output
+          ref={resultsRef}
+          tabIndex={-1}
+          className="text-sm font-medium outline-none"
+        >
           {sent === 0
             ? "Nenhum convite novo foi enviado."
             : sent === 1
@@ -178,6 +241,7 @@ function InviteBody({
                   emails: invalid.map((result) => result.email),
                   role: form.getValues("role"),
                 })
+                refocusInput.current = true
                 setResults(null)
               }}
             >
@@ -266,11 +330,13 @@ function InviteBody({
           >
             Cancelar
           </OutlineButton>
-          <SubmitButton className="sm:w-auto" pending={isSubmitting}>
+          <SubmitButton
+            className="sm:w-auto"
+            pending={isSubmitting}
+            aria-keyshortcuts={mac ? "Meta+Enter" : "Control+Enter"}
+          >
             {count > 1 ? `Enviar ${count} convites` : "Enviar convite"}
-            <kbd className="ml-1 font-mono text-xs opacity-60 max-md:hidden">
-              {shortcut}
-            </kbd>
+            <ShortcutHint mac={mac} />
           </SubmitButton>
         </div>
       </div>

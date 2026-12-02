@@ -29,11 +29,12 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const after = choice?.after
+  const leaves = after?.type === "leave"
+  // Undefined while the roles load or failed: never guess a label.
   const keptRole =
     after?.type === "keep"
-      ? (rolesQuery.data?.roles.find((item) => item.role === after.role)
-          ?.label ?? "membro")
-      : null
+      ? rolesQuery.data?.roles.find((item) => item.role === after.role)?.label
+      : undefined
 
   const candidates = (membersQuery.data?.members ?? []).filter(
     (member) => !member.isOwner && !member.isMe
@@ -69,7 +70,22 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
         description="Passe o espaço para outro membro. Só quem tem a propriedade pode excluir o espaço, e você não pode sair dele sem antes transferi-la."
         footer={
           <>
-            {!membersQuery.isPending && !canTransfer ? (
+            {membersQuery.isError ? (
+              <span
+                id="transfer-hint"
+                role="alert"
+                className="text-sm text-muted-foreground"
+              >
+                Não foi possível carregar os membros.{" "}
+                <button
+                  type="button"
+                  className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={() => void membersQuery.refetch()}
+                >
+                  Tentar de novo
+                </button>
+              </span>
+            ) : !membersQuery.isPending && !canTransfer ? (
               <span
                 id="transfer-hint"
                 className="text-sm text-muted-foreground"
@@ -113,9 +129,11 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
           action="transfer-ownership"
           title={`Transferir ${spaceName} para ${choice.member.name}?`}
           description={
-            keptRole === null
+            leaves
               ? "Você sai do espaço assim que a transferência for concluída e perde o acesso a ele. Só quem assumir a propriedade pode desfazer isso."
-              : `Você continua no espaço como ${keptRole}, mas deixa de ter a propriedade. Só quem assumir a propriedade pode desfazer isso.`
+              : keptRole
+                ? `Você continua no espaço como ${keptRole}, mas deixa de ter a propriedade. Só quem assumir a propriedade pode desfazer isso.`
+                : "Você continua no espaço, mas deixa de ter a propriedade. Só quem assumir a propriedade pode desfazer isso."
           }
           confirmLabel="Transferir propriedade"
           onConfirm={async ({ code }) => {

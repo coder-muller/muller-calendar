@@ -15,9 +15,11 @@ const HOLD_MS = 1400
  */
 export function JoinedStep({
   name,
+  logo,
   onContinue,
 }: {
   name: string
+  logo: string | null
   onContinue: () => void
 }) {
   const latest = useRef(onContinue)
@@ -42,7 +44,7 @@ export function JoinedStep({
       }
     >
       <output className="flex flex-col items-center gap-6">
-        <SpaceLogo name={name} size="xl" />
+        <SpaceLogo name={name} logo={logo} size="xl" />
         <Button
           size="lg"
           className="h-11 w-full rounded-lg"

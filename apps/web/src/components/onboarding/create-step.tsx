@@ -82,17 +82,19 @@ function LogoPreview({ name, logo }: { name: string; logo: string }) {
  */
 export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
   const reduce = useReducedMotion() ?? false
-  const create = useCreateFirstSpace()
+  const { create, wasCreated } = useCreateFirstSpace()
   const [drawing, setDrawing] = useState(false)
   const [turns, setTurns] = useState(0)
   const [custom, setCustom] = useState(false)
+  // Lazy: a plain call would draw a new random logo on every render.
+  const [initialLogo] = useState(randomSpaceLogo)
   const form = useForm<
     z.input<typeof schema>,
     unknown,
     z.output<typeof schema>
   >({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", logo: randomSpaceLogo() },
+    defaultValues: { name: "", logo: initialLogo },
   })
   const { errors, isSubmitting } = form.formState
   const name = useWatch({ control: form.control, name: "name" })
@@ -118,7 +120,9 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
       form.setError("root", {
         message: apiErrorMessage(
           error,
-          "Não foi possível criar o espaço. Tente novamente."
+          wasCreated()
+            ? "O espaço foi criado, mas não foi possível abri-lo. Tente novamente."
+            : "Não foi possível criar o espaço. Tente novamente."
         ),
       })
     }
@@ -189,7 +193,7 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
               <div className="animate-message-in">
                 <TextField
                   id="space-logo-url"
-                  label="Endereço da imagem"
+                  label="Endereço do logo"
                   type="url"
                   inputMode="url"
                   placeholder="https://exemplo.com/logo.png"

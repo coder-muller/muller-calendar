@@ -38,6 +38,11 @@ export function MembersPage() {
   const leave = useLeaveSpace()
 
   const listRef = useRef<HTMLUListElement>(null)
+  // Where focus lands when the dialog closes; set before it does.
+  const focusTarget = useRef<HTMLElement | null>(null)
+  // Ids being removed: the dialog stays mounted while it exits, so a second
+  // click on "Remover" in that window must not send a second request.
+  const removing = useRef(new Set<string>())
   const [inviting, setInviting] = useState(false)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -49,11 +54,34 @@ export function MembersPage() {
   const data = membersQuery.data
 
   function ask(next: Confirmation) {
+    focusTarget.current = listRef.current
     setConfirmation(next)
     setConfirmOpen(true)
   }
 
+  /** The next row's actions, else the previous one's, else the section heading. */
+  function focusAfterRemoving(member: SpaceMember) {
+    const triggers = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-member-actions]") ??
+        []
+    )
+    const index = triggers.findIndex(
+      (trigger) => trigger.dataset.memberActions === member.id
+    )
+    const neighbour =
+      triggers[index + 1] ?? (index > 0 ? triggers[index - 1] : undefined)
+
+    focusTarget.current =
+      neighbour ??
+      listRef.current?.closest("section")?.querySelector("h2") ??
+      listRef.current
+  }
+
   async function removeMember(member: SpaceMember) {
+    if (removing.current.has(member.id)) return
+    removing.current.add(member.id)
+
+    focusAfterRemoving(member)
     setConfirmOpen(false)
     setRemoved((set) => new Set(set).add(member.id))
 
@@ -67,6 +95,7 @@ export function MembersPage() {
         )
       )
     } finally {
+      removing.current.delete(member.id)
       setRemoved((set) => {
         const next = new Set(set)
         next.delete(member.id)
@@ -75,9 +104,9 @@ export function MembersPage() {
     }
   }
 
-  async function leaveSpace(spaceId: string, spaceName: string) {
+  async function leaveSpace(spaceName: string) {
     try {
-      await leave.mutateAsync({ spaceId })
+      await leave.mutateAsync()
     } catch (error) {
       toast.error(
         apiErrorMessage(
@@ -95,8 +124,8 @@ export function MembersPage() {
   function confirm() {
     if (confirmation?.kind === "remove") {
       void removeMember(confirmation.member)
-    } else if (confirmation?.kind === "leave" && current.data) {
-      void leaveSpace(current.data.space.id, confirmation.spaceName)
+    } else if (confirmation?.kind === "leave") {
+      void leaveSpace(confirmation.spaceName)
     }
   }
 
@@ -190,7 +219,7 @@ export function MembersPage() {
         confirmation={confirmation}
         open={confirmOpen}
         pending={leave.isPending}
-        finalFocus={listRef}
+        finalFocus={focusTarget}
         onOpenChange={(open) => {
           if (!leave.isPending) setConfirmOpen(open)
         }}

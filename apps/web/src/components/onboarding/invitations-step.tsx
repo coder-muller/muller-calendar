@@ -10,23 +10,12 @@ import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useJoinSpace } from "@/components/onboarding/use-onboarding-actions"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
-import type { MyInvitation } from "@/lib/spaces/queries"
+import type { MyInvitation } from "@/lib/spaces/types"
 
 const EXPIRY = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
   month: "short",
 })
-
-/** The two default roles have a known label; a custom one shows its key. */
-const ROLE_LABELS: Record<string, string> = {
-  owner: "Dono",
-  admin: "Administrador",
-  member: "Membro",
-}
-
-function roleLabel(role: string) {
-  return ROLE_LABELS[role] ?? role
-}
 
 export function InvitationsSkeleton() {
   return (
@@ -54,7 +43,7 @@ export function InvitationsStep({
   onCreateOwn,
 }: {
   invitations: MyInvitation[]
-  onJoined: (space: { name: string }) => void
+  onJoined: (space: { name: string; logo: string | null }) => void
   onCreateOwn: () => void
 }) {
   const join = useJoinSpace()
@@ -81,7 +70,7 @@ export function InvitationsStep({
       return
     }
 
-    onJoined({ name: invitation.organizationName })
+    onJoined({ name: invitation.space.name, logo: invitation.space.logo })
   }
 
   return (
@@ -109,13 +98,20 @@ export function InvitationsStep({
                 className="rounded-xl border bg-card p-3 text-card-foreground"
               >
                 <div className="flex items-center gap-3">
-                  <SpaceLogo name={invitation.organizationName} size="lg" />
+                  <SpaceLogo
+                    name={invitation.space.name}
+                    logo={invitation.space.logo}
+                    size="lg"
+                  />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium">
-                      {invitation.organizationName}
+                      {invitation.space.name}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {roleLabel(invitation.role)}
+                      {invitation.roleLabel}
+                      <span aria-hidden> · </span>
+                      <span className="sr-only">, </span>
+                      de {invitation.inviterName}
                       <span aria-hidden> · </span>
                       <span className="sr-only">, </span>
                       expira em{" "}
@@ -129,7 +125,7 @@ export function InvitationsStep({
                     className="shrink-0 max-md:h-11 max-md:px-4"
                     disabled={busyId !== null}
                     aria-busy={busy || undefined}
-                    aria-label={`Aceitar convite para ${invitation.organizationName}`}
+                    aria-label={`Aceitar convite para ${invitation.space.name}`}
                     onClick={() => void accept(invitation)}
                   >
                     {busy ? (

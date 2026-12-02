@@ -43,15 +43,20 @@ function MemberChoice({
 }) {
   const [query, setQuery] = useState("")
 
+  // The chosen member stays on screen (pinned first) when the search filters
+  // them out, so the choice never disappears while it still counts.
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("pt-BR")
     if (!needle) return members
-    return members.filter((member) =>
+
+    const matches = members.filter((member) =>
       `${member.name} ${member.email}`
         .toLocaleLowerCase("pt-BR")
         .includes(needle)
     )
-  }, [members, query])
+    const pinned = members.find((member) => member.id === value)
+    return pinned && !matches.includes(pinned) ? [pinned, ...matches] : matches
+  }, [members, query, value])
 
   return (
     <div className="grid gap-3">
@@ -67,6 +72,10 @@ function MemberChoice({
           autoComplete="off"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter in the search must not submit the step.
+            if (event.key === "Enter") event.preventDefault()
+          }}
           className="h-11 rounded-lg pl-9 max-md:text-base"
         />
       </div>

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
@@ -43,6 +43,13 @@ function ProfileBody({
     defaultValues: { name: user.name },
   })
   const { errors, isDirty } = form.formState
+  const { reset } = form
+
+  // The name changed elsewhere (another tab, a refreshed session): follow it,
+  // unless I am typing.
+  useEffect(() => {
+    if (!isDirty) reset({ name: user.name })
+  }, [user.name, isDirty, reset])
 
   async function onSubmit({ name }: z.output<typeof nameFormSchema>) {
     try {

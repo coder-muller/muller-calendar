@@ -31,14 +31,6 @@ export function toPermissionMap(keys: readonly string[]): PermissionMap {
   return map
 }
 
-/** What each resource lets a role do, in the order people care about. */
-const PHRASES: Record<string, string> = {
-  invitation: "convida",
-  member: "gerencia membros",
-  ac: "gerencia cargos",
-  organization: "edita o espaço",
-}
-
 function sentence(parts: string[]): string {
   const text =
     parts.length > 1
@@ -47,7 +39,7 @@ function sentence(parts: string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** One short line: "Convida e gerencia membros", "Só acesso", "Pode tudo". */
+/** One short line: "Convida e remove membros", "Só acesso", "Pode tudo". */
 export function summarizePermissions(
   role: Pick<SpaceRole, "isOwner" | "permissions">,
   catalog: readonly PermissionCatalogEntry[]
@@ -62,29 +54,29 @@ export function summarizePermissions(
   )
   if (granted.size === all.length) return "Pode tudo"
 
-  const missing = all.filter((key) => !granted.has(key))
-  if (missing.length === 1 && missing[0] === "organization:delete") {
-    return "Tudo, menos excluir o espaço"
-  }
-
+  const has = (key: PermissionKey) => granted.has(key)
   const parts: string[] = []
-  const has = (resource: string) =>
-    [...granted].some((key) => key.startsWith(`${resource}:`))
 
-  const canInvite = has("invitation")
-  const canManageMembers = has("member")
-  if (canInvite && canManageMembers) {
-    parts.push("convida e gerencia membros")
-  } else if (canInvite) {
-    parts.push(PHRASES.invitation ?? "")
-  } else if (canManageMembers) {
-    parts.push(PHRASES.member ?? "")
+  if (has("invitation:create") && has("invitation:cancel")) {
+    parts.push("gerencia convites")
+  } else if (has("invitation:create")) {
+    parts.push("convida")
+  } else if (has("invitation:cancel")) {
+    parts.push("cancela convites")
   }
-  if (has("ac")) parts.push(PHRASES.ac ?? "")
-  if (granted.has("organization:update")) parts.push(PHRASES.organization ?? "")
-  if (granted.has("organization:delete")) parts.push("exclui o espaço")
 
-  return sentence(parts.filter(Boolean))
+  if (has("member:update")) parts.push("altera cargos de membros")
+  if (has("member:delete")) parts.push("remove membros")
+
+  if (has("ac:create") || has("ac:update") || has("ac:delete")) {
+    parts.push("gerencia cargos")
+  } else if (has("ac:read")) {
+    parts.push("vê os cargos")
+  }
+
+  if (has("organization:update")) parts.push("edita o espaço")
+
+  return sentence(parts)
 }
 
 export function memberCountLabel(count: number): string {

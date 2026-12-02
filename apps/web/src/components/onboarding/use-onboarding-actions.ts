@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 
@@ -25,24 +26,36 @@ function useRefreshQueries() {
     ])
 }
 
-/** Creates the first space, makes it active and moves to the invite step. */
+/**
+ * Creates the first space, makes it active and moves to the invite step.
+ * Retry-safe: once the space exists its id is remembered, so a retry after a
+ * failed activation only activates it and never creates a second space.
+ */
 export function useCreateFirstSpace() {
   const navigate = useNavigate()
   const refresh = useRefreshQueries()
+  const createdId = useRef<string | null>(null)
 
-  return useMutation({
+  const create = useMutation({
     mutationFn: async (input: { name: string; logo: string }) => {
-      const space = await unwrapAuth(
-        authClient.organization.create({
-          name: input.name,
-          slug: makeSlug(input.name),
-          ...(input.logo ? { logo: input.logo } : {}),
-        })
-      )
+      let spaceId = createdId.current
+
+      if (spaceId === null) {
+        const space = await unwrapAuth(
+          authClient.organization.create({
+            name: input.name,
+            slug: makeSlug(input.name),
+            ...(input.logo ? { logo: input.logo } : {}),
+          })
+        )
+        spaceId = space.id
+        createdId.current = spaceId
+      }
+
       await unwrapAuth(
-        authClient.organization.setActive({ organizationId: space.id })
+        authClient.organization.setActive({ organizationId: spaceId })
       )
-      return space
+      return { id: spaceId }
     },
     onSuccess: async () => {
       invalidateSession()
@@ -50,24 +63,46 @@ export function useCreateFirstSpace() {
       await refresh()
     },
   })
+
+  /** Once the space exists, the next try only activates it. Read in handlers. */
+  return { create, wasCreated: () => createdId.current !== null }
 }
 
-/** Accepts an invitation and activates its space. Navigation is the caller's. */
+/**
+ * Accepts an invitation and activates its space. Navigation is the caller's.
+ * Retry-safe: an accepted invitation is remembered, so a retry after a failed
+ * activation only activates (accepting twice would fail).
+ */
 export function useJoinSpace() {
+  const queryClient = useQueryClient()
+  const accepted = useRef(new Map<string, string>())
+
   return useMutation({
     mutationFn: async (input: { invitationId: string }) => {
-      const { invitation } = await unwrapAuth(
-        authClient.organization.acceptInvitation({
-          invitationId: input.invitationId,
-        })
-      )
+      let spaceId = accepted.current.get(input.invitationId)
+
+      if (spaceId === undefined) {
+        const { invitation } = await unwrapAuth(
+          authClient.organization.acceptInvitation({
+            invitationId: input.invitationId,
+          })
+        )
+        spaceId = invitation.organizationId
+        accepted.current.set(input.invitationId, spaceId)
+      }
+
       await unwrapAuth(
-        authClient.organization.setActive({
-          organizationId: invitation.organizationId,
-        })
+        authClient.organization.setActive({ organizationId: spaceId })
       )
       invalidateSession()
-      return invitation
+
+      // Not awaited: the list must not refetch (and reshuffle the step) before
+      // the caller has moved on to "joined".
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myInvitations })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.invitation(input.invitationId),
+      })
+      return { spaceId }
     },
   })
 }

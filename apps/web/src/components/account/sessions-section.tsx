@@ -120,10 +120,9 @@ export function SessionsSection() {
             <AlertDialogTitle>Encerrar outras sessões?</AlertDialogTitle>
             <AlertDialogDescription>
               {others.length === 1
-                ? "O outro dispositivo"
-                : `Os outros ${others.length} dispositivos`}{" "}
-              será desconectado e precisará entrar de novo. Este aqui continua
-              conectado.
+                ? "O outro dispositivo será desconectado e precisará entrar de novo."
+                : `Os outros ${others.length} dispositivos serão desconectados e precisarão entrar de novo.`}{" "}
+              Este aqui continua conectado.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -179,7 +178,10 @@ type SessionRow = NonNullable<ReturnType<typeof useSessions>["data"]>[number]
 function SessionList({ sessions }: { sessions: SessionRow[] }) {
   const reduce = useReducedMotion() ?? false
   const revoke = useRevokeSession()
-  const [pendingToken, setPendingToken] = useState<string | null>(null)
+  // Several revokes can run at once: one entry per token, not a single slot.
+  const [pendingTokens, setPendingTokens] = useState<ReadonlySet<string>>(
+    new Set()
+  )
   const listRef = useRef<HTMLUListElement>(null)
 
   async function end(session: SessionRow) {
@@ -193,7 +195,7 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
     )
     const neighbour = buttons[index + 1] ?? buttons[index - 1]
 
-    setPendingToken(session.token)
+    setPendingTokens((current) => new Set(current).add(session.token))
     try {
       await revoke.mutateAsync({ token: session.token })
       neighbour?.focus()
@@ -206,7 +208,11 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
         )
       )
     } finally {
-      setPendingToken(null)
+      setPendingTokens((current) => {
+        const next = new Set(current)
+        next.delete(session.token)
+        return next
+      })
     }
   }
 
@@ -217,7 +223,7 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
           const device = parseUserAgent(session.userAgent)
           const Icon =
             device.kind === "mobile" ? IconDeviceMobile : IconDeviceDesktop
-          const ending = pendingToken === session.token
+          const ending = pendingTokens.has(session.token)
 
           return (
             <m.li
