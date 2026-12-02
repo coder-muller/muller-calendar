@@ -65,6 +65,69 @@
 }
 
 /*
+ * Motion tokens. One easing family everywhere: a strong ease-out (starts
+ * fast, settles softly). Only transform and opacity move, except the auth
+ * stage height, which Motion animates in the same family. `--rise` is the
+ * distance an element travels, and `--motion-scale` (0 under reduced motion)
+ * turns every rise into a plain fade without touching the call sites.
+ */
+@theme {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --animate-rise: rise 240ms var(--ease-out-strong) backwards;
+  --animate-quiet-fade: quiet-fade 150ms var(--ease-out-strong) backwards;
+  --animate-message-in: message-in 150ms var(--ease-out-strong) backwards;
+  --animate-shake: shake 300ms var(--ease-out-strong);
+
+  /* The one entrance of an auth page (see auth-motion.ts for the timeline). */
+  --animate-entrance-mark: rise 220ms var(--ease-out-strong) backwards;
+  --animate-entrance-lead: rise 260ms var(--ease-out-strong) backwards;
+  --animate-entrance-support: rise 240ms var(--ease-out-strong) 60ms backwards;
+  --animate-entrance-footer: quiet-fade 180ms var(--ease-out-strong) 120ms
+    backwards;
+  --animate-entrance-reduced: quiet-fade 150ms var(--ease-out-strong) backwards;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(calc(var(--rise, 8px) * var(--motion-scale, 1)));
+    }
+  }
+
+  @keyframes quiet-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(calc(2px * var(--motion-scale, 1)));
+    }
+  }
+
+  @keyframes shake {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    20% {
+      transform: translateX(-6px);
+    }
+    40% {
+      transform: translateX(5px);
+    }
+    60% {
+      transform: translateX(-3px);
+    }
+    80% {
+      transform: translateX(2px);
+    }
+  }
+}
+
+/*
  * Neutral, Vercel/Linear-style: zero-chroma greys on an off-white page with
  * white cards, ink as the only emphasis. Colour belongs to data alone:
  * calendar events take pastels of one lightness and chroma so none of them
@@ -151,6 +214,12 @@
   --event-amber: oklch(0.76 0.075 80);
   --event-rose: oklch(0.76 0.065 15);
   --event-lilac: oklch(0.76 0.065 300);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-scale: 0;
+  }
 }
 
 @layer base {

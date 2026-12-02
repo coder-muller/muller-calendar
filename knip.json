@@ -3,8 +3,11 @@
   "workspaces": {
     ".": {},
     "apps/*": {
+      "drizzle": false,
+      "entry": ["drizzle.config.ts"],
       "ignoreIssues": {
-        "src/components/theme-provider.tsx": ["exports"]
+        "src/components/theme-provider.tsx": ["exports"],
+        "src/db/schema/auth.ts": ["exports"]
       }
     },
     "packages/*": {

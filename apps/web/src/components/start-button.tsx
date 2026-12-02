@@ -3,7 +3,7 @@ import type { ComponentProps } from "react"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { LogoMark } from "@/components/logo.tsx"
+import { LogoMark } from "@/components/logo"
 
 /**
  * The page's one call to action, carrying the brand mark: on hover its now line
