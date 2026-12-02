@@ -4,20 +4,31 @@
   "type": "module",
   "private": true,
   "exports": {
-    "./client": "./src/app.ts"
+    "./client": "./src/app.ts",
+    "./auth-constants": "./src/auth/constants.ts"
   },
   "scripts": {
     "dev": "bun --hot src/index.ts",
     "build": "bun build src/index.ts --target=bun --outdir=dist --minify",
     "start": "NODE_ENV=production WEB_DIST=../web/dist bun dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "auth:generate": "bunx --bun @better-auth/cli@latest generate --config=./src/auth/server.ts --output=./src/db/schema/auth.ts --yes"
   },
   "dependencies": {
-    "hono": "^4.13.16"
+    "better-auth": "1.7.29",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.16",
+    "postgres": "^3.4.9",
+    "resend": "^6.41.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.0"
   }
 }
