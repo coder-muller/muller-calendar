@@ -66,7 +66,8 @@
 
 /*
  * Motion tokens. One easing family everywhere: a strong ease-out (starts
- * fast, settles softly). Only transform and opacity move. `--rise` is the
+ * fast, settles softly). Only transform and opacity move, except the auth
+ * stage height, which Motion animates in the same family. `--rise` is the
  * distance an element travels, and `--motion-scale` (0 under reduced motion)
  * turns every rise into a plain fade without touching the call sites.
  */

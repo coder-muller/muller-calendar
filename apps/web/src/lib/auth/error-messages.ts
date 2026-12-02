@@ -17,7 +17,7 @@ type AuthError = { code?: string; status?: number }
 
 /** Maps a better-auth client error to pt-BR copy. */
 export function authErrorMessage(error: AuthError, fallback: string): string {
-  if (error.code && error.code in MESSAGES) {
+  if (error.code && Object.hasOwn(MESSAGES, error.code)) {
     return MESSAGES[error.code] ?? fallback
   }
 
