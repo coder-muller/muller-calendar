@@ -1,0 +1,216 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import { AnimatePresence, m, useReducedMotion } from "motion/react"
+import { IconCheck, IconMail, IconSend } from "@tabler/icons-react"
+
+import { Button } from "@workspace/ui/components/button"
+import { Spinner } from "@workspace/ui/components/spinner"
+
+import { RoleBadge } from "@/components/spaces/role-badge"
+import { apiErrorMessage } from "@/lib/api"
+import {
+  useCancelInvitation,
+  useResendInvitation,
+} from "@/lib/spaces/member-mutations"
+import type { SpaceInvitation } from "@/lib/spaces/types"
+import { toast } from "@/lib/toast"
+
+import { formatExpiry, formatFull } from "./format"
+import { LAYOUT_TRANSITION, rowVariants } from "./row-motion"
+
+/** How long a resent row says "Enviado". */
+const SENT_MS = 2200
+
+export function InvitationsSection({
+  invitations,
+  canResend,
+  canCancel,
+}: {
+  invitations: SpaceInvitation[]
+  canResend: boolean
+  canCancel: boolean
+}) {
+  const reduce = useReducedMotion() ?? false
+  const variants = useMemo(() => rowVariants(reduce), [reduce])
+  const cancel = useCancelInvitation()
+  // Cancelled ids collapse at once; they come back only if the call fails.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+
+  const visible = invitations.filter((invitation) => !gone.has(invitation.id))
+
+  async function cancelInvitation(invitation: SpaceInvitation) {
+    setGone((current) => new Set(current).add(invitation.id))
+
+    try {
+      await cancel.mutateAsync({ invitationId: invitation.id })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível cancelar o convite. Tente novamente."
+        )
+      )
+    } finally {
+      setGone((current) => {
+        const next = new Set(current)
+        next.delete(invitation.id)
+        return next
+      })
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby="invitations-title"
+      className="flex flex-col gap-3"
+    >
+      <h2 id="invitations-title" className="text-sm font-medium">
+        Convites pendentes{" "}
+        <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
+          {visible.length}
+        </span>
+      </h2>
+
+      {visible.length === 0 ? (
+        <div className="flex flex-col gap-1 border-t py-8 text-center">
+          <p className="text-sm font-medium">Nenhum convite pendente</p>
+          <p className="text-sm text-muted-foreground">
+            {canResend
+              ? "Quem você convidar aparece aqui até aceitar o convite."
+              : "Os convites enviados aparecem aqui até serem aceitos."}
+          </p>
+        </div>
+      ) : null}
+
+      <ul aria-label="Convites pendentes" className="relative border-t">
+        <AnimatePresence initial={false} mode="popLayout" custom={false}>
+          {visible.map((invitation) => (
+            <m.li
+              key={invitation.id}
+              layout={reduce ? false : "position"}
+              transition={LAYOUT_TRANSITION}
+              variants={variants}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 md:flex-nowrap"
+            >
+              <InvitationRow
+                invitation={invitation}
+                canResend={canResend}
+                canCancel={canCancel}
+                onCancel={() => void cancelInvitation(invitation)}
+              />
+            </m.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+    </section>
+  )
+}
+
+function InvitationRow({
+  invitation,
+  canResend,
+  canCancel,
+  onCancel,
+}: {
+  invitation: SpaceInvitation
+  canResend: boolean
+  canCancel: boolean
+  onCancel: () => void
+}) {
+  const resend = useResendInvitation()
+  const [sent, setSent] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  async function resendInvitation() {
+    try {
+      await resend.mutateAsync({ invitationId: invitation.id })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível reenviar o convite. Tente novamente."
+        )
+      )
+      return
+    }
+
+    setSent(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setSent(false), SENT_MS)
+  }
+
+  return (
+    <>
+      <span
+        aria-hidden
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+      >
+        <IconMail className="size-4" />
+      </span>
+
+      <div className="flex min-w-0 flex-1 basis-40 flex-col">
+        <span className="truncate text-sm font-medium">{invitation.email}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          Convidado por {invitation.inviterName}
+          {" · "}
+          <time
+            dateTime={invitation.expiresAt}
+            title={`Expira em ${formatFull(invitation.expiresAt)}`}
+            className="font-mono tabular-nums"
+          >
+            expira {formatExpiry(invitation.expiresAt)}
+          </time>
+        </span>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-3 max-md:order-last max-md:w-full max-md:pl-11">
+        <RoleBadge label={invitation.roleLabel} />
+
+        {canResend || canCancel ? (
+          <div className="flex shrink-0 items-center gap-1 max-md:ml-auto">
+            {canResend ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-w-24 max-md:h-11"
+                disabled={resend.isPending}
+                aria-busy={resend.isPending || undefined}
+                aria-label={`Reenviar convite para ${invitation.email}`}
+                onClick={() => void resendInvitation()}
+              >
+                <span
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1.5"
+                >
+                  {resend.isPending ? (
+                    <Spinner aria-hidden />
+                  ) : sent ? (
+                    <IconCheck aria-hidden />
+                  ) : (
+                    <IconSend aria-hidden />
+                  )}
+                  {sent ? "Enviado" : "Reenviar"}
+                </span>
+              </Button>
+            ) : null}
+            {canCancel ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive max-md:h-11"
+                aria-label={`Cancelar convite para ${invitation.email}`}
+                onClick={onCancel}
+              >
+                Cancelar
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
+}
