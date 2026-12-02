@@ -1,5 +1,6 @@
 import { IconCalendar } from "@tabler/icons-react"
 
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { useCurrentSpace } from "@/lib/spaces/queries"
 
@@ -11,7 +12,7 @@ export function HomePage() {
   const { data } = useCurrentSpace()
 
   return (
-    <>
+    <PageContainer>
       <PageHeader
         title="Início"
         description={
@@ -26,6 +27,6 @@ export function HomePage() {
           Cargos.
         </p>
       </div>
-    </>
+    </PageContainer>
   )
 }

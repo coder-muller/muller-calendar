@@ -9,6 +9,7 @@ import {
 } from "@/components/settings/space/danger-sections"
 import { GeneralSection } from "@/components/settings/space/general-section"
 import { TransferSection } from "@/components/settings/space/transfer-section"
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { useCurrentSpace } from "@/lib/spaces/queries"
 
@@ -39,11 +40,11 @@ export function SpaceSettingsPage() {
 
   return (
     <LazyMotion features={domAnimation} strict>
-      <div className="flex flex-col gap-8">
+      <PageContainer>
         <PageHeader title="Configurações do espaço" />
 
         {current ? (
-          <div className="grid max-w-3xl gap-6">
+          <div className="grid gap-6">
             <GeneralSection
               space={current.space}
               canEdit={
@@ -69,7 +70,7 @@ export function SpaceSettingsPage() {
         ) : query.isError ? (
           <div
             role="alert"
-            className="flex max-w-3xl flex-col items-start gap-3 rounded-xl border bg-card p-6"
+            className="flex flex-col items-start gap-3 rounded-xl border bg-card p-6"
           >
             <p className="text-sm text-muted-foreground">
               Não foi possível carregar as configurações do espaço.
@@ -85,11 +86,9 @@ export function SpaceSettingsPage() {
             </Button>
           </div>
         ) : (
-          <div className="max-w-3xl">
-            <SpaceSettingsSkeleton />
-          </div>
+          <SpaceSettingsSkeleton />
         )}
-      </div>
+      </PageContainer>
     </LazyMotion>
   )
 }

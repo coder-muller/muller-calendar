@@ -6,6 +6,7 @@ import { LazyMotion, domAnimation } from "motion/react"
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
 import { useRemoveMember } from "@/lib/spaces/member-mutations"
@@ -103,7 +104,7 @@ export function MembersPage() {
 
   return (
     <LazyMotion features={domAnimation} strict>
-      <div className="flex w-full max-w-3xl flex-col gap-10">
+      <PageContainer>
         <PageHeader
           title="Membros"
           description="Quem faz parte deste espaço, o que cada pessoa pode fazer e os convites que ainda esperam resposta."
@@ -163,7 +164,9 @@ export function MembersPage() {
               }
               onTransfer={(member) =>
                 void navigate({
-                  href: `/settings/space?transferTo=${encodeURIComponent(member.id)}#transfer`,
+                  to: "/settings/space",
+                  search: { transferTo: member.id },
+                  hash: "transfer",
                 })
               }
             />
@@ -174,7 +177,7 @@ export function MembersPage() {
             />
           </div>
         )}
-      </div>
+      </PageContainer>
 
       {roles ? (
         <InviteDialog

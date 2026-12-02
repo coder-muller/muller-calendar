@@ -328,8 +328,12 @@ export function RoleEditor({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Continuar editando</AlertDialogCancel>
+            <AlertDialogCancel size="lg" className="h-11 rounded-lg sm:h-10">
+              Continuar editando
+            </AlertDialogCancel>
             <AlertDialogAction
+              size="lg"
+              className="h-11 rounded-lg sm:h-10"
               onClick={() => {
                 setDiscardOpen(false)
                 onClose()
@@ -363,11 +367,17 @@ export function RoleEditor({
             </p>
           ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>
+            <AlertDialogCancel
+              disabled={remove.isPending}
+              size="lg"
+              className="h-11 rounded-lg sm:h-10"
+            >
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
+              size="lg"
+              className="h-11 rounded-lg sm:h-10"
               disabled={remove.isPending}
               aria-busy={remove.isPending || undefined}
               onClick={(event) => {

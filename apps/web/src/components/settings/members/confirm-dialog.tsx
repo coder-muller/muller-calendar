@@ -59,12 +59,17 @@ export function ConfirmDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending} className="max-md:h-11">
+          <AlertDialogCancel
+            disabled={pending}
+            size="lg"
+            className="h-11 rounded-lg sm:h-10"
+          >
             Cancelar
           </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            className="max-md:h-11"
+            size="lg"
+            className="h-11 rounded-lg sm:h-10"
             disabled={pending}
             aria-busy={pending || undefined}
             onClick={onConfirm}

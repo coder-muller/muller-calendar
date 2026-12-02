@@ -20,6 +20,7 @@ import {
   memberCountLabel,
   summarizePermissions,
 } from "@/components/settings/roles/role-summary"
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
 import { EASE_OUT_STRONG } from "@/lib/motion"
@@ -78,7 +79,7 @@ export function RolesPage() {
   const loading = !failed && (roles.isPending || current.isPending)
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 p-4 sm:p-6 lg:py-10">
+    <PageContainer>
       <div ref={headingRef} tabIndex={-1} className="outline-none">
         <PageHeader
           title="Cargos"
@@ -183,7 +184,7 @@ export function RolesPage() {
           }}
         />
       ) : null}
-    </div>
+    </PageContainer>
   )
 }
 

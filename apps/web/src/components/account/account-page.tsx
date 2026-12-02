@@ -1,3 +1,4 @@
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { DangerSection } from "@/components/account/danger-section"
 import { PasswordSection } from "@/components/account/password-section"
@@ -12,7 +13,7 @@ import { SessionsSection } from "@/components/account/sessions-section"
  */
 export function AccountPage() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
+    <PageContainer>
       <PageHeader
         title="Conta"
         description="Seu perfil, segurança e sessões."
@@ -21,6 +22,6 @@ export function AccountPage() {
       <PasswordSection />
       <SessionsSection />
       <DangerSection />
-    </div>
+    </PageContainer>
   )
 }
