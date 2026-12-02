@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    ".": {},
+    "apps/*": {
+      "ignoreIssues": {
+        "src/components/theme-provider.tsx": ["exports"]
+      }
+    },
+    "packages/*": {
+      "ignoreDependencies": ["@tabler/icons-react"]
+    }
+  }
+}
