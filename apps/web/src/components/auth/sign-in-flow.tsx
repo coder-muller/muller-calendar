@@ -190,29 +190,34 @@ function PasswordStep({
   useFocusFirstField(() => form.setFocus("password"))
 
   async function onSubmit({ password }: z.output<typeof signInPasswordSchema>) {
+    let signedIn = false
+
     try {
       const { error } = await authClient.signIn.email({ email, password })
 
       if (!error) {
-        await finish()
-        return
-      }
-
-      // The server already sent a fresh code for this unverified account:
-      // show the code step right here.
-      if (error.code === "EMAIL_NOT_VERIFIED") {
+        signedIn = true
+      } else if (error.code === "EMAIL_NOT_VERIFIED") {
+        // The server already sent a fresh code for this unverified account:
+        // show the code step right here.
         onUnverified()
         return
+      } else {
+        form.setError("root", {
+          message: authErrorMessage(
+            error,
+            "Não foi possível entrar. Tente novamente."
+          ),
+        })
       }
-
-      form.setError("root", {
-        message: authErrorMessage(
-          error,
-          "Não foi possível entrar. Tente novamente."
-        ),
-      })
     } catch {
       form.setError("root", { message: NETWORK_ERROR })
+    }
+
+    // Outside the try: a failed navigation is not a failed sign-in.
+    if (signedIn) {
+      await finish()
+      return
     }
 
     form.setFocus("password")

@@ -91,8 +91,14 @@ export function CodeEntry({
 
     if (!failure) {
       setAccepted(true)
-      await onSuccess(code)
-      return
+      try {
+        await onSuccess(code)
+        return
+      } catch {
+        // The code was accepted but moving on failed: unlock so it can retry.
+        setAccepted(false)
+        failure = { message: NETWORK_ERROR, rejected: false }
+      }
     }
 
     form.setValue("code", "")
@@ -159,6 +165,8 @@ export function CodeEntry({
       <ResendCodeButton
         onResend={handleResend}
         startCoolingDown={startCoolingDown}
+        // A resend mid-verification would wipe the code being checked.
+        disabled={isSubmitting || accepted}
       />
     </form>
   )

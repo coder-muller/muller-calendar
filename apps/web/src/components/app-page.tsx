@@ -47,16 +47,20 @@ export function AppPage() {
     setPending(true)
     setFailed(false)
 
+    let signedOut = false
+
     try {
       const { error } = await authClient.signOut()
-
-      if (!error) {
-        invalidateSession()
-        await router.navigate({ to: "/sign-in", replace: true })
-        return
-      }
+      signedOut = !error
     } catch {
       // Same outcome as an error response: the session is still there.
+    }
+
+    if (signedOut) {
+      invalidateSession()
+      // Outside the try: a failed navigation is not a failed sign-out.
+      await router.navigate({ to: "/sign-in", replace: true })
+      return
     }
 
     setFailed(true)

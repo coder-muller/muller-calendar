@@ -20,9 +20,11 @@ function formatRemaining(seconds: number) {
 export function ResendCodeButton({
   onResend,
   startCoolingDown = true,
+  disabled = false,
 }: {
   onResend: () => Promise<ResendOutcome>
   startCoolingDown?: boolean
+  disabled?: boolean
 }) {
   const [remaining, setRemaining] = useState(
     startCoolingDown ? OTP_RESEND_COOLDOWN_SECONDS : 0
@@ -50,7 +52,7 @@ export function ResendCodeButton({
   }, [cycle])
 
   async function handleClick() {
-    if (sending || remaining > 0) return
+    if (disabled || sending || remaining > 0) return
 
     setSending(true)
     try {
@@ -73,7 +75,7 @@ export function ResendCodeButton({
         type="button"
         variant="outline"
         size="sm"
-        disabled={cooling || sending}
+        disabled={disabled || cooling || sending}
         onClick={handleClick}
         className={cn(
           "h-8 min-w-40 rounded-full px-3.5 text-muted-foreground after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-foreground disabled:opacity-100",
