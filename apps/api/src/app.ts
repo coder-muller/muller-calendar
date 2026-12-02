@@ -14,7 +14,12 @@ export const app = new Hono()
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
-    return c.json({ user: result.user, session: result.session }, 200)
+    // Never the session token: the cookie carries it, scripts don't need it.
+    const { id, expiresAt, createdAt } = result.session
+    return c.json(
+      { user: result.user, session: { id, expiresAt, createdAt } },
+      200
+    )
   })
 
 export type AppType = typeof app
