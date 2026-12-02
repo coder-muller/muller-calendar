@@ -9,7 +9,7 @@
     "./spaces-shared": "./src/spaces/shared.ts"
   },
   "scripts": {
-    "dev": "bun --hot src/index.ts",
+    "dev": "NODE_ENV=development bun --hot src/index.ts",
     "build": "bun build src/index.ts --target=bun --outdir=dist --minify",
     "start": "NODE_ENV=production WEB_DIST=../web/dist bun dist/index.js",
     "typecheck": "tsc --noEmit",

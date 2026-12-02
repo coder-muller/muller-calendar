@@ -7,6 +7,15 @@ function normalizeDatabaseUrl(url: string) {
   return parsed.toString()
 }
 
+/**
+ * Only these environments may print emails (codes included) to the log or
+ * serve over plain http. Anything else, including an unset NODE_ENV, is
+ * treated as production-like, so a forgotten variable fails closed.
+ */
+function isLocalEnvironment(nodeEnv: string | undefined) {
+  return nodeEnv === "development" || nodeEnv === "test"
+}
+
 export const envSchema = z
   .object({
     NODE_ENV: z.string().optional(),
@@ -16,9 +25,9 @@ export const envSchema = z
     RESEND_API_KEY: z.string().min(1).optional(),
     /**
      * Where emails go: `resend` sends them, `console` prints them (codes and
-     * links included) to the API log. Unset means `resend` when a key exists,
-     * `console` otherwise, so a key in a local .env can stay put while
-     * development keeps printing.
+     * links included) to the API log. `console` is only allowed when NODE_ENV
+     * is development or test, where it is also the default without a key; in
+     * any other environment the default is `resend`, which needs a key.
      */
     EMAIL_DELIVERY: z.enum(["console", "resend"]).optional(),
     EMAIL_FROM: z
@@ -29,9 +38,14 @@ export const envSchema = z
   .transform(({ EMAIL_DELIVERY, ...env }) => ({
     ...env,
     EMAIL_DELIVERY:
-      EMAIL_DELIVERY ?? (env.RESEND_API_KEY ? "resend" : "console"),
+      EMAIL_DELIVERY ??
+      (env.RESEND_API_KEY || !isLocalEnvironment(env.NODE_ENV)
+        ? "resend"
+        : "console"),
   }))
   .superRefine((env, ctx) => {
+    const local = isLocalEnvironment(env.NODE_ENV)
+
     if (env.EMAIL_DELIVERY === "resend" && !env.RESEND_API_KEY) {
       ctx.addIssue({
         code: "custom",
@@ -39,12 +53,22 @@ export const envSchema = z
         message: "EMAIL_DELIVERY=resend needs RESEND_API_KEY",
       })
     }
-    // Printing codes to a production log would hand out account access.
-    if (env.NODE_ENV === "production" && env.EMAIL_DELIVERY === "console") {
+    // Printing codes to a shared log would hand out account access.
+    if (env.EMAIL_DELIVERY === "console" && !local) {
       ctx.addIssue({
         code: "custom",
         path: ["EMAIL_DELIVERY"],
-        message: "Production must send email: set RESEND_API_KEY",
+        message:
+          "EMAIL_DELIVERY=console is only allowed with NODE_ENV=development or test",
+      })
+    }
+    // Secure cookies and email links must not travel over plain http.
+    if (!local && new URL(env.BETTER_AUTH_URL).protocol !== "https:") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BETTER_AUTH_URL"],
+        message:
+          "BETTER_AUTH_URL must be https unless NODE_ENV is development or test",
       })
     }
   })
