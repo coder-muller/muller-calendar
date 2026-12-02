@@ -12,6 +12,7 @@ import { getEnv } from "../env"
 import {
   findOldestSpaceId,
   insertDefaultRoles,
+  isMember,
   repairActiveSpace,
 } from "../spaces/db"
 import { defaultSpaceLogo } from "../spaces/logo"
@@ -23,7 +24,7 @@ import {
   owner,
   OWNER_ROLE,
 } from "../spaces/shared"
-import { generateUniqueSlug } from "../spaces/slug"
+import { assignSlug } from "../spaces/slug"
 import { validateSpaceFields } from "../spaces/space-input"
 import {
   isStrongPassword,
@@ -32,6 +33,11 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants"
+import {
+  CHANGE_EMAIL_PATH,
+  notifyOldEmail,
+  rememberCurrentEmail,
+} from "./email-change"
 import {
   ACCEPT_INVITATION_PATH,
   rememberActiveSpace,
@@ -78,6 +84,9 @@ function createAuth() {
       "/organization/update-role",
       "/organization/delete-role",
       "/organization/delete",
+      // Leaving goes through POST /api/spaces/leave, which also repairs the
+      // active space of every session of the person.
+      "/organization/leave",
       // Teams are not enabled; closing them keeps the surface explicit.
       "/organization/create-team",
       "/organization/update-team",
@@ -124,6 +133,11 @@ function createAuth() {
         "/email-otp/verify-email": { window: 60, max: 5 },
         "/email-otp/reset-password": { window: 60, max: 5 },
         "/email-otp/check-verification-otp": { window: 60, max: 5 },
+        // Email change: a code to the current address (send-verification-otp,
+        // limited above), then one to the new address, then the change itself.
+        "/email-otp/request-email-change": { window: 60, max: 3 },
+        "/email-otp/change-email": { window: 60, max: 5 },
+        "/change-password": { window: 60, max: 5 },
       },
     },
 
@@ -180,12 +194,19 @@ function createAuth() {
           // the client can send any placeholder (the endpoint requires one).
           const name = typeof record?.name === "string" ? record.name : ""
           return {
-            context: { body: { slug: await generateUniqueSlug(name.trim()) } },
+            context: {
+              body: { slug: await assignSlug(ctx.request, name.trim()) },
+            },
           }
         }
 
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await rememberActiveSpace(ctx)
+          return undefined
+        }
+
+        if (ctx.path === CHANGE_EMAIL_PATH) {
+          await rememberCurrentEmail(ctx)
           return undefined
         }
 
@@ -208,6 +229,10 @@ function createAuth() {
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await restoreActiveSpace(ctx)
+          return
+        }
+        if (ctx.path === CHANGE_EMAIL_PATH) {
+          await notifyOldEmail(ctx)
           return
         }
         if (!OTP_ROUTES.has(ctx.path)) return
@@ -294,6 +319,19 @@ function createAuth() {
           afterCreateOrganization: async ({ organization: created }) => {
             await insertDefaultRoles(getDb(), created.id)
           },
+          /**
+           * A second membership in the same space (an invitation accepted by
+           * someone who joined another way meanwhile) is refused; the unique
+           * index on members is the backstop for races.
+           */
+          beforeAcceptInvitation: async ({ invitation, user }) => {
+            if (await isMember(getDb(), invitation.organizationId, user.id)) {
+              throw APIError.from("BAD_REQUEST", {
+                code: "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION",
+                message: "You are already a member of this space",
+              })
+            }
+          },
           /** Leaving or being removed must not leave a dangling active space. */
           afterRemoveMember: async ({ organization: space, user }) => {
             await repairActiveSpace(getDb(), space.id, user.id)
@@ -314,8 +352,14 @@ function createAuth() {
         sendVerificationOnSignUp: false,
         /** Sign-in by code is only for existing accounts. */
         disableSignUp: true,
-        /** The code goes to the NEW address, which proves the person owns it. */
-        changeEmail: { enabled: true },
+        /**
+         * Both ends prove ownership: a code to the CURRENT address first
+         * (`send-verification-otp` type `email-verification`, its code is sent
+         * as `otp` to `request-email-change`), then one to the NEW address
+         * (`change-email`). Someone holding only a session cannot move the
+         * account.
+         */
+        changeEmail: { enabled: true, verifyCurrentEmail: true },
         sendVerificationOTP: async ({ email, otp, type }) => {
           await sendOtpEmail({ email, otp, type })
         },

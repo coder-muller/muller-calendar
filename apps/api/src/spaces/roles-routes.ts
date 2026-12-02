@@ -4,7 +4,7 @@ import { z } from "zod"
 
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import { invitations, members } from "../db/schema"
+import { invitations, members, organizationRoles } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import {
@@ -23,13 +23,20 @@ import {
   DEFAULT_ROLE_KEYS,
   OWNER_ROLE,
   PERMISSION_CATALOG,
+  PERMISSION_RESOURCES,
   ROLE_LABEL_MAX,
   ROLE_LABEL_MIN,
   type RolePermissions,
 } from "./shared"
 
 const labelField = z.string().trim().min(ROLE_LABEL_MIN).max(ROLE_LABEL_MAX)
-const permissionsField = z.record(z.string(), z.array(z.string()).max(20))
+/** The catalog has a handful of resources; anything beyond is noise to drop. */
+const MAX_PERMISSION_RESOURCES = PERMISSION_RESOURCES.length
+const permissionsField = z
+  .record(z.string().max(50), z.array(z.string().max(50)).max(20))
+  .refine((value) => Object.keys(value).length <= MAX_PERMISSION_RESOURCES, {
+    message: `At most ${MAX_PERMISSION_RESOURCES} resources`,
+  })
 
 const createBody = z.object({
   label: labelField,
@@ -234,33 +241,53 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     }
     if (!space.isOwner) assertCanGrant(space, role.permissions)
 
-    const [counts, pending] = await Promise.all([
-      countMembersByRole(space.organizationId),
-      getDb()
-        .select({ role: invitations.role })
-        .from(invitations)
+    // One transaction under a row lock: the in-use count and the delete see
+    // the same state, and a member being moved to this role (which takes a
+    // shared lock on the role row) either commits first or waits.
+    const db = getDb()
+    await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ id: organizationRoles.id })
+        .from(organizationRoles)
         .where(
           and(
-            eq(invitations.organizationId, space.organizationId),
-            eq(invitations.status, "pending"),
-            gt(invitations.expiresAt, new Date())
+            eq(organizationRoles.id, role.id),
+            eq(organizationRoles.organizationId, space.organizationId)
           )
-        ),
-    ])
-    const usedByInvitation = pending.some((row) =>
-      roleParts(row.role ?? "").includes(role.key)
-    )
-    if ((counts.get(role.key) ?? 0) > 0 || usedByInvitation) {
-      throw new ApiError(
-        409,
-        "ROLE_IN_USE",
-        "Move members and invitations to another role first"
-      )
-    }
+        )
+        .for("update")
+      if (!locked) throw new ApiError(404, "NOT_FOUND", "Role not found")
 
-    await auth.api.deleteOrgRole({
-      headers: c.req.raw.headers,
-      body: { roleId: role.id, organizationId: space.organizationId },
+      const [memberRows, pending] = await Promise.all([
+        tx
+          .select({ role: members.role })
+          .from(members)
+          .where(eq(members.organizationId, space.organizationId)),
+        tx
+          .select({ role: invitations.role })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.organizationId, space.organizationId),
+              eq(invitations.status, "pending"),
+              gt(invitations.expiresAt, new Date())
+            )
+          ),
+      ])
+      const inUse = [...memberRows, ...pending].some((row) =>
+        roleParts(row.role ?? "").includes(role.key)
+      )
+      if (inUse) {
+        throw new ApiError(
+          409,
+          "ROLE_IN_USE",
+          "Move members and invitations to another role first"
+        )
+      }
+
+      await tx
+        .delete(organizationRoles)
+        .where(eq(organizationRoles.id, role.id))
     })
 
     return c.json({ ok: true })

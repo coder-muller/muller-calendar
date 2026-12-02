@@ -30,6 +30,24 @@ export async function insertDefaultRoles(
     .onConflictDoNothing()
 }
 
+export async function isMember(
+  executor: Executor,
+  organizationId: string,
+  userId: string
+) {
+  const [row] = await executor
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(
+        eq(members.organizationId, organizationId),
+        eq(members.userId, userId)
+      )
+    )
+    .limit(1)
+  return row !== undefined
+}
+
 /** The space a user lands in when none is active: their oldest membership. */
 export async function findOldestSpaceId(
   executor: Executor,

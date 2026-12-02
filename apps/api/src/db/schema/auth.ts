@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm"
+import { relations, sql } from "drizzle-orm"
 import {
   pgTable,
   text,
@@ -129,6 +129,11 @@ export const members = pgTable(
   (table) => [
     index("members_organizationId_idx").on(table.organizationId),
     index("members_userId_idx").on(table.userId),
+    // One membership per person and space, whatever path created it.
+    uniqueIndex("members_organizationId_userId_uidx").on(
+      table.organizationId,
+      table.userId
+    ),
   ]
 )
 
@@ -151,6 +156,10 @@ export const invitations = pgTable(
   (table) => [
     index("invitations_organizationId_idx").on(table.organizationId),
     index("invitations_email_idx").on(table.email),
+    // One open invitation per address and space (emails are stored lowercase).
+    uniqueIndex("invitations_pending_organizationId_email_uidx")
+      .on(table.organizationId, sql`lower(${table.email})`)
+      .where(sql`${table.status} = 'pending'`),
   ]
 )
 

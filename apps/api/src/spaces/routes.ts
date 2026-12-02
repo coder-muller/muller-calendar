@@ -12,11 +12,12 @@ import { requireOwner, requireSpace, type SpaceEnv } from "./context"
 import { findOldestSpaceId } from "./db"
 import { invitationsRoutes } from "./invitations-routes"
 import { membersRoutes } from "./members-routes"
-import { deleteSpace, transferOwnership } from "./ownership"
+import { deleteSpaceAsOwner, leaveSpace, transferOwnership } from "./ownership"
 import { findSpaceMember, roleLabelFor } from "./queries"
 import { loadRoles } from "./roles"
 import { rolesRoutes } from "./roles-routes"
 import { CONFIRMATION_CODE_LENGTH, OWNER_ROLE } from "./shared"
+import { requireSameSpace } from "./space-header"
 
 const codeField = z
   .string()
@@ -59,6 +60,7 @@ async function loadSpace(organizationId: string) {
 /** Everything under /api/spaces: a session and an active space are required. */
 export const spacesRoutes = new Hono<SpaceEnv>()
   .use(requireSession)
+  .use(requireSameSpace)
   .use(requireSpace)
 
   .get("/current", async (c) => {
@@ -98,9 +100,21 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     })
 
     const db = getDb()
-    await db.transaction((tx) => deleteSpace(tx, space.organizationId))
+    await db.transaction((tx) =>
+      deleteSpaceAsOwner(tx, space.organizationId, c.var.user.id)
+    )
 
     return c.json({ nextSpaceId: await findOldestSpaceId(db, c.var.user.id) })
+  })
+
+  // Replaces better-auth's /organization/leave (disabled), which would leave
+  // the session pointing at a space the person no longer belongs to.
+  .post("/leave", async (c) => {
+    const space = c.var.space
+    const nextSpaceId = await getDb().transaction((tx) =>
+      leaveSpace(tx, space.organizationId, c.var.user.id)
+    )
+    return c.json({ nextSpaceId })
   })
 
   .post("/transfer-ownership", jsonBody(transferBody), async (c) => {

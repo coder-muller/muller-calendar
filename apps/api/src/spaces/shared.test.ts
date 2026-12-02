@@ -62,11 +62,17 @@ describe("canGrant", () => {
 })
 
 describe("default roles", () => {
-  test("admin holds everything except deleting the space", () => {
+  test("admin holds the whole catalog; deleting a space is not in it", () => {
     const admin = DEFAULT_ROLES.find((role) => role.key === "admin")
     expect(admin?.permissions.organization).toEqual(["update"])
-    expect(canGrant(ALL_PERMISSIONS, admin?.permissions ?? {})).toBe(true)
-    expect(canGrant(admin?.permissions ?? {}, ALL_PERMISSIONS)).toBe(false)
+    expect(admin?.permissions).toEqual(ALL_PERMISSIONS)
+    expect(Object.keys(statement.organization)).toHaveLength(1)
+    expect(statement.organization).not.toContain("delete")
+    expect(
+      PERMISSION_CATALOG.flatMap((entry) =>
+        entry.actions.map((action) => `${entry.resource}:${action.action}`)
+      )
+    ).not.toContain("organization:delete")
   })
 
   test("member holds nothing", () => {

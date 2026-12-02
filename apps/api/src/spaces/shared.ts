@@ -12,7 +12,9 @@ import { createAccessControl } from "better-auth/plugins/access"
  * to `PERMISSION_CATALOG`.
  */
 export const statement = {
-  organization: ["update", "delete"],
+  // Deleting a space is owner-only by design (the owner role holds it
+  // implicitly through the route), so it is not a grantable permission.
+  organization: ["update"],
   member: ["update", "delete"],
   invitation: ["create", "cancel"],
   // Roles: better-auth's dynamic access control checks this resource.
@@ -105,11 +107,6 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         action: "update",
         label: "Editar o espaço",
         description: "Alterar o nome e o logo do espaço.",
-      },
-      {
-        action: "delete",
-        label: "Excluir o espaço",
-        description: "Excluir o espaço e tudo o que há nele.",
       },
     ],
   },

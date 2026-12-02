@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { pickSlug, slugCandidates, slugify } from "./slug"
+import { pickSlug, retryOnSlugConflict, slugCandidates, slugify } from "./slug"
 
 describe("slugify", () => {
   test("folds accents and joins words with dashes", () => {
@@ -47,5 +47,61 @@ describe("pickSlug", () => {
     const slug = pickSlug("Casa", taken)
     expect(taken.has(slug)).toBe(false)
     expect(slug.startsWith("casa-")).toBe(true)
+  })
+})
+
+function setup(statuses: number[], taken: boolean) {
+  const requests: Request[] = []
+  const slugs = new Map<Request, string>()
+  let call = 0
+  return {
+    calls: () => call,
+    run: () =>
+      retryOnSlugConflict({
+        attempt: () => {
+          const request = new Request("http://x/")
+          requests.push(request)
+          slugs.set(request, `slug-${requests.length}`)
+          return {
+            request,
+            run: async () =>
+              new Response(null, { status: statuses[call++] ?? 200 }),
+          }
+        },
+        slugOf: (request) => slugs.get(request),
+        isTaken: async () => taken,
+      }),
+  }
+}
+
+describe("retryOnSlugConflict", () => {
+  test("returns a success untouched", async () => {
+    const t = setup([200], true)
+    expect((await t.run()).status).toBe(200)
+    expect(t.calls()).toBe(1)
+  })
+
+  test("runs again when the failed attempt's slug now exists", async () => {
+    const t = setup([500, 200], true)
+    expect((await t.run()).status).toBe(200)
+    expect(t.calls()).toBe(2)
+  })
+
+  test("gives up after three tries and returns the last failure", async () => {
+    const t = setup([500, 500, 500, 200], true)
+    expect((await t.run()).status).toBe(500)
+    expect(t.calls()).toBe(3)
+  })
+
+  test("does not retry a failure that is not a slug conflict", async () => {
+    const t = setup([500, 200], false)
+    expect((await t.run()).status).toBe(500)
+    expect(t.calls()).toBe(1)
+  })
+
+  test("does not retry client errors", async () => {
+    const t = setup([400, 200], true)
+    expect((await t.run()).status).toBe(400)
+    expect(t.calls()).toBe(1)
   })
 })

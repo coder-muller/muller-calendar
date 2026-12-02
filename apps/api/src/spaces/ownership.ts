@@ -2,7 +2,7 @@ import { and, eq, or } from "drizzle-orm"
 
 import { members, organizationRoles, organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
-import { repairActiveSpace, type Executor } from "./db"
+import { findOldestSpaceId, repairActiveSpace, type Executor } from "./db"
 import { hasOwnerRole } from "./permissions"
 import { OWNER_ROLE } from "./shared"
 
@@ -33,6 +33,8 @@ export async function transferOwnership(
         or(eq(members.userId, currentUserId), eq(members.id, targetMemberId))
       )
     )
+    // Same lock order as member changes, so they cannot deadlock.
+    .orderBy(members.id)
     .for("update")
 
   const current = locked.find((row) => row.userId === currentUserId)
@@ -89,6 +91,68 @@ export async function transferOwnership(
     await tx.delete(members).where(eq(members.id, current.id))
     await repairActiveSpace(tx, organizationId, currentUserId)
   }
+}
+
+/** Locks one membership row; undefined when the user is not in the space. */
+async function lockMembership(
+  tx: Executor,
+  organizationId: string,
+  userId: string
+) {
+  const [row] = await tx
+    .select({ id: members.id, role: members.role })
+    .from(members)
+    .where(
+      and(
+        eq(members.organizationId, organizationId),
+        eq(members.userId, userId)
+      )
+    )
+    .for("update")
+  return row
+}
+
+/**
+ * Deletes a space after re-checking, under the membership lock, that the
+ * caller still owns it: a transfer that committed since the route's first
+ * read must not let the former owner delete the new owner's space.
+ */
+export async function deleteSpaceAsOwner(
+  tx: Executor,
+  organizationId: string,
+  userId: string
+) {
+  const membership = await lockMembership(tx, organizationId, userId)
+  if (!membership || !hasOwnerRole(membership.role)) {
+    throw new ApiError(403, "FORBIDDEN", "Only the owner can do this")
+  }
+  await deleteSpace(tx, organizationId)
+}
+
+/**
+ * Removes a non-owner's own membership and repairs every session of theirs
+ * that had the space active. Returns the space they land in next.
+ */
+export async function leaveSpace(
+  tx: Executor,
+  organizationId: string,
+  userId: string
+) {
+  const membership = await lockMembership(tx, organizationId, userId)
+  if (!membership) {
+    throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
+  }
+  if (hasOwnerRole(membership.role)) {
+    throw new ApiError(
+      403,
+      "OWNER_CANNOT_LEAVE",
+      "Transfer the space before leaving it"
+    )
+  }
+
+  await tx.delete(members).where(eq(members.id, membership.id))
+  await repairActiveSpace(tx, organizationId, userId)
+  return findOldestSpaceId(tx, userId)
 }
 
 /**

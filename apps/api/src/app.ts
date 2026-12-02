@@ -1,4 +1,5 @@
 import { Hono } from "hono"
+import { bodyLimit } from "hono/body-limit"
 
 import { accountRoutes } from "./account/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
@@ -6,6 +7,11 @@ import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
 import { publicInvitationRoutes } from "./spaces/public-invitation-routes"
 import { spacesRoutes } from "./spaces/routes"
+import { retryOnSlugConflict } from "./spaces/slug"
+
+/** Every body here is a few fields of JSON; 64 KB is far past honest use. */
+const MAX_BODY_BYTES = 64 * 1024
+const CREATE_SPACE_PATH = "/api/auth/organization/create"
 
 /**
  * One chained expression so `AppType` carries every route's request and
@@ -14,12 +20,39 @@ import { spacesRoutes } from "./spaces/routes"
 export const app = new Hono()
   .basePath("/api")
   .onError(handleError)
+  .use(
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) =>
+        c.json(
+          { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
+          413
+        ),
+    })
+  )
   .get("/health", (c) => c.json({ status: "ok" }))
   .get("/hello", (c) => c.json({ message: "Hello World" }))
   // better-auth owns everything under its basePath (/api/auth).
-  .on(["GET", "POST"], "/auth/*", async (c) =>
-    maskOtpStatus(c.req.path, await auth.handler(c.req.raw))
-  )
+  .on(["GET", "POST"], "/auth/*", async (c) => {
+    const handle = async () => {
+      if (c.req.method !== "POST" || c.req.path !== CREATE_SPACE_PATH) {
+        return auth.handler(c.req.raw)
+      }
+      // Two creations of one name can race for the same slug: run again.
+      const body = await c.req.text()
+      return retryOnSlugConflict({
+        attempt: () => {
+          const request = new Request(c.req.url, {
+            method: "POST",
+            headers: c.req.raw.headers,
+            body,
+          })
+          return { request, run: () => auth.handler(request) }
+        },
+      })
+    }
+    return maskOtpStatus(c.req.path, await handle())
+  })
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)

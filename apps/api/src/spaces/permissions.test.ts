@@ -39,6 +39,15 @@ describe("sanitizePermissions", () => {
     expect(sanitizePermissions("x")).toEqual({})
   })
 
+  test("drops the retired organization:delete from old stored roles", () => {
+    expect(
+      parseStoredPermissions(
+        '{"organization":["update","delete"],"ac":["read"]}'
+      )
+    ).toEqual({ organization: ["update"], ac: ["read"] })
+    expect(sanitizePermissions({ organization: ["delete"] })).toEqual({})
+  })
+
   test("orders actions as the catalog does", () => {
     expect(sanitizePermissions({ ac: ["delete", "create"] })).toEqual({
       ac: ["create", "delete"],

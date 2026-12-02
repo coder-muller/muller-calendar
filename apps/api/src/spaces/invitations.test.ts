@@ -1,8 +1,63 @@
 import { describe, expect, test } from "bun:test"
 
-import { isValidEmail, maskEmail, normalizeEmails } from "./invitations"
+import {
+  INVITE_EMAILS_PER_WINDOW,
+  inviteLimitRetryAfter,
+  isValidEmail,
+  maskEmail,
+  normalizeEmails,
+  remainingInviteEmails,
+  resendBlock,
+} from "./invitations"
 import { resolveStatus } from "./public-invitation-routes"
 import { isValidLogoUrl, validateSpaceFields } from "./space-input"
+
+describe("resend limits", () => {
+  const now = new Date("2026-12-02T12:00:00Z")
+  const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000)
+
+  test("waits 60 seconds after the invitation's last email", () => {
+    expect(
+      resendBlock({ now, invitationSentAt: [ago(20)], spaceSentAt: [ago(20)] })
+    ).toEqual({ code: "COOLDOWN", retryAfter: 40 })
+    expect(
+      resendBlock({ now, invitationSentAt: [ago(60)], spaceSentAt: [ago(60)] })
+    ).toBeNull()
+    expect(
+      resendBlock({ now, invitationSentAt: [], spaceSentAt: [] })
+    ).toBeNull()
+  })
+
+  test("caps the space at 100 emails per 24 hours", () => {
+    const full = Array.from({ length: INVITE_EMAILS_PER_WINDOW }, (_, i) =>
+      ago(3600 + i)
+    )
+    // The oldest of them (3600 + 99 seconds ago) frees a slot 24h after it.
+    expect(
+      resendBlock({ now, invitationSentAt: [], spaceSentAt: full })
+    ).toEqual({ code: "INVITE_LIMIT", retryAfter: 86_400 - 3699 })
+    expect(
+      resendBlock({ now, invitationSentAt: [], spaceSentAt: full.slice(1) })
+    ).toBeNull()
+    expect(remainingInviteEmails(full, now)).toBe(0)
+    expect(remainingInviteEmails(full.slice(10), now)).toBe(10)
+  })
+
+  test("emails older than a day stop counting", () => {
+    const old = Array.from({ length: INVITE_EMAILS_PER_WINDOW }, () =>
+      ago(86_401)
+    )
+    expect(remainingInviteEmails(old, now)).toBe(INVITE_EMAILS_PER_WINDOW)
+    expect(inviteLimitRetryAfter(old, now, 20)).toBe(0)
+  })
+
+  test("a batch needs room for all its emails", () => {
+    const used = Array.from({ length: 95 }, (_, i) => ago(100 + i))
+    expect(inviteLimitRetryAfter(used, now, 5)).toBe(0)
+    // Six emails need the oldest one to age out.
+    expect(inviteLimitRetryAfter(used, now, 6)).toBe(86_400 - 194)
+  })
+})
 
 describe("normalizeEmails", () => {
   test("lowercases, trims and dedupes in first-seen order", () => {

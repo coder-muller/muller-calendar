@@ -8,8 +8,17 @@ import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
+import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 import { assertCanGrant, requirePermission, type SpaceEnv } from "./context"
-import { isValidEmail, normalizeEmails, type InviteStatus } from "./invitations"
+import {
+  INVITE_WINDOW_SECONDS,
+  inviteLimitRetryAfter,
+  isValidEmail,
+  normalizeEmails,
+  remainingInviteEmails,
+  resendBlock,
+  type InviteStatus,
+} from "./invitations"
 import { permissionsFor, findPendingInvitation } from "./queries"
 import { loadRoles } from "./roles"
 import { MAX_INVITE_EMAILS, OWNER_ROLE } from "./shared"
@@ -23,6 +32,25 @@ type InviteResult = {
   email: string
   status: InviteStatus
   invitationId?: string
+}
+
+const spaceBucket = (organizationId: string) => `invite-space:${organizationId}`
+const invitationBucket = (invitationId: string) => `invite:${invitationId}`
+const windowStart = (now: Date) =>
+  new Date(now.getTime() - INVITE_WINDOW_SECONDS * 1000)
+
+function limitError(
+  blocked: { code: "COOLDOWN" | "INVITE_LIMIT"; retryAfter: number },
+  extra: Record<string, unknown> = {}
+) {
+  return new ApiError(
+    429,
+    blocked.code,
+    blocked.code === "COOLDOWN"
+      ? "Wait before sending this invitation again"
+      : "This space reached its daily invitation email limit",
+    { retryAfter: blocked.retryAfter, ...extra }
+  )
 }
 
 export const invitationsRoutes = new Hono<SpaceEnv>()
@@ -81,6 +109,45 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       pendingRows.map((row) => [row.email, row.id])
     )
 
+    const toInvite = normalized.filter(
+      (email) =>
+        isValidEmail(email) &&
+        !memberEmails.has(email) &&
+        !pendingByEmail.has(email)
+    )
+
+    // Reserve the space's daily email budget up front (all or nothing), so
+    // concurrent batches cannot jointly exceed it. Emails that never leave
+    // give their slot back below.
+    const now = new Date()
+    const reserved =
+      toInvite.length === 0
+        ? []
+        : await db.transaction(async (tx) => {
+            await lockBucket(tx, spaceBucket(space.organizationId))
+            const sent = await sendTimes(
+              tx,
+              spaceBucket(space.organizationId),
+              windowStart(now)
+            )
+            const retryAfter = inviteLimitRetryAfter(sent, now, toInvite.length)
+            if (retryAfter > 0) {
+              throw limitError(
+                { code: "INVITE_LIMIT", retryAfter },
+                { remaining: remainingInviteEmails(sent, now) }
+              )
+            }
+            return recordSends(
+              tx,
+              spaceBucket(space.organizationId),
+              now,
+              toInvite.length
+            )
+          })
+    const reservedByEmail = new Map(
+      toInvite.map((email, index) => [email, reserved[index]])
+    )
+
     const results: InviteResult[] = []
     for (const email of normalized) {
       if (!isValidEmail(email)) {
@@ -104,6 +171,21 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
           role
         )
         results.push(result)
+
+        const slot = reservedByEmail.get(email)
+        if (result.status === "invited" && result.invitationId) {
+          // Starts the invitation's own resend cooldown.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
+          await recordSends(
+            db,
+            invitationBucket(result.invitationId),
+            new Date()
+          )
+        } else if (slot) {
+          // Nothing was sent for this address: the slot goes back.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
+          await refundSends(db, [slot])
+        }
       }
     }
 
@@ -126,18 +208,45 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       assertCanGrant(space, permissionsFor(invitation.role, roles))
     }
 
-    // better-auth's own resend renews the expiry and sends the email again.
-    const renewed = await auth.api.createInvitation({
-      headers: c.req.raw.headers,
-      body: {
-        email: invitation.email,
-        role: invitation.role ?? "member",
-        organizationId: space.organizationId,
-        resend: true,
-      },
+    // Cooldown and daily cap are judged and recorded under one lock, so two
+    // clicks (or two admins) cannot both pass.
+    const db = getDb()
+    const now = new Date()
+    const reserved = await db.transaction(async (tx) => {
+      await lockBucket(tx, spaceBucket(space.organizationId))
+      const [invitationSent, spaceSent] = await Promise.all([
+        sendTimes(tx, invitationBucket(invitation.id), windowStart(now)),
+        sendTimes(tx, spaceBucket(space.organizationId), windowStart(now)),
+      ])
+      const blocked = resendBlock({
+        now,
+        invitationSentAt: invitationSent,
+        spaceSentAt: spaceSent,
+      })
+      if (blocked) throw limitError(blocked)
+
+      return [
+        ...(await recordSends(tx, spaceBucket(space.organizationId), now)),
+        ...(await recordSends(tx, invitationBucket(invitation.id), now)),
+      ]
     })
 
-    return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
+    try {
+      // better-auth's own resend renews the expiry and sends the email again.
+      const renewed = await auth.api.createInvitation({
+        headers: c.req.raw.headers,
+        body: {
+          email: invitation.email,
+          role: invitation.role ?? "member",
+          organizationId: space.organizationId,
+          resend: true,
+        },
+      })
+      return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
+    } catch (error) {
+      await refundSends(db, reserved)
+      throw error
+    }
   })
 
   .delete("/:id", async (c) => {
