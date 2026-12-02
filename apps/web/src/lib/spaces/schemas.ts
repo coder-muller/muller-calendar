@@ -50,7 +50,7 @@ export function isValidEmail(value: string): boolean {
 }
 
 /** The e-mails of an invitation: 1 to MAX_INVITE_EMAILS, all valid. */
-export const inviteEmailsSchema = z
+const inviteEmailsSchema = z
   .array(z.string())
   .min(1, "Informe pelo menos um e-mail")
   .max(
