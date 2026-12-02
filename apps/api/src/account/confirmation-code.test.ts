@@ -9,7 +9,9 @@ import {
   encodeStoredCode,
   generateConfirmationCode,
   hashConfirmationCode,
+  issuanceBlock,
   judgeConfirmationCode,
+  shouldDeleteAfter,
 } from "./confirmation-code"
 
 const SECRET = "test-secret-with-at-least-32-characters!!"
@@ -120,5 +122,75 @@ describe("cooldown", () => {
       cooldownRemainingSeconds(now, new Date(now.getTime() + 60_000))
     ).toBe(0)
     expect(cooldownRemainingSeconds(now, later)).toBe(0)
+  })
+})
+
+const at = (seconds: number) => new Date(now.getTime() + seconds * 1000)
+const row = (attempts: number, createdAt = now) => ({
+  value: stored("123456", attempts),
+  createdAt,
+  expiresAt: later,
+})
+
+describe("issuing a new code", () => {
+  test("is allowed with nothing on record", () => {
+    expect(issuanceBlock({ now, issuedAt: [] })).toBeNull()
+  })
+
+  test("waits the cooldown after the latest issuance", () => {
+    expect(
+      issuanceBlock({ now: at(20), stored: row(0), issuedAt: [now] })
+    ).toEqual({ code: "COOLDOWN", retryAfter: 40 })
+    expect(
+      issuanceBlock({ now: at(60), stored: row(0), issuedAt: [now] })
+    ).toBeNull()
+  })
+
+  test("the cooldown survives the row being deleted", () => {
+    expect(issuanceBlock({ now: at(10), issuedAt: [now] })).toEqual({
+      code: "COOLDOWN",
+      retryAfter: 50,
+    })
+  })
+
+  test("an exhausted live code blocks reissuing until it expires", () => {
+    expect(
+      issuanceBlock({
+        now: at(120),
+        stored: row(CONFIRMATION_MAX_ATTEMPTS),
+        issuedAt: [now],
+      })
+    ).toEqual({ code: "COOLDOWN", retryAfter: 480 })
+  })
+
+  test("an exhausted code that expired no longer blocks", () => {
+    expect(
+      issuanceBlock({
+        now: at(601),
+        stored: row(CONFIRMATION_MAX_ATTEMPTS),
+        issuedAt: [now],
+      })
+    ).toBeNull()
+  })
+
+  test("caps issuances per hour, independent of the row", () => {
+    const issued = [0, 100, 200, 300, 400].map(at)
+    const blocked = issuanceBlock({ now: at(500), issuedAt: issued })
+    expect(blocked).toEqual({ code: "CODE_LIMIT", retryAfter: 3100 })
+    // Four in the hour still pass.
+    expect(
+      issuanceBlock({ now: at(500), issuedAt: issued.slice(1) })
+    ).toBeNull()
+    // The oldest ages out of the window.
+    expect(issuanceBlock({ now: at(3601), issuedAt: issued })).toBeNull()
+  })
+})
+
+describe("after an attempt", () => {
+  test("only a used or expired code is deleted", () => {
+    expect(shouldDeleteAfter("ok")).toBe(true)
+    expect(shouldDeleteAfter("expired")).toBe(true)
+    expect(shouldDeleteAfter("exhausted")).toBe(false)
+    expect(shouldDeleteAfter("wrong")).toBe(false)
   })
 })

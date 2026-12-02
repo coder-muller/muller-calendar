@@ -1,10 +1,17 @@
-import { and, asc, eq, inArray, like } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, like, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import { members, organizations, users, verifications } from "../db/schema"
+import {
+  invitations,
+  members,
+  organizationRoles,
+  organizations,
+  users,
+  verifications,
+} from "../db/schema"
 import { ApiError } from "../http/errors"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
@@ -12,11 +19,21 @@ import type { Executor } from "../spaces/db"
 import { hasOwnerRole } from "../spaces/permissions"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
 import { CONFIRMATION_CODE_LENGTH } from "../spaces/shared"
-import { CONFIRMATION_ACTIONS } from "./confirmation-code"
+import { clearBuckets } from "../send-events"
 import {
+  CONFIRMATION_ACTIONS,
+  confirmationIdentifier,
+} from "./confirmation-code"
+import {
+  confirmationBucket,
   consumeConfirmationCode,
   issueConfirmationCode,
 } from "./confirmation-store"
+import {
+  mapUserInvitations,
+  roleLabelKey,
+  type UserInvitationRow,
+} from "./user-invitations"
 
 const MAX_PLAN_ITEMS = 100
 
@@ -76,6 +93,55 @@ export const accountRoutes = new Hono<SessionEnv>()
       action,
     })
     return c.json(result)
+  })
+
+  /** The signed-in user's pending, unexpired invitations (the inbox). */
+  .get("/invitations", async (c) => {
+    const db = getDb()
+    const rows: UserInvitationRow[] = await db
+      .select({
+        id: invitations.id,
+        role: invitations.role,
+        expiresAt: invitations.expiresAt,
+        spaceId: organizations.id,
+        spaceName: organizations.name,
+        spaceLogo: organizations.logo,
+        inviterName: users.name,
+      })
+      .from(invitations)
+      .innerJoin(
+        organizations,
+        eq(organizations.id, invitations.organizationId)
+      )
+      .innerJoin(users, eq(users.id, invitations.inviterId))
+      .where(
+        and(
+          sql`lower(${invitations.email}) = ${c.var.user.email.toLowerCase()}`,
+          eq(invitations.status, "pending"),
+          gt(invitations.expiresAt, new Date())
+        )
+      )
+
+    const spaceIds = [...new Set(rows.map((row) => row.spaceId))]
+    const roleRows =
+      spaceIds.length === 0
+        ? []
+        : await db
+            .select({
+              organizationId: organizationRoles.organizationId,
+              role: organizationRoles.role,
+              label: organizationRoles.label,
+            })
+            .from(organizationRoles)
+            .where(inArray(organizationRoles.organizationId, spaceIds))
+
+    const labels = new Map(
+      roleRows.map((row) => [
+        roleLabelKey(row.organizationId, row.role),
+        row.label,
+      ])
+    )
+    return c.json({ invitations: mapUserInvitations(rows, labels) })
   })
 
   .get("/owned-spaces", async (c) => {
@@ -209,9 +275,20 @@ export const accountRoutes = new Hono<SessionEnv>()
         }
       }
 
-      await tx
-        .delete(verifications)
-        .where(like(verifications.identifier, `confirm:%:${userId}`))
+      // Exact identifiers: a LIKE pattern would treat `%` and `_` in an id as
+      // wildcards and could delete another user's codes.
+      await tx.delete(verifications).where(
+        inArray(
+          verifications.identifier,
+          CONFIRMATION_ACTIONS.map((action) =>
+            confirmationIdentifier(action, userId)
+          )
+        )
+      )
+      await clearBuckets(
+        tx,
+        CONFIRMATION_ACTIONS.map((action) => confirmationBucket(action, userId))
+      )
       // Sessions, accounts and remaining memberships cascade.
       await tx.delete(users).where(eq(users.id, userId))
     })
