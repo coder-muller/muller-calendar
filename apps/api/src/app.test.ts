@@ -15,3 +15,12 @@ describe("api", () => {
     expect(await res.json()).toEqual({ message: "Hello World" })
   })
 })
+
+describe("auth mount", () => {
+  test("rejects non GET/POST methods without touching the auth instance", async () => {
+    const res = await app.request("/api/auth/sign-in/email", {
+      method: "DELETE",
+    })
+    expect(res.status).toBe(404)
+  })
+})
