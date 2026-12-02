@@ -10,12 +10,21 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.10",
+    "@tabler/icons-react": "^3.55.0",
+    "@tanstack/react-router": "^1.170.46",
     "@workspace/ui": "workspace:*",
+    "api": "workspace:*",
+    "better-auth": "1.7.29",
+    "motion": "^14.14.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4",
+    "@tanstack/router-plugin": "^1.170.0",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",

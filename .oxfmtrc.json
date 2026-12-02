@@ -16,6 +16,7 @@
     "node_modules/",
     ".turbo/",
     "coverage/",
-    "bun.lock"
+    "bun.lock",
+    "**/routeTree.gen.ts"
   ]
 }
