@@ -16,7 +16,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "auth:generate": "bunx --bun @better-auth/cli@latest generate --config=./src/auth/server.ts --output=./src/db/schema/auth.ts --yes"
+    "auth:generate": "bunx --bun @better-auth/cli@1.4.21 generate --config=./src/auth/server.ts --output=./src/db/schema/auth.ts --yes"
   },
   "dependencies": {
     "better-auth": "1.7.29",
