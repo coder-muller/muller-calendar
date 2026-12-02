@@ -2,7 +2,6 @@ import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
-import { eq, inArray } from "drizzle-orm"
 
 import { getDb } from "../db"
 import * as schema from "../db/schema"
@@ -14,60 +13,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants"
-
-/**
- * An unverified, password-only user has proven nothing, so once its
- * verification window has passed a new sign-up on its email takes it over
- * (otherwise the abandoned email would be locked forever). Inside the window
- * it is left alone: replacing it would let an attacker who signs up right
- * after the victim swap in their own password, and the fresh code sent to the
- * victim would then verify it. better-auth answers the duplicate sign-up with
- * its generic response and never touches the stored password. Dependents
- * cascade on user delete.
- */
-async function replaceUnprovenAccount(email: string) {
-  const db = getDb()
-  const [user] = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.email, email))
-    .limit(1)
-
-  if (
-    !user ||
-    user.emailVerified ||
-    Date.now() - user.createdAt.getTime() <= OTP_EXPIRES_IN_SECONDS * 1000
-  ) {
-    return
-  }
-
-  const accounts = await db
-    .select({ providerId: schema.accounts.providerId })
-    .from(schema.accounts)
-    .where(eq(schema.accounts.userId, user.id))
-
-  if (accounts.some((account) => account.providerId !== "credential")) return
-
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(schema.verifications)
-      .where(
-        inArray(schema.verifications.identifier, [
-          `email-verification-otp-${email}`,
-          `sign-in-otp-${email}`,
-          `forget-password-otp-${email}`,
-        ])
-      )
-    await tx.delete(schema.users).where(eq(schema.users.id, user.id))
-  })
-}
-
-const OTP_ROUTES = new Set([
-  "/sign-in/email-otp",
-  "/email-otp/reset-password",
-  "/email-otp/check-verification-otp",
-  "/email-otp/verify-email",
-])
+import { OTP_ROUTES } from "./mask-otp-status"
 
 function createAuth() {
   const env = getEnv()
@@ -133,6 +79,13 @@ function createAuth() {
       },
     },
 
+    /**
+     * A duplicate sign-up never replaces an existing account, verified or
+     * not: replacing an abandoned one would let someone set its password and
+     * wait for the owner to confirm a code. The owner claims it instead with
+     * "Receber um código por e-mail", which drops any password set before the
+     * proof (better-auth's `revokeUnprovenAccountAccess`).
+     */
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
@@ -148,20 +101,6 @@ function createAuth() {
     },
 
     hooks: {
-      /** Sign-up replaces an unproven password account on the same email. */
-      before: createAuthMiddleware(async (ctx) => {
-        const body: unknown = ctx.body
-
-        if (
-          ctx.path === "/sign-up/email" &&
-          body &&
-          typeof body === "object" &&
-          "email" in body &&
-          typeof body.email === "string"
-        ) {
-          await replaceUnprovenAccount(body.email.trim().toLowerCase())
-        }
-      }),
       /**
        * Unknown emails always answer INVALID_OTP, so the other code errors
        * (expired, too many attempts) would reveal that an account exists.
