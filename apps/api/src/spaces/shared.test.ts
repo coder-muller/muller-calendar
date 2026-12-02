@@ -6,8 +6,28 @@ import {
   DEFAULT_ROLES,
   PERMISSION_CATALOG,
   PERMISSION_RESOURCES,
+  randomLogoSeed,
+  spaceLogoUrl,
   statement,
 } from "./shared"
+
+describe("space logos", () => {
+  test("keep the style and vary only the seed", () => {
+    const url = new URL(spaceLogoUrl("fulvs24d"))
+    expect(url.pathname).toBe("/11.x/slice/svg")
+    expect(url.searchParams.get("backgroundColor")).toBe("0f0f12")
+    expect(url.searchParams.get("bodyColor")).toBe(
+      "ff2e88,00e5ff,7cff00,ffe600,ff6a00,b400ff"
+    )
+    expect(url.searchParams.get("seed")).toBe("fulvs24d")
+  })
+
+  test("random seeds are short and differ", () => {
+    const seed = randomLogoSeed()
+    expect(seed).toMatch(/^[a-z0-9]{8}$/)
+    expect(randomLogoSeed()).not.toBe(seed)
+  })
+})
 
 describe("canGrant", () => {
   test("allows a subset of what the actor holds", () => {

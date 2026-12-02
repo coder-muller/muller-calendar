@@ -197,3 +197,20 @@ export function canGrant(
     (actions ?? []).every((action) => held[resource]?.includes(action) === true)
   )
 }
+
+/**
+ * Space logos: DiceBear "slice" on a near-black tile with neon slices. Only
+ * the seed varies, so every space gets its own mark in one shared style.
+ */
+const SPACE_LOGO_BASE =
+  "https://api.dicebear.com/11.x/slice/svg?backgroundColor=0f0f12&bodyColor=ff2e88,00e5ff,7cff00,ffe600,ff6a00,b400ff"
+
+export function spaceLogoUrl(seed: string): string {
+  return `${SPACE_LOGO_BASE}&seed=${encodeURIComponent(seed)}`
+}
+
+/** A short random seed, like DiceBear's own examples (e.g. "fulvs24d"). */
+export function randomLogoSeed(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8))
+  return Array.from(bytes, (byte) => (byte % 36).toString(36)).join("")
+}

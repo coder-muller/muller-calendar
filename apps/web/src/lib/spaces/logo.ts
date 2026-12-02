@@ -1,6 +1,8 @@
-/** A fresh DiceBear squircle: the default logo of a new space, and "Sortear". */
+import { randomLogoSeed, spaceLogoUrl } from "api/spaces-shared"
+
+/** A fresh logo in the shared style: a new space's default, and "Sortear logo". */
 export function randomSpaceLogo(): string {
-  return `https://api.dicebear.com/10.x/squircles/svg?seed=${crypto.randomUUID()}`
+  return spaceLogoUrl(randomLogoSeed())
 }
 
 /** Up to two initials, for when there is no image (or it fails to load). */
