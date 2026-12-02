@@ -72,7 +72,7 @@ function MemberChoice({
       </div>
       <div
         role="radiogroup"
-        aria-label="Novo dono do espaço"
+        aria-label="Quem assume o espaço"
         className="-mx-1 grid max-h-64 gap-1.5 overflow-y-auto px-1 py-1"
       >
         {visible.length === 0 ? (
@@ -94,6 +94,10 @@ function MemberChoice({
                 checked={value === member.id}
                 onChange={() => onChange(member.id)}
                 className="peer sr-only"
+              />
+              <span
+                aria-hidden
+                className="flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background transition-colors duration-150 ease-out-strong peer-checked:border-primary peer-checked:bg-primary after:size-1.5 after:scale-50 after:rounded-full after:bg-primary-foreground after:opacity-0 after:transition-[opacity,scale] after:duration-150 after:ease-out-strong peer-checked:after:scale-100 peer-checked:after:opacity-100 motion-reduce:transition-none motion-reduce:after:transition-none"
               />
               <MemberAvatar name={member.name} image={member.image} />
               <span className="grid min-w-0 flex-1">
@@ -157,7 +161,7 @@ function AfterChoice({
           <span className="grid gap-0.5">
             <span className="text-sm font-medium">Continuar no espaço</span>
             <span className="text-xs text-muted-foreground">
-              Você fica como membro, com o cargo que escolher abaixo.
+              Você fica no espaço com o cargo que escolher abaixo.
             </span>
           </span>
         </label>
@@ -245,14 +249,14 @@ function TransferBody({
   const [mode, setMode] = useState<"keep" | "leave">("keep")
   const [pickedRole, setPickedRole] = useState("")
 
-  // Default to the "member" role, else the first one I can hand out.
+  // Default to "admin", the natural role for a former owner, else the first
+  // one I can hand out.
   const assignable = (roles ?? []).filter(
     (item) => !item.isOwner && item.assignable
   )
   const role =
     pickedRole ||
-    (assignable.find((item) => item.role === "member") ?? assignable[0])
-      ?.role ||
+    (assignable.find((item) => item.role === "admin") ?? assignable[0])?.role ||
     ""
 
   const member = members.find((item) => item.id === memberId) ?? null
@@ -275,11 +279,11 @@ function TransferBody({
 
   const pane: Record<Step, { title: string; description: ReactNode }> = {
     member: {
-      title: "Quem será o novo dono?",
+      title: "Quem assume o espaço?",
       description: (
         <>
-          Escolha um membro de <strong>{spaceName}</strong>. Ele passa a ter
-          controle total do espaço.
+          Escolha um membro de <strong>{spaceName}</strong>. A pessoa escolhida
+          passa a ter controle total do espaço.
         </>
       ),
     },
@@ -288,7 +292,8 @@ function TransferBody({
       description: member ? (
         <>
           <strong className="[overflow-wrap:anywhere]">{member.name}</strong>{" "}
-          será o novo dono. Escolha o que acontece com a sua participação.
+          vai assumir a propriedade. Escolha o que acontece com a sua
+          participação.
         </>
       ) : null,
     },

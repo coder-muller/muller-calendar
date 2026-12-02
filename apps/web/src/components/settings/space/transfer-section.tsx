@@ -28,6 +28,13 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
   const [choice, setChoice] = useState<TransferChoice | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
+  const after = choice?.after
+  const keptRole =
+    after?.type === "keep"
+      ? (rolesQuery.data?.roles.find((item) => item.role === after.role)
+          ?.label ?? "membro")
+      : null
+
   const candidates = (membersQuery.data?.members ?? []).filter(
     (member) => !member.isOwner && !member.isMe
   )
@@ -59,7 +66,7 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
     <>
       <SettingsSection
         title="Transferir propriedade"
-        description="Passe o espaço para outro membro. O dono é o único que pode excluir o espaço, e você não pode sair dele sem antes transferi-lo."
+        description="Passe o espaço para outro membro. Só quem tem a propriedade pode excluir o espaço, e você não pode sair dele sem antes transferi-la."
         footer={
           <>
             {!membersQuery.isPending && !canTransfer ? (
@@ -106,9 +113,9 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
           action="transfer-ownership"
           title={`Transferir ${spaceName} para ${choice.member.name}?`}
           description={
-            choice.after.type === "leave"
-              ? "Você sai do espaço assim que a transferência for concluída e perde o acesso a ele. Só o novo dono pode desfazer isso."
-              : "Você continua no espaço como membro, mas deixa de ser o dono. Só o novo dono pode desfazer isso."
+            keptRole === null
+              ? "Você sai do espaço assim que a transferência for concluída e perde o acesso a ele. Só quem assumir a propriedade pode desfazer isso."
+              : `Você continua no espaço como ${keptRole}, mas deixa de ter a propriedade. Só quem assumir a propriedade pode desfazer isso.`
           }
           confirmLabel="Transferir propriedade"
           onConfirm={async ({ code }) => {
@@ -119,8 +126,8 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
             })
             toast.success(
               result.left
-                ? `${choice.member.name} agora é o dono. Você saiu do espaço.`
-                : `${choice.member.name} agora é o dono do espaço.`
+                ? `A propriedade do espaço foi transferida para ${choice.member.name}. Você saiu do espaço.`
+                : `A propriedade do espaço foi transferida para ${choice.member.name}.`
             )
           }}
         >
