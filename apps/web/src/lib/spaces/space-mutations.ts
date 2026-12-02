@@ -10,7 +10,7 @@ import type { TransferAfter } from "@/lib/spaces/types"
  * better-auth requires a slug; the server only fills it in when absent, so we
  * send a readable, unique one and the user never sees it.
  */
-function makeSlug(name: string) {
+export function makeSlug(name: string) {
   const base = name
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

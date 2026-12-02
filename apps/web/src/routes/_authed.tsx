@@ -33,7 +33,11 @@ export const Route = createFileRoute("/_authed")({
       throw redirect({ to: ONBOARDING_PATH, replace: true })
     }
 
-    if (hasSpace && onboarding) {
+    // Right after creating the space the person stays to invite their team.
+    const inviting =
+      (location.search as Record<string, unknown>).step === "invite"
+
+    if (hasSpace && onboarding && !inviting) {
       throw redirect({ to: "/app", replace: true })
     }
 
