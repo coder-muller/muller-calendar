@@ -9,6 +9,7 @@ describe("otp email", () => {
     )
     expect(otpEmailSubject("sign-in")).toBe("Seu código para entrar")
     expect(otpEmailSubject("forget-password")).toBe("Redefina sua senha")
+    expect(otpEmailSubject("change-email")).toBe("Confirme seu novo e-mail")
   })
 
   test("includes the code in both versions", () => {
