@@ -1,0 +1,25 @@
+import { validator } from "hono/validator"
+import type { z } from "zod"
+
+import { ApiError } from "./errors"
+
+/**
+ * JSON body validated with zod. The parsed value is what `hc<AppType>` infers
+ * for the request, so the web gets typed bodies without a second schema.
+ */
+export function jsonBody<T extends z.ZodType>(schema: T) {
+  return validator("json", (value): z.output<T> => {
+    const parsed = schema.safeParse(value)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      throw new ApiError(
+        400,
+        "INVALID_INPUT",
+        issue
+          ? `${issue.path.join(".") || "body"}: ${issue.message}`
+          : "Invalid body"
+      )
+    }
+    return parsed.data
+  })
+}

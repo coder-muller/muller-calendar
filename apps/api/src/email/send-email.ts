@@ -45,3 +45,24 @@ export async function sendEmail({
     throw new Error("Could not send the email")
   }
 }
+
+/**
+ * Sends through Resend, or, without a provider outside production, prints
+ * `devLog` so the console stands in for the inbox. Production without a key
+ * fails loudly instead of silently dropping the message.
+ */
+export async function deliverEmail(
+  message: { to: string; subject: string; html: string; text: string },
+  devLog: string
+): Promise<void> {
+  if (!isEmailConfigured()) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[email] RESEND_API_KEY is required in production")
+      throw new Error("Could not send the email")
+    }
+    console.info(`[email] ${devLog}`)
+    return
+  }
+
+  await sendEmail(message)
+}

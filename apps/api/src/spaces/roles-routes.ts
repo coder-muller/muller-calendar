@@ -1,0 +1,267 @@
+import { and, eq, gt } from "drizzle-orm"
+import { Hono } from "hono"
+import { z } from "zod"
+
+import { auth } from "../auth/server"
+import { getDb } from "../db"
+import { invitations, members } from "../db/schema"
+import { ApiError } from "../http/errors"
+import { jsonBody } from "../http/validate"
+import {
+  assertCanGrant,
+  requirePermission,
+  type SpaceContext,
+  type SpaceEnv,
+} from "./context"
+import { OWNER_ROLE_LABEL } from "./shared"
+import { sanitizePermissions, roleParts } from "./permissions"
+import { generateRoleKey, normalizeRoleLabel } from "./role-key"
+import { loadRoles, type StoredRole } from "./roles"
+import {
+  ALL_PERMISSIONS,
+  canGrant,
+  DEFAULT_ROLE_KEYS,
+  OWNER_ROLE,
+  PERMISSION_CATALOG,
+  ROLE_LABEL_MAX,
+  ROLE_LABEL_MIN,
+  type RolePermissions,
+} from "./shared"
+
+const labelField = z.string().trim().min(ROLE_LABEL_MIN).max(ROLE_LABEL_MAX)
+const permissionsField = z.record(z.string(), z.array(z.string()).max(20))
+
+const createBody = z.object({
+  label: labelField,
+  permissions: permissionsField,
+})
+
+const updateBody = z
+  .object({
+    label: labelField.optional(),
+    permissions: permissionsField.optional(),
+  })
+  .refine(
+    (value) => value.label !== undefined || value.permissions !== undefined,
+    {
+      message: "Nothing to update",
+    }
+  )
+
+function summarize(
+  role: StoredRole,
+  space: SpaceContext,
+  memberCounts: ReadonlyMap<string, number>
+) {
+  return {
+    id: role.id,
+    role: role.key,
+    label: role.label,
+    permissions: role.permissions,
+    isOwner: false,
+    isDefault: DEFAULT_ROLE_KEYS.includes(role.key),
+    memberCount: memberCounts.get(role.key) ?? 0,
+    // The owner can hand out anything; others only what they hold.
+    assignable: space.isOwner || canGrant(space.permissions, role.permissions),
+  }
+}
+
+async function countMembersByRole(organizationId: string) {
+  const rows = await getDb()
+    .select({ role: members.role })
+    .from(members)
+    .where(eq(members.organizationId, organizationId))
+
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    for (const key of roleParts(row.role)) {
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+  }
+  return counts
+}
+
+function requireAnyPermission(space: SpaceContext) {
+  // The picker for invites and role changes needs the list too, not only the
+  // roles screen.
+  const allowed = [
+    { ac: ["read"] },
+    { invitation: ["create"] },
+    { member: ["update"] },
+  ] satisfies RolePermissions[]
+  if (!allowed.some((request) => canGrant(space.permissions, request))) {
+    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+  }
+}
+
+function assertLabelFree(
+  roles: ReadonlyMap<string, StoredRole>,
+  label: string,
+  ignoreKey?: string
+) {
+  const wanted = normalizeRoleLabel(label)
+  const taken =
+    wanted === normalizeRoleLabel(OWNER_ROLE_LABEL) ||
+    [...roles.values()].some(
+      (role) =>
+        role.key !== ignoreKey && normalizeRoleLabel(role.label) === wanted
+    )
+  if (taken) {
+    throw new ApiError(409, "ROLE_LABEL_TAKEN", "A role with this name exists")
+  }
+}
+
+export const rolesRoutes = new Hono<SpaceEnv>()
+  .get("/", async (c) => {
+    const space = c.var.space
+    requireAnyPermission(space)
+
+    const [roles, counts] = await Promise.all([
+      loadRoles(getDb(), space.organizationId),
+      countMembersByRole(space.organizationId),
+    ])
+
+    const owner = {
+      id: null,
+      role: OWNER_ROLE,
+      label: OWNER_ROLE_LABEL,
+      permissions: ALL_PERMISSIONS,
+      isOwner: true,
+      isDefault: true,
+      memberCount: counts.get(OWNER_ROLE) ?? 0,
+      // Nobody receives the owner role except through the transfer flow.
+      assignable: false,
+    }
+
+    return c.json({
+      roles: [
+        owner,
+        ...[...roles.values()]
+          .toSorted((a, b) => a.label.localeCompare(b.label, "pt-BR"))
+          .map((role) => summarize(role, space, counts)),
+      ],
+      catalog: PERMISSION_CATALOG,
+    })
+  })
+
+  .post("/", jsonBody(createBody), async (c) => {
+    const space = c.var.space
+    requirePermission(space, { ac: ["create"] })
+
+    const { label } = c.req.valid("json")
+    const permissions = sanitizePermissions(c.req.valid("json").permissions)
+    if (!space.isOwner) assertCanGrant(space, permissions)
+
+    const roles = await loadRoles(getDb(), space.organizationId)
+    assertLabelFree(roles, label)
+
+    const key = generateRoleKey(label)
+    // better-auth enforces the per-space role limit and re-checks ac:create.
+    await auth.api.createOrgRole({
+      headers: c.req.raw.headers,
+      body: {
+        organizationId: space.organizationId,
+        role: key,
+        permission: permissions,
+        additionalFields: { label },
+      },
+    })
+
+    const created = (await loadRoles(getDb(), space.organizationId)).get(key)
+    if (!created) throw new Error("Role was not created")
+
+    return c.json({ role: summarize(created, space, new Map()) })
+  })
+
+  .patch("/:id", jsonBody(updateBody), async (c) => {
+    const space = c.var.space
+    requirePermission(space, { ac: ["update"] })
+
+    const body = c.req.valid("json")
+    const roles = await loadRoles(getDb(), space.organizationId)
+    const role = [...roles.values()].find(
+      (item) => item.id === c.req.param("id")
+    )
+    if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
+
+    const nextPermissions =
+      body.permissions === undefined
+        ? undefined
+        : sanitizePermissions(body.permissions)
+
+    if (!space.isOwner) {
+      // Editing a role above you, or raising one past your own level, would
+      // be a way around the privilege rule.
+      assertCanGrant(space, role.permissions)
+      if (nextPermissions) assertCanGrant(space, nextPermissions)
+    }
+    if (body.label !== undefined) assertLabelFree(roles, body.label, role.key)
+
+    // The key is never sent: renaming it would orphan the members using it.
+    await auth.api.updateOrgRole({
+      headers: c.req.raw.headers,
+      body: {
+        roleId: role.id,
+        organizationId: space.organizationId,
+        data: {
+          ...(nextPermissions ? { permission: nextPermissions } : {}),
+          ...(body.label === undefined ? {} : { label: body.label }),
+        },
+      },
+    })
+
+    const updated = (await loadRoles(getDb(), space.organizationId)).get(
+      role.key
+    )
+    if (!updated) throw new Error("Role disappeared after update")
+
+    const counts = await countMembersByRole(space.organizationId)
+    return c.json({ role: summarize(updated, space, counts) })
+  })
+
+  .delete("/:id", async (c) => {
+    const space = c.var.space
+    requirePermission(space, { ac: ["delete"] })
+
+    const roles = await loadRoles(getDb(), space.organizationId)
+    const role = [...roles.values()].find(
+      (item) => item.id === c.req.param("id")
+    )
+    if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
+
+    if (DEFAULT_ROLE_KEYS.includes(role.key)) {
+      throw new ApiError(409, "ROLE_DEFAULT", "Default roles cannot be deleted")
+    }
+    if (!space.isOwner) assertCanGrant(space, role.permissions)
+
+    const [counts, pending] = await Promise.all([
+      countMembersByRole(space.organizationId),
+      getDb()
+        .select({ role: invitations.role })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.organizationId, space.organizationId),
+            eq(invitations.status, "pending"),
+            gt(invitations.expiresAt, new Date())
+          )
+        ),
+    ])
+    const usedByInvitation = pending.some((row) =>
+      roleParts(row.role ?? "").includes(role.key)
+    )
+    if ((counts.get(role.key) ?? 0) > 0 || usedByInvitation) {
+      throw new ApiError(
+        409,
+        "ROLE_IN_USE",
+        "Move members and invitations to another role first"
+      )
+    }
+
+    await auth.api.deleteOrgRole({
+      headers: c.req.raw.headers,
+      body: { roleId: role.id, organizationId: space.organizationId },
+    })
+
+    return c.json({ ok: true })
+  })

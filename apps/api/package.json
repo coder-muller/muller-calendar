@@ -5,7 +5,8 @@
   "private": true,
   "exports": {
     "./client": "./src/app.ts",
-    "./auth-constants": "./src/auth/constants.ts"
+    "./auth-constants": "./src/auth/constants.ts",
+    "./spaces-shared": "./src/spaces/shared.ts"
   },
   "scripts": {
     "dev": "bun --hot src/index.ts",

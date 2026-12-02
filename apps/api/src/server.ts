@@ -39,7 +39,8 @@ export function createServer(options: { webDist?: string } = {}) {
           scriptSrc: ["'self'"],
           // The theme provider injects a <style> element at runtime.
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", "data:"],
+          // Space logos are user-chosen https URLs (DiceBear by default).
+          imgSrc: ["'self'", "data:", "https:"],
           fontSrc: ["'self'"],
           connectSrc: ["'self'"],
           objectSrc: ["'none'"],

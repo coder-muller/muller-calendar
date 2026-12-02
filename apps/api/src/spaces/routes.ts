@@ -1,0 +1,162 @@
+import { eq } from "drizzle-orm"
+import { Hono } from "hono"
+import { z } from "zod"
+
+import { consumeConfirmationCode } from "../account/confirmation-store"
+import { getDb } from "../db"
+import { organizations } from "../db/schema"
+import { ApiError } from "../http/errors"
+import { requireSession } from "../http/session"
+import { jsonBody } from "../http/validate"
+import { requireOwner, requireSpace, type SpaceEnv } from "./context"
+import { findOldestSpaceId } from "./db"
+import { invitationsRoutes } from "./invitations-routes"
+import { membersRoutes } from "./members-routes"
+import { deleteSpace, transferOwnership } from "./ownership"
+import { findSpaceMember, roleLabelFor } from "./queries"
+import { loadRoles } from "./roles"
+import { rolesRoutes } from "./roles-routes"
+import { CONFIRMATION_CODE_LENGTH, OWNER_ROLE } from "./shared"
+
+const codeField = z
+  .string()
+  .trim()
+  .regex(new RegExp(`^\\d{${CONFIRMATION_CODE_LENGTH}}$`))
+
+const deleteBody = z.object({
+  confirmName: z.string().max(200),
+  code: codeField,
+})
+
+const transferBody = z.object({
+  memberId: z.string().min(1).max(100),
+  after: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("keep"),
+      role: z.string().trim().min(1).max(100),
+    }),
+    z.object({ type: z.literal("leave") }),
+  ]),
+  code: codeField,
+})
+
+async function loadSpace(organizationId: string) {
+  const [space] = await getDb()
+    .select({
+      id: organizations.id,
+      name: organizations.name,
+      slug: organizations.slug,
+      logo: organizations.logo,
+      createdAt: organizations.createdAt,
+    })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1)
+  if (!space) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
+  return space
+}
+
+/** Everything under /api/spaces: a session and an active space are required. */
+export const spacesRoutes = new Hono<SpaceEnv>()
+  .use(requireSession)
+  .use(requireSpace)
+
+  .get("/current", async (c) => {
+    const space = c.var.space
+    const [current, roles] = await Promise.all([
+      loadSpace(space.organizationId),
+      loadRoles(getDb(), space.organizationId),
+    ])
+
+    return c.json({
+      space: current,
+      me: {
+        memberId: space.memberId,
+        role: space.role,
+        roleLabel: roleLabelFor(space.role, roles),
+        isOwner: space.isOwner,
+        permissions: space.permissions,
+      },
+    })
+  })
+
+  .delete("/current", jsonBody(deleteBody), async (c) => {
+    const space = c.var.space
+    requireOwner(space)
+
+    const { confirmName, code } = c.req.valid("json")
+    const current = await loadSpace(space.organizationId)
+    // Typing the name is checked before the code is spent.
+    if (confirmName.trim() !== current.name) {
+      throw new ApiError(400, "NAME_MISMATCH", "The name does not match")
+    }
+
+    await consumeConfirmationCode({
+      userId: c.var.user.id,
+      action: "delete-space",
+      code,
+    })
+
+    const db = getDb()
+    await db.transaction((tx) => deleteSpace(tx, space.organizationId))
+
+    return c.json({ nextSpaceId: await findOldestSpaceId(db, c.var.user.id) })
+  })
+
+  .post("/transfer-ownership", jsonBody(transferBody), async (c) => {
+    const space = c.var.space
+    requireOwner(space)
+
+    const { memberId, after, code } = c.req.valid("json")
+
+    // Cheap checks first, so a typo does not burn the code.
+    const target = await findSpaceMember(space.organizationId, memberId)
+    if (!target) throw new ApiError(404, "NOT_FOUND", "Member not found")
+    if (target.id === space.memberId) {
+      throw new ApiError(
+        400,
+        "CANNOT_TRANSFER_TO_SELF",
+        "Pick another member to receive the space"
+      )
+    }
+
+    if (after.type === "keep") {
+      if (after.role === OWNER_ROLE) {
+        throw new ApiError(
+          403,
+          "ROLE_NOT_ASSIGNABLE",
+          "The previous owner cannot keep the owner role"
+        )
+      }
+      const roles = await loadRoles(getDb(), space.organizationId)
+      if (!roles.has(after.role)) {
+        throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
+      }
+    }
+
+    await consumeConfirmationCode({
+      userId: c.var.user.id,
+      action: "transfer-ownership",
+      code,
+    })
+
+    const db = getDb()
+    await db.transaction((tx) =>
+      transferOwnership(tx, {
+        organizationId: space.organizationId,
+        currentUserId: c.var.user.id,
+        targetMemberId: target.id,
+        after,
+      })
+    )
+
+    const left = after.type === "leave"
+    return c.json({
+      left,
+      nextSpaceId: left ? await findOldestSpaceId(db, c.var.user.id) : null,
+    })
+  })
+
+  .route("/members", membersRoutes)
+  .route("/invitations", invitationsRoutes)
+  .route("/roles", rolesRoutes)
