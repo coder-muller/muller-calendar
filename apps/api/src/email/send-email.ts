@@ -9,7 +9,7 @@ function getClient(apiKey: string) {
   return client
 }
 
-export async function sendEmail({
+async function sendEmail({
   to,
   subject,
   html,
