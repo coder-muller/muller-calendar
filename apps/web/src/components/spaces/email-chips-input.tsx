@@ -1,4 +1,7 @@
 import {
+  useCallback,
+  useEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type ClipboardEvent,
@@ -15,22 +18,40 @@ import {
 } from "motion/react"
 import { IconX } from "@tabler/icons-react"
 
+import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { EASE_OUT_STRONG } from "@/lib/motion"
 import { isValidEmail } from "@/lib/spaces/schemas"
-
-/** Whitespace, comma and semicolon all end an address; none can be in one. */
-const SEPARATORS = /[\s,;]+/
 
 /** `Ana <ana@x.com>` pasted from a mail client leaves `<ana@x.com>`. */
 function clean(token: string) {
   return token.replace(/^[<"']+|[>"']+$/g, "").toLowerCase()
 }
 
+/**
+ * Splits typed or pasted text into addresses: commas, semicolons and
+ * newlines end an entry; inside an entry, `Name <address>` keeps only the
+ * address and anything else is split on whitespace.
+ */
+function parseEmails(text: string): string[] {
+  return text
+    .split(/[,;\r\n]+/)
+    .flatMap((entry) => {
+      const angled = [...entry.matchAll(/<([^<>\s]+)>/g)].map(
+        (match) => match[1] ?? ""
+      )
+      return angled.length > 0 ? angled : entry.split(/\s+/)
+    })
+    .map(clean)
+    .filter(Boolean)
+}
+
+const NOTE_MS = 2400
+
 type Props = {
   id: string
-  /** Every chip, valid or not: the form's schema decides what may be sent. */
+  /** Every entry, valid or not: the form's schema decides what may be sent. */
   value: string[]
   onChange: (emails: string[]) => void
   onBlur?: () => void
@@ -44,16 +65,18 @@ type Props = {
 }
 
 /**
- * Several e-mails in one field. Typing or pasting (comma, space, semicolon
- * or newline separated) turns each address into a chip; Enter, Tab or a
- * separator commits what is typed, Backspace on an empty field takes the last
- * chip back into the field to edit it. Duplicates are ignored, an address
- * that is not an e-mail stays as a red chip so it can be fixed or removed,
- * and at `max` nothing more is added.
+ * Several e-mails in one field: a plain input with an "Adicionar" button, and
+ * the people added listed below it. Enter, Tab, comma, semicolon, the button
+ * or leaving the field commit what is typed; pasting a list adds every
+ * address at once. Duplicates are ignored with a short inline note, an
+ * address that is not an e-mail stays in the list (quietly marked) so it can
+ * be removed, and at `max` nothing more is added.
  *
- * Chips are list items with a remove button each; additions, removals and
- * ignored entries are announced in a polite live region. Chips scale and
- * fade in and out in 140ms (opacity only for reduced motion), together.
+ * The list is a `ul` with a remove button per row; additions, removals and
+ * ignored entries are announced in a polite live region. Rows grow and
+ * collapse in height and opacity (180ms in, 140ms out, all at once, no
+ * stagger; opacity only for reduced motion). After a removal focus moves to
+ * the next row's remove button, else the previous, else the input.
  */
 export function EmailChipsInput({
   id,
@@ -68,18 +91,48 @@ export function EmailChipsInput({
   ref,
 }: Props) {
   const reduce = useReducedMotion() ?? false
-  const [draft, setDraft] = useState("")
+  const [draft, setDraftState] = useState("")
+  const [note, setNote] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState("")
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>())
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The draft is also kept in a ref: Tab commits and blur follows in the same
+  // tick, before state has re-rendered, and must not commit twice.
+  const draftRef = useRef("")
   const full = value.length >= max
+  const visibleNote = note ?? (full ? `Até ${max} convites por vez` : null)
 
-  /** Adds the tokens that are new; returns what the live region should say. */
+  useEffect(() => () => clearTimeout(noteTimer.current), [])
+
+  const setInput = useCallback(
+    (node: HTMLInputElement | null) => {
+      inputRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
+
+  function setDraft(next: string) {
+    draftRef.current = next
+    setDraftState(next)
+  }
+
+  function flash(text: string) {
+    clearTimeout(noteTimer.current)
+    setNote(text)
+    noteTimer.current = setTimeout(() => setNote(null), NOTE_MS)
+  }
+
+  /** Adds the tokens that are new and tells the person what was left out. */
   function add(tokens: string[]) {
     const seen = new Set(value)
     const fresh: string[] = []
     let duplicates = 0
     let overflow = 0
 
-    for (const token of tokens.map(clean).filter(Boolean)) {
+    for (const token of tokens) {
       if (seen.has(token)) {
         duplicates += 1
       } else if (value.length + fresh.length >= max) {
@@ -94,160 +147,237 @@ export function EmailChipsInput({
 
     const parts: string[] = []
     if (fresh.length === 1) parts.push(`${fresh[0]} adicionado.`)
-    if (fresh.length > 1) parts.push(`${fresh.length} e-mails adicionados.`)
-    if (duplicates > 0) parts.push("E-mail repetido ignorado.")
-    if (overflow > 0) parts.push(`Limite de ${max} e-mails atingido.`)
-    setAnnouncement(parts.join(" "))
+    if (fresh.length > 1) parts.push(`${fresh.length} pessoas adicionadas.`)
+    if (overflow > 0) {
+      const text = `Até ${max} convites por vez`
+      parts.push(`${text}.`)
+      flash(text)
+    } else if (duplicates > 0) {
+      const text = "Já está na lista"
+      parts.push(`${text}.`)
+      flash(text)
+    }
+    if (parts.length > 0) setAnnouncement(parts.join(" "))
   }
 
-  /** Commits the text as chips; `flush` also takes the last, unfinished one. */
-  function ingest(raw: string, flush: boolean) {
-    const parts = raw.split(SEPARATORS)
-    const tail = flush ? "" : (parts.pop() ?? "")
-
-    add(parts)
-    setDraft(tail)
+  /** Commits the whole draft. */
+  function commit() {
+    const text = draftRef.current
+    if (!text.trim()) return
+    setDraft("")
+    add(parseEmails(text))
   }
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
-    ingest(event.target.value, false)
+    const text = event.target.value
+    const cut = Math.max(text.lastIndexOf(","), text.lastIndexOf(";"))
+
+    if (cut === -1) {
+      setDraft(text)
+      return
+    }
+
+    // A comma or semicolon ends an entry: keep what follows it as the draft.
+    setDraft(text.slice(cut + 1).trimStart())
+    add(parseEmails(text.slice(0, cut)))
   }
 
   function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
     const text = event.clipboardData.getData("text")
-    if (!SEPARATORS.test(text.trim())) return
+    if (!/[\s,;]/.test(text.trim())) return
 
     // A list: take all of it at once instead of letting the browser flatten it.
     event.preventDefault()
-    ingest(`${draft}${text}`, true)
+    const pending = draftRef.current
+    setDraft("")
+    add(parseEmails(`${pending},${text}`))
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" && draft.trim()) {
-      // Commit the chip, not the form.
-      event.preventDefault()
-      ingest(draft, true)
-      return
-    }
+    if (!draftRef.current.trim()) return
 
-    if (event.key === "Tab" && draft.trim()) {
+    if (event.key === "Enter") {
+      // Commit the entry, not the form.
+      event.preventDefault()
+      commit()
+    } else if (event.key === "Tab" && !event.shiftKey) {
       // Commit and let focus move on.
-      ingest(draft, true)
-      return
-    }
-
-    if (event.key === "Backspace" && draft === "" && value.length > 0) {
-      event.preventDefault()
-      const last = value.at(-1) ?? ""
-      onChange(value.slice(0, -1))
-      setDraft(last)
-      setAnnouncement(`${last} voltou para edição.`)
+      commit()
     }
   }
 
   function handleBlur() {
-    if (draft.trim()) ingest(draft, true)
+    commit()
     onBlur?.()
   }
 
-  function remove(email: string) {
+  function remove(email: string, index: number) {
+    const target = value[index + 1] ?? value[index - 1]
+    const next = target ? removeButtons.current.get(target) : undefined
+
     onChange(value.filter((item) => item !== email))
     setAnnouncement(`${email} removido.`)
+    // Focus first: the row that is leaving takes its button with it.
+    if (next) next.focus()
+    else inputRef.current?.focus()
   }
 
-  const enter = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92 }
+  function clear() {
+    onChange([])
+    setAnnouncement("Lista limpa.")
+    inputRef.current?.focus()
+  }
+
+  const grow = reduce ? { opacity: 0 } : { opacity: 0, height: 0 }
+  const shown = reduce ? { opacity: 1 } : { opacity: 1, height: "auto" }
+  const into = { duration: 0.18, ease: EASE_OUT_STRONG }
+  const out = { duration: 0.14, ease: EASE_OUT_STRONG }
 
   return (
     <LazyMotion features={domAnimation} strict>
-      {/* The whole box focuses the input, as a text field does. */}
-      <div
-        role="presentation"
-        onPointerDown={(event) => {
-          if (event.target === event.currentTarget) {
-            event.preventDefault()
-            document.getElementById(id)?.focus()
-          }
-        }}
-        data-invalid={invalid ? true : undefined}
-        className={cn(
-          "w-full rounded-lg border border-input bg-transparent px-2 py-1.5 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-[invalid=true]:border-destructive data-[invalid=true]:ring-3 data-[invalid=true]:ring-destructive/20 dark:bg-input/30",
-          disabled && "pointer-events-none opacity-50"
-        )}
-      >
-        <ul
-          aria-label="E-mails adicionados"
-          className="relative flex min-h-8 flex-wrap items-center gap-1.5"
-        >
-          <AnimatePresence initial={false} mode="popLayout">
-            {value.map((email) => {
-              const valid = isValidEmail(email)
+      {/* inline-size containment: fill the field but never widen it for a long address. */}
+      <div className="flex w-full flex-col gap-2 [contain:inline-size]">
+        <div className="relative">
+          <Input
+            id={id}
+            ref={setInput}
+            type="text"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="done"
+            value={draft}
+            disabled={disabled}
+            placeholder={placeholder}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            onChange={handleChange}
+            onPaste={handlePaste}
+            onKeyDown={handleKeyDown}
+            onBlur={handleBlur}
+            className="h-11 rounded-lg pr-24 pl-3"
+          />
+          <button
+            type="button"
+            disabled={disabled || !draft.trim()}
+            // Keep focus in the input: pressing the button is not leaving it.
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              commit()
+              inputRef.current?.focus()
+            }}
+            className="absolute top-1/2 right-1.5 h-8 -translate-y-1/2 rounded-md bg-foreground px-3 text-sm font-medium text-background transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none after:absolute after:-inset-x-0.5 after:-inset-y-1.5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-1 enabled:active:scale-[0.97] disabled:pointer-events-none disabled:opacity-0"
+          >
+            Adicionar
+          </button>
+        </div>
 
-              return (
-                <m.li
-                  key={email}
-                  initial={enter}
-                  animate={{
-                    opacity: 1,
-                    scale: 1,
-                    transition: { duration: 0.14, ease: EASE_OUT_STRONG },
-                  }}
-                  exit={{
-                    ...enter,
-                    transition: { duration: 0.12, ease: EASE_OUT_STRONG },
-                  }}
-                  data-invalid={valid ? undefined : true}
-                  className={cn(
-                    "flex max-w-full min-w-0 items-center gap-0.5 rounded-md border bg-muted py-0.5 pr-0.5 pl-2 text-sm",
-                    !valid &&
-                      "border-destructive/40 bg-destructive/10 text-destructive"
-                  )}
-                >
-                  <span className="truncate">{email}</span>
-                  {valid ? null : (
-                    <span className="sr-only">, e-mail inválido</span>
-                  )}
+        <AnimatePresence initial={false} mode="wait">
+          {visibleNote ? (
+            <m.p
+              key={visibleNote}
+              aria-hidden
+              initial={grow}
+              animate={{ ...shown, transition: into }}
+              exit={{ ...grow, transition: out }}
+              className="overflow-hidden text-xs text-muted-foreground"
+            >
+              {visibleNote}
+            </m.p>
+          ) : null}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {value.length > 0 ? (
+            <m.div
+              key="list"
+              initial={grow}
+              animate={{ ...shown, transition: into }}
+              exit={{ ...grow, transition: out }}
+              // Room around the clipped box so focus rings are not cut off.
+              className="-m-1 overflow-hidden p-1"
+            >
+              <div className="flex items-center justify-between pb-1.5 text-xs text-muted-foreground">
+                <span>
+                  <span className="font-mono tabular-nums">{value.length}</span>{" "}
+                  {value.length === 1 ? "pessoa" : "pessoas"}
+                </span>
+                {value.length >= 2 ? (
                   <button
                     type="button"
-                    aria-label={`Remover ${email}`}
                     disabled={disabled}
-                    onClick={() => remove(email)}
-                    className="relative inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors outline-none after:absolute after:-inset-2 hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                    onClick={clear}
+                    className="-mr-1.5 h-6 rounded-md px-1.5 transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
                   >
-                    <IconX aria-hidden className="size-3.5" />
+                    Limpar
                   </button>
-                </m.li>
-              )
-            })}
-          </AnimatePresence>
-          <li className="min-w-32 flex-1">
-            <input
-              id={id}
-              ref={ref}
-              type="text"
-              inputMode="email"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="done"
-              value={draft}
-              disabled={disabled}
-              placeholder={value.length === 0 ? placeholder : undefined}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedBy}
-              onChange={handleChange}
-              onPaste={handlePaste}
-              onKeyDown={handleKeyDown}
-              onBlur={handleBlur}
-              className="h-8 w-full min-w-0 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
-            />
-          </li>
-        </ul>
+                ) : null}
+              </div>
+
+              <div className="overflow-hidden rounded-lg border bg-card">
+                <ul aria-label="Pessoas a convidar" className="-mt-px">
+                  <AnimatePresence initial={false}>
+                    {value.map((email, index) => {
+                      const valid = isValidEmail(email)
+
+                      return (
+                        <m.li
+                          key={email}
+                          initial={grow}
+                          animate={{ ...shown, transition: into }}
+                          exit={{ ...grow, transition: out }}
+                          className="group overflow-hidden"
+                        >
+                          {/* The hairline is each row's own top edge; the
+                              card's overflow clips the first one. */}
+                          <div className="flex min-h-11 items-center gap-3 border-t py-1.5 pr-1.5 pl-3">
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "flex size-7 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs text-muted-foreground uppercase",
+                                !valid && "bg-destructive/10 text-destructive"
+                              )}
+                            >
+                              {email.charAt(0)}
+                            </span>
+                            <div className="flex min-w-0 flex-1 flex-col">
+                              <span
+                                title={email}
+                                className="truncate text-sm leading-5"
+                              >
+                                {email}
+                              </span>
+                              {valid ? null : (
+                                <span className="text-xs leading-4 text-destructive">
+                                  E-mail inválido
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Remover ${email}`}
+                              disabled={disabled}
+                              ref={(node) => {
+                                if (node) removeButtons.current.set(email, node)
+                                else removeButtons.current.delete(email)
+                              }}
+                              onClick={() => remove(email, index)}
+                              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,opacity] duration-150 outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+                            >
+                              <IconX aria-hidden className="size-4" />
+                            </button>
+                          </div>
+                        </m.li>
+                      )
+                    })}
+                  </AnimatePresence>
+                </ul>
+              </div>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
       </div>
-      {full ? (
-        <p className="mt-1.5 text-xs text-muted-foreground">
-          Limite de {max} e-mails por convite.
-        </p>
-      ) : null}
       <output className="sr-only">{announcement}</output>
     </LazyMotion>
   )
