@@ -2,7 +2,20 @@ import type { authClient } from "@/lib/auth/client"
 
 export type SessionData = typeof authClient.$Infer.Session
 
-let cached: Promise<SessionData | null> | null = null
+/** How long an answer is reused before the next navigation asks again. */
+const MAX_AGE_MS = 30_000
+
+type CacheEntry = {
+  promise: Promise<SessionData | null>
+  fetchedAt: number
+}
+
+let cached: CacheEntry | null = null
+
+/** Drops `entry`, unless a newer request has already replaced it. */
+function forget(entry: CacheEntry) {
+  if (cached === entry) cached = null
+}
 
 /** Signed out answers `null`; anything without a user and session counts as that. */
 function isSessionData(value: unknown): value is SessionData {
@@ -18,12 +31,17 @@ function isSessionData(value: unknown): value is SessionData {
   )
 }
 
+function hasExpired(session: SessionData) {
+  // JSON carries the date as a string, whatever the inferred type says.
+  return Date.parse(String(session.session.expiresAt)) <= Date.now()
+}
+
 /**
  * A plain fetch, not `authClient.getSession()`: the guards run on every page,
  * home included, and the better-auth client would otherwise ship in the entry
  * chunk. The client only loads with the screens that sign in or out.
  */
-async function fetchSession(): Promise<SessionData | null> {
+async function fetchSession(entry: CacheEntry): Promise<SessionData | null> {
   try {
     const response = await fetch("/api/auth/get-session", {
       credentials: "same-origin",
@@ -32,25 +50,43 @@ async function fetchSession(): Promise<SessionData | null> {
 
     // Signed out is an answer worth caching; a failed request is not.
     if (!response.ok) {
-      if (response.status !== 401) cached = null
+      if (response.status !== 401) forget(entry)
       return null
     }
 
     const body: unknown = await response.json()
-    return isSessionData(body) ? body : null
+    if (!isSessionData(body)) return null
+
+    if (hasExpired(body)) {
+      forget(entry)
+      return null
+    }
+
+    return body
   } catch {
-    cached = null
+    forget(entry)
     return null
   }
 }
 
 /**
  * The current session, or null. Concurrent callers (route guards, the home
- * page) share one request, and the answer is kept until `invalidateSession`.
+ * page) share one request. The answer is reused for a short while, so a
+ * sign-out in another tab or an expired session is noticed on the next
+ * navigation after it, without a request on every click.
  */
 export function getSession(): Promise<SessionData | null> {
-  cached ??= fetchSession()
-  return cached
+  if (cached && Date.now() - cached.fetchedAt <= MAX_AGE_MS) {
+    return cached.promise
+  }
+
+  const entry: CacheEntry = {
+    promise: Promise.resolve(null),
+    fetchedAt: Date.now(),
+  }
+  cached = entry
+  entry.promise = fetchSession(entry)
+  return entry.promise
 }
 
 /** Forget the answer: call after signing in, signing out or verifying. */
