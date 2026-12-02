@@ -1,7 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/funnel-sans";
+@import "@fontsource-variable/funnel-display";
+@import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 @source "../../../apps/**/*.{ts,tsx}";
@@ -48,26 +50,43 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --font-sans: "Inter Variable", sans-serif;
+  /* Funnel: one family in two cuts. Sans carries the interface; Display, drawn
+     tighter for large sizes, sets page titles and big figures only. */
+  --font-sans: "Funnel Sans Variable", sans-serif;
+  --font-display: "Funnel Display Variable", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-calendar-now: var(--calendar-now);
+  --color-event-blue: var(--event-blue);
+  --color-event-teal: var(--event-teal);
+  --color-event-green: var(--event-green);
+  --color-event-amber: var(--event-amber);
+  --color-event-rose: var(--event-rose);
+  --color-event-lilac: var(--event-lilac);
 }
 
+/*
+ * Neutral, Vercel/Linear-style: zero-chroma greys on an off-white page with
+ * white cards, ink as the only emphasis. Colour belongs to data alone:
+ * calendar events take pastels of one lightness and chroma so none of them
+ * shouts, and the now line is a soft coral from the same family.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.205 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.205 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.205 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
+  --secondary: oklch(0.961 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted: oklch(0.961 0 0);
+  --muted-foreground: oklch(0.51 0 0);
+  --accent: oklch(0.961 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
+  --border: oklch(0.94 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.87 0 0);
@@ -76,48 +95,62 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.205 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.961 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: oklch(0.94 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --calendar-now: oklch(0.66 0.12 25);
+  --event-blue: oklch(0.74 0.07 250);
+  --event-teal: oklch(0.74 0.07 200);
+  --event-green: oklch(0.74 0.07 150);
+  --event-amber: oklch(0.74 0.08 80);
+  --event-rose: oklch(0.74 0.07 15);
+  --event-lilac: oklch(0.74 0.07 300);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
+  --background: oklch(0.135 0 0);
+  --foreground: oklch(0.946 0 0);
+  --card: oklch(0.175 0 0);
+  --card-foreground: oklch(0.946 0 0);
+  --popover: oklch(0.175 0 0);
+  --popover-foreground: oklch(0.946 0 0);
+  --primary: oklch(0.946 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.25 0 0);
+  --secondary-foreground: oklch(0.946 0 0);
+  --muted: oklch(0.25 0 0);
+  --muted-foreground: oklch(0.709 0 0);
+  --accent: oklch(0.25 0 0);
+  --accent-foreground: oklch(0.946 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: oklch(0.27 0 0);
+  --input: oklch(0.33 0 0);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar: oklch(0.135 0 0);
+  --sidebar-foreground: oklch(0.946 0 0);
+  --sidebar-primary: oklch(0.946 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.25 0 0);
+  --sidebar-accent-foreground: oklch(0.946 0 0);
+  --sidebar-border: oklch(0.27 0 0);
   --sidebar-ring: oklch(0.556 0 0);
+  --calendar-now: oklch(0.74 0.11 25);
+  --event-blue: oklch(0.76 0.065 250);
+  --event-teal: oklch(0.76 0.065 200);
+  --event-green: oklch(0.76 0.065 150);
+  --event-amber: oklch(0.76 0.075 80);
+  --event-rose: oklch(0.76 0.065 15);
+  --event-lilac: oklch(0.76 0.065 300);
 }
 
 @layer base {
@@ -126,6 +159,13 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    font-synthesis: none;
+  }
+  h1 {
+    @apply font-display tracking-tight;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
