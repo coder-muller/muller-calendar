@@ -16,6 +16,8 @@ function isLocalEnvironment(nodeEnv: string | undefined) {
   return nodeEnv === "development" || nodeEnv === "test"
 }
 
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"])
+
 export const envSchema = z
   .object({
     NODE_ENV: z.string().optional(),
@@ -60,6 +62,18 @@ export const envSchema = z
         path: ["EMAIL_DELIVERY"],
         message:
           "EMAIL_DELIVERY=console is only allowed with NODE_ENV=development or test",
+      })
+    }
+    // Even in development, a reachable host must not get codes in the log.
+    if (
+      env.EMAIL_DELIVERY === "console" &&
+      !LOCAL_HOSTNAMES.has(new URL(env.BETTER_AUTH_URL).hostname)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BETTER_AUTH_URL"],
+        message:
+          "EMAIL_DELIVERY=console needs BETTER_AUTH_URL on localhost, 127.0.0.1 or ::1",
       })
     }
     // Secure cookies and email links must not travel over plain http.

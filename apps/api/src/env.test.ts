@@ -45,6 +45,29 @@ describe("envSchema", () => {
     expect(parsed.EMAIL_DELIVERY).toBe("console")
   })
 
+  test("console delivery needs a local BETTER_AUTH_URL", () => {
+    for (const BETTER_AUTH_URL of [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://[::1]:5173",
+    ]) {
+      expect(envSchema.safeParse({ ...valid, BETTER_AUTH_URL }).success).toBe(
+        true
+      )
+    }
+    const remote = "https://calendar.example.com"
+    expect(
+      envSchema.safeParse({ ...valid, BETTER_AUTH_URL: remote }).success
+    ).toBe(false)
+    expect(
+      envSchema.safeParse({
+        ...valid,
+        BETTER_AUTH_URL: remote,
+        RESEND_API_KEY: "re_x",
+      }).success
+    ).toBe(true)
+  })
+
   test("resend without a key is rejected", () => {
     expect(
       envSchema.safeParse({ ...valid, EMAIL_DELIVERY: "resend" }).success
