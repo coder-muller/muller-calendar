@@ -9,6 +9,12 @@ export const queryKeys = {
   current: (spaceId: string | null) => ["space", spaceId, "current"] as const,
   members: (spaceId: string | null) => ["space", spaceId, "members"] as const,
   roles: (spaceId: string | null) => ["space", spaceId, "roles"] as const,
+  calendars: (spaceId: string | null) =>
+    ["space", spaceId, "calendars"] as const,
+  /** Prefix of every cached events window of the space. */
+  events: (spaceId: string | null) => ["space", spaceId, "events"] as const,
+  eventsRange: (spaceId: string | null, from: string, to: string) =>
+    ["space", spaceId, "events", from, to] as const,
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,

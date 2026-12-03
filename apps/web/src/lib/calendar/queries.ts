@@ -1,0 +1,93 @@
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
+
+import { api, unwrap } from "@/lib/api"
+import { parseEvent } from "@/lib/calendar/types"
+import type {
+  Calendar,
+  CalendarEvent,
+  VisibleEvent,
+  WireEvent,
+} from "@/lib/calendar/types"
+import { queryKeys } from "@/lib/query-keys"
+import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+
+export type EventsRange = { start: Date; end: Date }
+
+/** Shared first, then my private ones (the API's order). */
+export function useCalendars() {
+  const spaceId = useActiveSpaceId()
+
+  return useQuery({
+    queryKey: queryKeys.calendars(spaceId),
+    queryFn: async (): Promise<Calendar[]> =>
+      (await unwrap(api.api.spaces.calendars.$get())).calendars,
+    enabled: spaceId !== null,
+  })
+}
+
+/**
+ * Events overlapping `range` (at most 62 days). The server pads the window by
+ * a day, so `useVisibleEvents` is what trims it to the exact range.
+ */
+export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
+  const from = range.start.toISOString()
+  const to = range.end.toISOString()
+
+  return queryOptions({
+    queryKey: queryKeys.eventsRange(spaceId, from, to),
+    queryFn: async (): Promise<CalendarEvent[]> => {
+      const { events } = await unwrap(
+        api.api.spaces.events.$get({ query: { from, to } })
+      )
+      return events.map((event: WireEvent) => parseEvent(event))
+    },
+    enabled: spaceId !== null,
+  })
+}
+
+/** The previous window stays on screen while the next one loads. */
+export function useEvents(range: EventsRange) {
+  const spaceId = useActiveSpaceId()
+
+  return useQuery({
+    ...eventsQueryOptions(spaceId, range),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Events of the calendars I have not hidden, each with its calendar, trimmed
+ * to `range`. Hiding is applied here, not by the server, so the sidebar
+ * checkbox takes effect without a request.
+ */
+export function useVisibleEvents(range: EventsRange) {
+  const events = useEvents(range)
+  const calendars = useCalendars()
+  const startMs = range.start.getTime()
+  const endMs = range.end.getTime()
+
+  const data = useMemo<VisibleEvent[]>(() => {
+    const byId = new Map(
+      (calendars.data ?? []).map((calendar) => [calendar.id, calendar])
+    )
+    const visible: VisibleEvent[] = []
+    for (const event of events.data ?? []) {
+      const calendar = byId.get(event.calendarId)
+      if (!calendar || calendar.hidden) continue
+      if (event.start.getTime() >= endMs || event.end.getTime() <= startMs) {
+        continue
+      }
+      visible.push({ ...event, calendar })
+    }
+    return visible
+  }, [events.data, calendars.data, startMs, endMs])
+
+  return {
+    data,
+    isPending: events.isPending || calendars.isPending,
+    isFetching: events.isFetching,
+    isError: events.isError || calendars.isError,
+    error: events.error ?? calendars.error,
+  }
+}

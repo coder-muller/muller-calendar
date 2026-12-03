@@ -181,6 +181,14 @@ const API_MESSAGES: Record<string, string> = {
   COOLDOWN: "Aguarde um instante para pedir um novo código.",
   NAME_MISMATCH: "O nome digitado não confere com o do espaço.",
   PLAN_INCOMPLETE: "Escolha o que fazer com cada espaço que é seu.",
+  CALENDAR_LAST_SHARED:
+    "Mantenha ao menos um calendário compartilhado com o espaço.",
+  CALENDAR_LIMIT: "O espaço atingiu o limite de calendários.",
+  RANGE_TOO_LARGE: "O período pedido é longo demais.",
+  INVALID_TIME: "Confira as datas e horários do evento.",
+  EVENT_TOO_LONG: "O evento é longo demais.",
+  INVALID_LINK: "Use links começando com http:// ou https://.",
+  TOO_MANY_LINKS: "Adicione no máximo 5 links.",
   NETWORK: NETWORK_ERROR,
 }
 
