@@ -72,7 +72,7 @@ function velocityOf(samples: Sample[], now: number): number {
  *
  * The surface is `touch-action: pan-y pinch-zoom`, so vertical scrolling stays
  * native; the gesture only engages once the move is clearly horizontal. A mouse
- * never swipes (buttons and keys exist for it).
+ * or pen never swipes (buttons and keys exist for it).
  *
  * `resetKey` is the key of the content: when it changes the pager drops its
  * off-screen state in the same frame the new period mounts.
@@ -172,10 +172,13 @@ export function SwipePager({
         !(target instanceof Element) ||
         !inner ||
         event.pointerType === "mouse" ||
+        event.pointerType === "pen" ||
         !event.isPrimary ||
         committing.current ||
         !event.currentTarget.contains(target) ||
-        target.closest("[data-swipe-ignore]")
+        target.closest("[data-swipe-ignore]") ||
+        // An event drag (or a create gesture) is already on.
+        event.currentTarget.querySelector("[data-drag]")
       ) {
         return
       }

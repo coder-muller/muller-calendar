@@ -3,7 +3,6 @@ import {
   DragOverlay,
   KeyboardSensor,
   MouseSensor,
-  TouchSensor,
   closestCenter,
   defaultDropAnimationSideEffects,
   pointerWithin,
@@ -36,6 +35,7 @@ import {
 import { useUpdateEvent } from "@/lib/calendar/mutations"
 import { toast } from "@/lib/toast"
 
+import { LongPressTouchSensor } from "../time-grid/dnd-sensors"
 import type { MonthItem } from "./month-items"
 
 /** What every draggable carries: the item, where it is grabbed, its overlay. */
@@ -208,12 +208,22 @@ function pointOf(event: Event | null, rect: ClientRect | null): Point | null {
     : null
 }
 
-/** The day cell under a point (the cells carry `data-day`). */
+/**
+ * The month's day cells carry `data-day`, but so do the sidebar's mini month
+ * and the date pickers: every lookup is scoped to the month grid's own root.
+ */
+const MONTH_GRID = "[data-month-grid]"
+
+/** The day cell under a point. */
 function dayAt(point: Point | null): Date | null {
   if (!point) {
     return null
   }
-  for (const cell of document.querySelectorAll<HTMLElement>("[data-day]")) {
+  const grid = document.querySelector<HTMLElement>(MONTH_GRID)
+  if (!grid) {
+    return null
+  }
+  for (const cell of grid.querySelectorAll<HTMLElement>("[data-day]")) {
     const rect = cell.getBoundingClientRect()
     if (
       point.x >= rect.left &&
@@ -234,7 +244,7 @@ const coordinateGetter: KeyboardCoordinateGetter = (
   event,
   { currentCoordinates }
 ) => {
-  const cell = document.querySelector<HTMLElement>("[data-day]")
+  const cell = document.querySelector<HTMLElement>(`${MONTH_GRID} [data-day]`)
   const rect = cell?.getBoundingClientRect()
   if (!rect) {
     return undefined
@@ -313,7 +323,7 @@ export function MonthDnd({
   const sensors = useSensors(
     // Mouse (and pen) here; a finger belongs to the long-press TouchSensor.
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, {
+    useSensor(LongPressTouchSensor, {
       activationConstraint: { delay: 250, tolerance: 6 },
     }),
     useSensor(KeyboardSensor, {

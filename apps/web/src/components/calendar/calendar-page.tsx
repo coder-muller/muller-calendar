@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import type { CSSProperties } from "react"
 import { LazyMotion, domAnimation } from "motion/react"
 
@@ -38,6 +38,8 @@ function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
   useCalendarShortcuts(nav, newEvent)
+  const { goToDate } = nav
+  const openDay = useCallback((day: Date) => goToDate(day, "day"), [goToDate])
 
   return (
     <>
@@ -49,7 +51,7 @@ function CalendarLayout() {
           anchor={nav.anchor}
           direction={nav.direction}
           onNavigate={nav.go}
-          onOpenDay={(day) => nav.goToDate(day, "day")}
+          onOpenDay={openDay}
         />
       </div>
     </>

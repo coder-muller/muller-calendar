@@ -41,6 +41,14 @@ function isOverlayOpen(): boolean {
   )
 }
 
+/** An event is being dragged (mouse, finger or keyboard): the drag owns the keys. */
+function isDragActive(): boolean {
+  return document.querySelector("[data-drag], [data-dragging]") !== null
+}
+
+/** A held ← → J K steps at most this often, so the grid is not remounted 30 times a second. */
+const REPEAT_STEP_MS = 120
+
 /**
  * Keys for the calendar, with no modifier (⌘B for the sidebar is the shadcn
  * provider's own):
@@ -55,12 +63,22 @@ export function useCalendarShortcuts(nav: CalendarNav, newEvent: () => void) {
   const { go, goToday, setView } = nav
 
   useEffect(() => {
+    let lastStep = Number.NEGATIVE_INFINITY
+
+    /** Navigates; auto-repeat is coalesced to one step per `REPEAT_STEP_MS`. */
+    function step(event: KeyboardEvent, direction: -1 | 1) {
+      const now = performance.now()
+      if (event.repeat && now - lastStep < REPEAT_STEP_MS) return
+      lastStep = now
+      go(direction)
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
         return
       }
-      if (isTyping(event.target) || isOverlayOpen()) return
+      if (isTyping(event.target) || isOverlayOpen() || isDragActive()) return
 
       const key = event.key.toLowerCase()
       const target = event.target instanceof Element ? event.target : null
@@ -69,13 +87,13 @@ export function useCalendarShortcuts(nav: CalendarNav, newEvent: () => void) {
         case "arrowleft":
         case "arrowright":
           if (target?.closest(ARROW_OWNERS)) return
-          go(key === "arrowleft" ? -1 : 1)
+          step(event, key === "arrowleft" ? -1 : 1)
           break
         case "j":
-          go(-1)
+          step(event, -1)
           break
         case "k":
-          go(1)
+          step(event, 1)
           break
         // Held keys repeat; a command that opens or switches should not.
         case "t":

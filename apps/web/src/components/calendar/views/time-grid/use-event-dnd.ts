@@ -10,7 +10,6 @@ import {
 } from "react"
 import {
   KeyboardSensor,
-  TouchSensor,
   useSensor,
   useSensors,
   type Announcements,
@@ -39,7 +38,7 @@ import {
 import type { TimedPlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
-import { MousePenSensor } from "./dnd-sensors"
+import { LongPressTouchSensor, MousePenSensor } from "./dnd-sensors"
 import { RESIZE_PREFIX } from "./event-block"
 import { placementBox } from "./event-card"
 import { clamp, MINUTES_PER_DAY, SNAP_MINUTES } from "./geometry"
@@ -238,7 +237,7 @@ export function useEventDnd({
     useSensor(MousePenSensor, {
       activationConstraint: { distance: MOUSE_DISTANCE },
     }),
-    useSensor(TouchSensor, {
+    useSensor(LongPressTouchSensor, {
       activationConstraint: { delay: TOUCH_DELAY, tolerance: TOUCH_TOLERANCE },
     }),
     useSensor(KeyboardSensor, {
@@ -264,10 +263,12 @@ export function useEventDnd({
               return { x, y: y + current.stepPx }
             case "ArrowLeft":
             case "ArrowRight":
+              // Always ours while lifted: the page shortcuts must not page
+              // the calendar under the card, even with a single column.
+              event.preventDefault()
               if (current.geometry.columns < 2) {
                 return undefined
               }
-              event.preventDefault()
               return {
                 x: x + (event.code === "ArrowLeft" ? -column : column),
                 y,

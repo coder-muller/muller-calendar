@@ -215,10 +215,15 @@ export function TimeGridView({
       end: draft.end,
     })
   const draftTimed = draft && !draftIsLane ? draft : null
-  const draftStrip: AllDayDraft | null =
-    draft && draftIsLane
-      ? { start: draft.start, end: draft.end, color: draftColor }
-      : null
+  const draftStart = draft?.start
+  const draftEnd = draft?.end
+  const draftStrip = useMemo<AllDayDraft | null>(
+    () =>
+      draftStart && draftEnd && draftIsLane
+        ? { start: draftStart, end: draftEnd, color: draftColor }
+        : null,
+    [draftStart, draftEnd, draftIsLane, draftColor]
+  )
 
   // Before the first paint: now - 1.5 h when today is on screen, else 07:30.
   useLayoutEffect(() => {
@@ -281,11 +286,7 @@ export function TimeGridView({
         )}
       >
         <div className="sticky top-0 z-30 border-b border-border bg-background">
-          <TimeGridHeader
-            days={days}
-            todayKey={todayKey}
-            onOpenDay={onOpenDay}
-          />
+          <TimeGridHeader days={days} todayKey={todayKey} onOpenDay={openDay} />
           <AllDayStrip
             days={days}
             lanes={layout.lanes}

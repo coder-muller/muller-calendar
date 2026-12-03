@@ -142,7 +142,7 @@ export function MonthDesktop({
         ))}
       </div>
 
-      <div className="flex flex-1 flex-col gap-px bg-border">
+      <div data-month-grid className="flex flex-1 flex-col gap-px bg-border">
         {weeks.map((week, index) => {
           const first = week[0]
           const last = week[6]

@@ -1,6 +1,6 @@
 import { useCallback } from "react"
 
-import { useEventSheet } from "@/components/calendar/event-sheet/event-sheet-provider"
+import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import {
   addMinutes,
@@ -23,7 +23,7 @@ export function useNewEvent(
   anchor: Date,
   compact: boolean
 ) {
-  const { openCreate } = useEventSheet()
+  const { openCreate } = useEventSheetActions()
   const today = useToday()
 
   return useCallback(() => {

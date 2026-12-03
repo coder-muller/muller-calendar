@@ -200,7 +200,10 @@ export const EventBlock = memo(function EventBlock(props: BlockProps) {
     [event, height, columns, compact, narrow]
   )
 
-  return event.canEdit ? (
+  // The tail of an event that crossed midnight is a segment, not the event:
+  // moving or resizing from it would measure from the wrong day, so it only
+  // opens (the segment that holds the start is the one to drag).
+  return event.canEdit && !props.placement.continuesBefore ? (
     <DraggableBlock {...props}>{content}</DraggableBlock>
   ) : (
     <BlockButton {...props}>{content}</BlockButton>
