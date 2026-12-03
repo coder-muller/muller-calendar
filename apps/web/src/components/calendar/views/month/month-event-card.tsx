@@ -191,8 +191,9 @@ function DraggableCard({
   return (
     <button
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      // Read-only chips are plain buttons: no "draggable" role or hint.
+      {...(canDrag ? attributes : undefined)}
+      {...(canDrag ? listeners : undefined)}
       type="button"
       title={itemTooltip(item, day)}
       data-drag={isDragging ? "" : undefined}
