@@ -55,12 +55,6 @@ const dateTime = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 })
 
-const dateOnly = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-})
-
 function toDate(value: Date | string | number) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
@@ -69,9 +63,4 @@ function toDate(value: Date | string | number) {
 export function formatDateTime(value: Date | string | number): string {
   const date = toDate(value)
   return date ? dateTime.format(date) : "-"
-}
-
-export function formatDate(value: Date | string | number): string {
-  const date = toDate(value)
-  return date ? dateOnly.format(date) : "-"
 }

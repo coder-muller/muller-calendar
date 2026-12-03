@@ -4,11 +4,22 @@ import { useForm } from "react-hook-form"
 import type { z } from "zod"
 
 import { Button } from "@workspace/ui/components/button"
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from "@workspace/ui/components/field"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@workspace/ui/components/input-group"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { ChangeEmailDialog } from "@/components/account/change-email-dialog"
-import { formatDate } from "@/components/account/user-agent"
 import { FormError, TextField } from "@/components/auth/text-field"
+import { siteName } from "@/lib/site"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
 import { SettingsSection } from "@/components/spaces/settings-section"
 import { useUpdateName } from "@/lib/account/mutations"
@@ -17,6 +28,12 @@ import { nameFormSchema } from "@/components/account/schemas"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 
 const FORM_ID = "profile-name-form"
+
+/** "dezembro de 2026": the month is enough to say how long you've been here. */
+const MEMBER_SINCE = new Intl.DateTimeFormat("pt-BR", {
+  month: "long",
+  year: "numeric",
+})
 
 export function ProfileSection() {
   const user = useSessionUser()
@@ -69,7 +86,7 @@ function ProfileBody({
   return (
     <SettingsSection
       title="Perfil"
-      description="Como você aparece para as outras pessoas nos seus espaços."
+      description={`Seu nome e seu e-mail no ${siteName}.`}
       footer={
         <>
           <output className="mr-auto text-xs text-muted-foreground">
@@ -94,22 +111,36 @@ function ProfileBody({
       }
     >
       <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-4">
+        {/* Identity first, read-only: who you are, then what you can edit. */}
+        <div className="flex min-w-0 items-center gap-3.5">
           <MemberAvatar
             name={user.name}
             image={user.image}
-            className="size-14 text-lg"
+            className="size-12 text-base"
           />
-          <form
-            id={FORM_ID}
-            noValidate
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="flex min-w-0 flex-1 flex-col gap-2"
-          >
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="truncate text-sm font-medium">{user.name}</p>
+            <p className="text-xs text-muted-foreground">
+              No {siteName} desde{" "}
+              <time dateTime={new Date(user.createdAt).toISOString()}>
+                {MEMBER_SINCE.format(new Date(user.createdAt))}
+              </time>
+            </p>
+          </div>
+        </div>
+
+        <form
+          id={FORM_ID}
+          noValidate
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="flex flex-col gap-5"
+        >
+          <div className="flex flex-col gap-2">
             <TextField
               id="profile-name"
               label="Nome"
               autoComplete="name"
+              description="Como você aparece para as pessoas dos seus espaços."
               error={errors.name}
               {...form.register("name", {
                 onChange: () => {
@@ -119,34 +150,41 @@ function ProfileBody({
               })}
             />
             <FormError error={errors.root} />
-          </form>
-        </div>
+          </div>
 
-        <dl className="grid gap-5 border-t pt-5 sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <dt className="text-xs text-muted-foreground">E-mail</dt>
-            <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-sm [overflow-wrap:anywhere]">
-                {user.email}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 rounded-lg max-sm:h-11"
-                onClick={() => setEmailOpen(true)}
-              >
-                Alterar e-mail
-              </Button>
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <dt className="text-xs text-muted-foreground">Membro desde</dt>
-            <dd className="font-mono text-sm tabular-nums">
-              {formatDate(user.createdAt)}
-            </dd>
-          </div>
-        </dl>
+          <Field className="gap-1.5">
+            <FieldLabel
+              htmlFor="profile-email"
+              className="text-xs text-muted-foreground"
+            >
+              E-mail
+            </FieldLabel>
+            {/* Read-only here; changing it is a confirmed flow, opened in place. */}
+            <InputGroup className="h-11 rounded-lg">
+              <InputGroupInput
+                id="profile-email"
+                type="email"
+                value={user.email}
+                readOnly
+                aria-describedby="profile-email-hint"
+                className="h-full px-3.5 text-muted-foreground"
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  type="button"
+                  size="sm"
+                  className="rounded-md px-2.5 font-medium"
+                  onClick={() => setEmailOpen(true)}
+                >
+                  Alterar
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <FieldDescription id="profile-email-hint" className="text-xs">
+              Para trocar, confirmamos o atual e o novo endereço por código.
+            </FieldDescription>
+          </Field>
+        </form>
       </div>
 
       <ChangeEmailDialog
