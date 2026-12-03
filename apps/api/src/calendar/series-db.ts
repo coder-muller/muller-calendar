@@ -321,10 +321,10 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
   if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
   if (!isMaster(row)) return { row, series: null }
 
-  // The edited occurrence moved with the master; fall back to the first one
-  // when a changed rule no longer includes it.
-  const next = isOccurrence(seriesInputOf(row), moved.startsAt)
-    ? moved.startsAt
+  // The edited occurrence now starts where the body put it; fall back to the
+  // first one when a changed rule no longer includes it.
+  const next = isOccurrence(seriesInputOf(row), values.startsAt)
+    ? values.startsAt
     : row.startsAt
   return presentOccurrence(tx, row, next)
 }
