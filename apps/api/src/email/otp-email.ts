@@ -1,6 +1,10 @@
 import { OTP_EXPIRES_IN_SECONDS } from "../auth/constants"
 
-export type OtpEmailType = "email-verification" | "sign-in" | "forget-password"
+export type OtpEmailType =
+  | "email-verification"
+  | "sign-in"
+  | "forget-password"
+  | "change-email"
 
 const APP_NAME = "Müller Calendar"
 
@@ -22,6 +26,12 @@ const COPY: Record<
     subject: "Redefina sua senha",
     heading: "Redefinir senha",
     description: "Use o código abaixo para definir uma nova senha.",
+  },
+  // Sent to the NEW address, so it proves the person owns it.
+  "change-email": {
+    subject: "Confirme seu novo e-mail",
+    heading: "Confirme seu novo e-mail",
+    description: `Use o código abaixo para trocar o e-mail da sua conta no ${APP_NAME} por este endereço.`,
   },
 }
 

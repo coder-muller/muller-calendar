@@ -4,9 +4,18 @@ type SendResult = {
   error: { code?: string; status?: number } | null
 }
 
+/**
+ * `cooldownSeconds` and `retryAfter` are the server's own wait before the next
+ * code, when it said; the button falls back to the default cooldown.
+ */
 export type ResendOutcome =
-  | { sent: true }
-  | { sent: false; message: string; rateLimited: boolean }
+  | { sent: true; cooldownSeconds?: number }
+  | {
+      sent: false
+      message: string
+      rateLimited: boolean
+      retryAfter?: number
+    }
 
 /**
  * Shared `onResend` for the code field: report whether a new code went out

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { OTP_RESEND_COOLDOWN_SECONDS } from "api/auth-constants"
 
 import { Button } from "@workspace/ui/components/button"
@@ -20,14 +20,19 @@ function formatRemaining(seconds: number) {
 export function ResendCodeButton({
   onResend,
   startCoolingDown = true,
+  initialSeconds = OTP_RESEND_COOLDOWN_SECONDS,
   disabled = false,
 }: {
   onResend: () => Promise<ResendOutcome>
   startCoolingDown?: boolean
+  /** The wait the server reported, when it differs from the default. */
+  initialSeconds?: number
   disabled?: boolean
 }) {
+  // How long the running cycle lasts: the server's word, else the default.
+  const duration = useRef(initialSeconds)
   const [remaining, setRemaining] = useState(
-    startCoolingDown ? OTP_RESEND_COOLDOWN_SECONDS : 0
+    startCoolingDown ? initialSeconds : 0
   )
   // Bumped on every (re)start so the ticking effect re-arms.
   const [cycle, setCycle] = useState(startCoolingDown ? 1 : 0)
@@ -38,7 +43,7 @@ export function ResendCodeButton({
     if (cycle === 0) return undefined
 
     // Wall-clock based, so a background tab does not drift.
-    const endsAt = Date.now() + OTP_RESEND_COOLDOWN_SECONDS * 1000
+    const endsAt = Date.now() + duration.current * 1000
     const interval = window.setInterval(() => {
       const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
       setRemaining(left)
@@ -58,8 +63,12 @@ export function ResendCodeButton({
     try {
       const outcome = await onResend()
       if (outcome.sent || outcome.rateLimited) {
+        const seconds =
+          (outcome.sent ? outcome.cooldownSeconds : outcome.retryAfter) ??
+          OTP_RESEND_COOLDOWN_SECONDS
+        duration.current = seconds
         setReady(false)
-        setRemaining(OTP_RESEND_COOLDOWN_SECONDS)
+        setRemaining(seconds)
         setCycle((current) => current + 1)
       }
     } finally {

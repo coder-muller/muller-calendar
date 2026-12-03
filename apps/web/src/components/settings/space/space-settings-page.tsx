@@ -1,0 +1,98 @@
+import { LazyMotion, domAnimation } from "motion/react"
+
+import { Button } from "@workspace/ui/components/button"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+
+import {
+  DangerZone,
+  LeaveSection,
+} from "@/components/settings/space/danger-sections"
+import { GeneralSection } from "@/components/settings/space/general-section"
+import { TransferSection } from "@/components/settings/space/transfer-section"
+import { PageContainer } from "@/components/spaces/page-container"
+import { PageHeader } from "@/components/spaces/page-header"
+import { useCurrentSpace } from "@/lib/spaces/queries"
+
+function SpaceSettingsSkeleton() {
+  return (
+    <div className="grid gap-6" aria-busy="true" aria-label="Carregando">
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="grid gap-2 p-4 sm:p-6">
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-4 w-64 max-w-full" />
+        </div>
+        <div className="flex gap-6 px-4 pb-6 sm:px-6">
+          <Skeleton className="size-14 shrink-0 rounded-xl" />
+          <div className="grid flex-1 gap-4">
+            <Skeleton className="h-11 w-full rounded-lg" />
+            <Skeleton className="h-11 w-full rounded-lg" />
+          </div>
+        </div>
+        <div className="h-[57px] border-t bg-muted/40" />
+      </div>
+    </div>
+  )
+}
+
+export function SpaceSettingsPage() {
+  const query = useCurrentSpace()
+  const current = query.data
+
+  return (
+    <LazyMotion features={domAnimation} strict>
+      <PageContainer>
+        <PageHeader
+          title="Geral"
+          description={
+            current
+              ? `Como o ${current.space.name} aparece para quem faz parte dele.`
+              : undefined
+          }
+        />
+
+        {current ? (
+          <div className="grid gap-10">
+            <GeneralSection
+              space={current.space}
+              canEdit={
+                current.me.isOwner ||
+                (current.me.permissions.organization?.includes("update") ??
+                  false)
+              }
+            />
+            {current.me.isOwner ? (
+              <>
+                <div id="transfer" className="scroll-mt-24">
+                  <TransferSection spaceName={current.space.name} />
+                </div>
+                <DangerZone spaceName={current.space.name} />
+              </>
+            ) : (
+              <LeaveSection spaceName={current.space.name} />
+            )}
+          </div>
+        ) : query.isError ? (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-3 rounded-xl border bg-card p-6"
+          >
+            <p className="text-sm text-muted-foreground">
+              Não foi possível carregar as configurações do espaço.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="h-11 rounded-lg sm:h-10"
+              onClick={() => void query.refetch()}
+            >
+              Tentar de novo
+            </Button>
+          </div>
+        ) : (
+          <SpaceSettingsSkeleton />
+        )}
+      </PageContainer>
+    </LazyMotion>
+  )
+}

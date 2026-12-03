@@ -1,6 +1,7 @@
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router"
 
 import { NotFound } from "@/components/not-found"
+import { RouteError } from "@/components/route-error"
 import type { getSession } from "@/lib/auth/session"
 
 export const Route = createRootRouteWithContext<{
@@ -9,4 +10,5 @@ export const Route = createRootRouteWithContext<{
 }>()({
   component: Outlet,
   notFoundComponent: NotFound,
+  errorComponent: RouteError,
 })

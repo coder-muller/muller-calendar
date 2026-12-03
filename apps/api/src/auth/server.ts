@@ -2,11 +2,30 @@ import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
+import { organization } from "better-auth/plugins/organization"
 
 import { getDb } from "../db"
 import * as schema from "../db/schema"
+import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
+import {
+  findOldestSpaceId,
+  insertDefaultRoles,
+  isMember,
+  repairActiveSpace,
+} from "../spaces/db"
+import { defaultSpaceLogo } from "../spaces/logo"
+import { loadRoleLabel } from "../spaces/roles"
+import {
+  ac,
+  INVITATION_EXPIRES_IN_DAYS,
+  MAXIMUM_ROLES_PER_SPACE,
+  owner,
+  OWNER_ROLE,
+} from "../spaces/shared"
+import { assignSlug } from "../spaces/slug"
+import { validateSpaceFields } from "../spaces/space-input"
 import {
   isStrongPassword,
   OTP_EXPIRES_IN_SECONDS,
@@ -14,12 +33,29 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants"
+import {
+  CHANGE_EMAIL_PATH,
+  notifyOldEmail,
+  rememberCurrentEmail,
+} from "./email-change"
+import {
+  ACCEPT_INVITATION_PATH,
+  rememberActiveSpace,
+  restoreActiveSpace,
+} from "./keep-active-space"
 import { OTP_ROUTES } from "./mask-otp-status"
+import { sendWithinAddressLimit } from "./send-limits"
 
-const NEW_PASSWORD_ROUTES = new Set([
-  "/sign-up/email",
-  "/email-otp/reset-password",
-])
+/** Routes that set a new password, and the body field that carries it. */
+const NEW_PASSWORD_FIELDS: Record<string, string> = {
+  "/sign-up/email": "password",
+  "/email-otp/reset-password": "password",
+  "/change-password": "newPassword",
+}
+
+/** Anti-abuse cap on the spaces one user can belong to. */
+const SPACE_LIMIT_PER_USER = 50
+const SECONDS_PER_DAY = 24 * 60 * 60
 
 function createAuth() {
   const env = getEnv()
@@ -30,23 +66,40 @@ function createAuth() {
     trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin],
 
     /**
-     * The browser never calls these yet, so raw HTTP routes stay closed
-     * (`auth.api.*` still works). Re-enable one when a screen needs it.
+     * Raw HTTP routes the browser must not call (`auth.api.*` still works).
+     * The organization ones go through /api/spaces/*, which enforces the
+     * privilege rule (nobody grants more than they hold) and the owner/self
+     * protections that better-auth's own checks do not cover.
      */
     disabledPaths: [
-      "/change-password",
+      // Link-based email change: the emailOTP flow replaces it.
       "/change-email",
-      "/email-otp/request-email-change",
-      "/email-otp/change-email",
       "/unlink-account",
-      "/revoke-session",
       "/revoke-sessions",
-      "/revoke-other-sessions",
       "/delete-user",
+      "/organization/invite-member",
+      "/organization/cancel-invitation",
+      "/organization/update-member-role",
+      "/organization/remove-member",
+      "/organization/create-role",
+      "/organization/update-role",
+      "/organization/delete-role",
+      "/organization/delete",
+      // Leaving goes through POST /api/spaces/leave, which also repairs the
+      // active space of every session of the person.
+      "/organization/leave",
+      // Teams are not enabled; closing them keeps the surface explicit.
+      "/organization/create-team",
+      "/organization/update-team",
+      "/organization/remove-team",
+      "/organization/set-active-team",
+      "/organization/add-team-member",
+      "/organization/remove-team-member",
     ],
 
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === "production",
+      /** Follows the public URL, so an https deployment is always Secure. */
+      useSecureCookies: new URL(env.BETTER_AUTH_URL).protocol === "https:",
       /** The reverse proxy overwrites these with the client IP. */
       ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] },
       /**
@@ -82,6 +135,11 @@ function createAuth() {
         "/email-otp/verify-email": { window: 60, max: 5 },
         "/email-otp/reset-password": { window: 60, max: 5 },
         "/email-otp/check-verification-otp": { window: 60, max: 5 },
+        // Email change: a code to the current address (send-verification-otp,
+        // limited above), then one to the new address, then the change itself.
+        "/email-otp/request-email-change": { window: 60, max: 3 },
+        "/email-otp/change-email": { window: 60, max: 5 },
+        "/change-password": { window: 60, max: 5 },
       },
     },
 
@@ -109,31 +167,85 @@ function createAuth() {
     hooks: {
       /**
        * better-auth only checks a new password's length; the composition
-       * rule (an uppercase letter and a digit) is enforced here, on the two
+       * rule (an uppercase letter and a digit) is enforced here, on the
        * routes that set one.
        */
       before: createAuthMiddleware(async (ctx) => {
-        if (!NEW_PASSWORD_ROUTES.has(ctx.path)) return
-
         const body: unknown = ctx.body
-        if (
-          body &&
-          typeof body === "object" &&
-          "password" in body &&
-          typeof body.password === "string" &&
-          !isStrongPassword(body.password)
-        ) {
-          throw APIError.from("BAD_REQUEST", {
-            code: "PASSWORD_TOO_WEAK",
-            message: "Password needs an uppercase letter and a digit",
-          })
+        const record =
+          body && typeof body === "object"
+            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowed to a non-null object just above
+              (body as Record<string, unknown>)
+            : undefined
+
+        const field = NEW_PASSWORD_FIELDS[ctx.path]
+        if (field) {
+          const value = record?.[field]
+          if (typeof value === "string" && !isStrongPassword(value)) {
+            throw APIError.from("BAD_REQUEST", {
+              code: "PASSWORD_TOO_WEAK",
+              message: "Password needs an uppercase letter and a digit",
+            })
+          }
+          return undefined
         }
+
+        if (ctx.path === "/organization/create") {
+          validateSpaceFields(record)
+          // The slug is plumbing nobody types: it is always generated here, so
+          // the client can send any placeholder (the endpoint requires one).
+          const name = typeof record?.name === "string" ? record.name : ""
+          return {
+            context: {
+              body: { slug: await assignSlug(ctx.request, name.trim()) },
+            },
+          }
+        }
+
+        if (ctx.path === ACCEPT_INVITATION_PATH) {
+          await rememberActiveSpace(ctx)
+          return undefined
+        }
+
+        if (ctx.path === CHANGE_EMAIL_PATH) {
+          await rememberCurrentEmail(ctx)
+          return undefined
+        }
+
+        if (ctx.path === "/organization/update") {
+          const data: unknown = record?.data
+          const fields =
+            data && typeof data === "object"
+              ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowed to a non-null object just above
+                (data as Record<string, unknown>)
+              : undefined
+          // The slug is picked by the server when the space is created and
+          // never edited by the app, so an update cannot set one that skips
+          // slugify (spaces, slashes, upper case).
+          if (fields?.slug !== undefined) {
+            throw APIError.from("BAD_REQUEST", {
+              code: "SLUG_READ_ONLY",
+              message: "The slug of a space cannot be changed",
+            })
+          }
+          validateSpaceFields(fields)
+        }
+
+        return undefined
       }),
       /**
        * Unknown emails always answer INVALID_OTP, so the other code errors
        * (expired, too many attempts) would reveal that an account exists.
        */
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === ACCEPT_INVITATION_PATH) {
+          await restoreActiveSpace(ctx)
+          return
+        }
+        if (ctx.path === CHANGE_EMAIL_PATH) {
+          await notifyOldEmail(ctx)
+          return
+        }
         if (!OTP_ROUTES.has(ctx.path)) return
 
         const error = ctx.context.returned
@@ -149,7 +261,94 @@ function createAuth() {
       }),
     },
 
+    databaseHooks: {
+      session: {
+        create: {
+          /**
+           * A new session starts in the user's oldest space, so the first
+           * request after sign-in already has an active space.
+           */
+          before: async (session) => {
+            const current: unknown = session.activeOrganizationId
+            if (typeof current === "string" && current) return undefined
+
+            const activeOrganizationId = await findOldestSpaceId(
+              getDb(),
+              session.userId
+            )
+            if (!activeOrganizationId) return undefined
+
+            return { data: { ...session, activeOrganizationId } }
+          },
+        },
+      },
+    },
+
     plugins: [
+      organization({
+        ac,
+        // Only the owner is fixed in code; every other role lives per space.
+        roles: { owner },
+        creatorRole: OWNER_ROLE,
+        organizationLimit: SPACE_LIMIT_PER_USER,
+        invitationExpiresIn: INVITATION_EXPIRES_IN_DAYS * SECONDS_PER_DAY,
+        dynamicAccessControl: {
+          enabled: true,
+          maximumRolesPerOrganization: MAXIMUM_ROLES_PER_SPACE,
+        },
+        schema: {
+          organizationRole: {
+            additionalFields: {
+              /** What people see; `role` stays the fixed key members point to. */
+              label: { type: "string", required: true },
+            },
+          },
+        },
+        /**
+         * Runs for the first invite and for every resend (which renews the
+         * expiry), so the email always carries the current deadline. A
+         * rejection is logged by the background handler above.
+         */
+        sendInvitationEmail: async ({
+          invitation,
+          organization: space,
+          inviter,
+        }) => {
+          await sendInvitationEmail({
+            invitationId: invitation.id,
+            email: invitation.email,
+            inviterName: inviter.user.name,
+            spaceName: space.name,
+            roleLabel: await loadRoleLabel(space.id, invitation.role),
+            expiresAt: new Date(invitation.expiresAt),
+          })
+        },
+        organizationHooks: {
+          beforeCreateOrganization: async ({ organization: draft }) => ({
+            data: { ...draft, logo: draft.logo || defaultSpaceLogo() },
+          }),
+          afterCreateOrganization: async ({ organization: created }) => {
+            await insertDefaultRoles(getDb(), created.id)
+          },
+          /**
+           * A second membership in the same space (an invitation accepted by
+           * someone who joined another way meanwhile) is refused; the unique
+           * index on members is the backstop for races.
+           */
+          beforeAcceptInvitation: async ({ invitation, user }) => {
+            if (await isMember(getDb(), invitation.organizationId, user.id)) {
+              throw APIError.from("BAD_REQUEST", {
+                code: "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION",
+                message: "You are already a member of this space",
+              })
+            }
+          },
+          /** Leaving or being removed must not leave a dangling active space. */
+          afterRemoveMember: async ({ organization: space, user }) => {
+            await repairActiveSpace(getDb(), space.id, user.id)
+          },
+        },
+      }),
       emailOTP({
         otpLength: OTP_LENGTH,
         expiresIn: OTP_EXPIRES_IN_SECONDS,
@@ -164,10 +363,23 @@ function createAuth() {
         sendVerificationOnSignUp: false,
         /** Sign-in by code is only for existing accounts. */
         disableSignUp: true,
+        /**
+         * Both ends prove ownership: a code to the CURRENT address first
+         * (`send-verification-otp` type `email-verification`, its code is sent
+         * as `otp` to `request-email-change`), then one to the NEW address
+         * (`change-email`). Someone holding only a session cannot move the
+         * account.
+         */
+        changeEmail: { enabled: true, verifyCurrentEmail: true },
+        /**
+         * Every code email passes here (sign-up, sign-in, reset, email
+         * change), so the per-address cap lives here; the per-IP rules above
+         * cannot stop many IPs from mailing one address.
+         */
         sendVerificationOTP: async ({ email, otp, type }) => {
-          // Email change is disabled above, so this type never reaches here.
-          if (type === "change-email") return
-          await sendOtpEmail({ email, otp, type })
+          await sendWithinAddressLimit(email, () =>
+            sendOtpEmail({ email, otp, type })
+          )
         },
       }),
     ],

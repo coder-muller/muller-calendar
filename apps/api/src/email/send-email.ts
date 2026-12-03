@@ -9,12 +9,7 @@ function getClient(apiKey: string) {
   return client
 }
 
-/** Whether a real provider is configured; false is only allowed outside production. */
-export function isEmailConfigured() {
-  return Boolean(getEnv().RESEND_API_KEY)
-}
-
-export async function sendEmail({
+async function sendEmail({
   to,
   subject,
   html,
@@ -44,4 +39,21 @@ export async function sendEmail({
     console.error(`[email] Resend error ${error.name}: ${error.message}`)
     throw new Error("Could not send the email")
   }
+}
+
+/**
+ * Sends through Resend, or prints the message when `EMAIL_DELIVERY` is
+ * `console` (the env schema never allows that in production), so the API log
+ * stands in for the inbox during development.
+ */
+export async function deliverEmail(
+  message: { to: string; subject: string; html: string; text: string },
+  consoleLine: string
+): Promise<void> {
+  if (getEnv().EMAIL_DELIVERY === "console") {
+    console.info(`[email] ${message.to} · ${message.subject} · ${consoleLine}`)
+    return
+  }
+
+  await sendEmail(message)
 }

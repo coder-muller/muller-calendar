@@ -1,0 +1,268 @@
+import { useRef, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
+import { IconUserPlus } from "@tabler/icons-react"
+import { LazyMotion, domAnimation } from "motion/react"
+
+import { Button } from "@workspace/ui/components/button"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+
+import { PageContainer } from "@/components/spaces/page-container"
+import { PageHeader } from "@/components/spaces/page-header"
+import { apiErrorMessage } from "@/lib/api"
+import { useRemoveMember } from "@/lib/spaces/member-mutations"
+import {
+  useCan,
+  useCurrentSpace,
+  useSpaceMembers,
+  useSpaceRoles,
+} from "@/lib/spaces/queries"
+import { useLeaveSpace } from "@/lib/spaces/space-mutations"
+import type { SpaceMember } from "@/lib/spaces/types"
+import { toast } from "@/lib/toast"
+
+import { ConfirmDialog, type Confirmation } from "./confirm-dialog"
+import { InvitationsSection } from "./invitations-section"
+import { InviteDialog } from "./invite-dialog"
+import { MembersSection } from "./members-section"
+
+export function MembersPage() {
+  const current = useCurrentSpace()
+  const membersQuery = useSpaceMembers()
+  const rolesQuery = useSpaceRoles()
+  const canInvite = useCan("invitation", "create")
+  const canCancelInvites = useCan("invitation", "cancel")
+  const canUpdateMembers = useCan("member", "update")
+  const canRemoveMembers = useCan("member", "delete")
+  const navigate = useNavigate()
+  const remove = useRemoveMember()
+  const leave = useLeaveSpace()
+
+  const listRef = useRef<HTMLUListElement>(null)
+  // Where focus lands when the dialog closes; set before it does.
+  const focusTarget = useRef<HTMLElement | null>(null)
+  // Ids being removed: the dialog stays mounted while it exits, so a second
+  // click on "Remover" in that window must not send a second request.
+  const removing = useRef(new Set<string>())
+  const [inviting, setInviting] = useState(false)
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  // Members I removed collapse at once; they return only if the call fails.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+
+  const roles = rolesQuery.data?.roles
+  const me = current.data?.me
+  const data = membersQuery.data
+
+  function ask(next: Confirmation) {
+    focusTarget.current = listRef.current
+    setConfirmation(next)
+    setConfirmOpen(true)
+  }
+
+  /** The next row's actions, else the previous one's, else the section heading. */
+  function focusAfterRemoving(member: SpaceMember) {
+    const triggers = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-member-actions]") ??
+        []
+    )
+    const index = triggers.findIndex(
+      (trigger) => trigger.dataset.memberActions === member.id
+    )
+    const neighbour =
+      triggers[index + 1] ?? (index > 0 ? triggers[index - 1] : undefined)
+
+    focusTarget.current =
+      neighbour ??
+      listRef.current?.closest("section")?.querySelector("h2") ??
+      listRef.current
+  }
+
+  async function removeMember(member: SpaceMember) {
+    if (removing.current.has(member.id)) return
+    removing.current.add(member.id)
+
+    focusAfterRemoving(member)
+    setConfirmOpen(false)
+    setRemoved((set) => new Set(set).add(member.id))
+
+    try {
+      await remove.mutateAsync({ memberId: member.id })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          `Não foi possível remover ${member.name}. Tente novamente.`
+        )
+      )
+    } finally {
+      removing.current.delete(member.id)
+      setRemoved((set) => {
+        const next = new Set(set)
+        next.delete(member.id)
+        return next
+      })
+    }
+  }
+
+  async function leaveSpace(spaceName: string) {
+    try {
+      await leave.mutateAsync()
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível sair do espaço. Tente de novo."
+        )
+      )
+      return
+    }
+
+    setConfirmOpen(false)
+    toast(`Você saiu de ${spaceName}.`)
+  }
+
+  function confirm() {
+    if (confirmation?.kind === "remove") {
+      void removeMember(confirmation.member)
+    } else if (confirmation?.kind === "leave") {
+      void leaveSpace(confirmation.spaceName)
+    }
+  }
+
+  const failed = membersQuery.isError || current.isError
+
+  return (
+    <LazyMotion features={domAnimation} strict>
+      <PageContainer>
+        <PageHeader
+          title="Membros"
+          description="Quem faz parte deste espaço, o que cada pessoa pode fazer e os convites que ainda esperam resposta."
+          actions={
+            canInvite ? (
+              <Button
+                className="max-md:h-11"
+                disabled={!roles}
+                onClick={() => setInviting(true)}
+              >
+                <IconUserPlus aria-hidden />
+                Convidar
+              </Button>
+            ) : null
+          }
+        />
+
+        {failed ? (
+          <div
+            role="alert"
+            className="flex flex-col items-start gap-3 border-t py-8"
+          >
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium">
+                Não foi possível carregar os membros
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Verifique sua conexão e tente de novo.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              className="max-md:h-11"
+              onClick={() => {
+                void membersQuery.refetch()
+                void current.refetch()
+              }}
+            >
+              Tentar de novo
+            </Button>
+          </div>
+        ) : !data || !me || !current.data ? (
+          <MembersSkeleton />
+        ) : (
+          <div className="flex animate-quiet-fade flex-col gap-10">
+            <MembersSection
+              members={data.members}
+              hidden={removed}
+              roles={roles}
+              canChangeRoles={canUpdateMembers}
+              canRemove={canRemoveMembers}
+              viewerIsOwner={me.isOwner}
+              listRef={listRef}
+              onRemove={(member) => ask({ kind: "remove", member })}
+              onLeave={() =>
+                ask({ kind: "leave", spaceName: current.data.space.name })
+              }
+              onTransfer={(member) =>
+                void navigate({
+                  to: "/settings/space",
+                  search: { transferTo: member.id },
+                  hash: "transfer",
+                })
+              }
+            />
+            <InvitationsSection
+              invitations={data.invitations}
+              canResend={canInvite}
+              canCancel={canCancelInvites}
+            />
+          </div>
+        )}
+      </PageContainer>
+
+      {roles ? (
+        <InviteDialog
+          open={inviting}
+          onOpenChange={setInviting}
+          roles={roles}
+        />
+      ) : null}
+      <ConfirmDialog
+        confirmation={confirmation}
+        open={confirmOpen}
+        pending={leave.isPending}
+        finalFocus={focusTarget}
+        onOpenChange={(open) => {
+          if (!leave.isPending) setConfirmOpen(open)
+        }}
+        onConfirm={confirm}
+      />
+    </LazyMotion>
+  )
+}
+
+function MembersSkeleton() {
+  return (
+    <div className="flex flex-col gap-10" aria-busy aria-label="Carregando">
+      <SkeletonRows title="w-20" count={4} avatar="rounded-full" />
+      <SkeletonRows title="w-36" count={2} avatar="rounded-full" />
+    </div>
+  )
+}
+
+function SkeletonRows({
+  title,
+  count,
+  avatar,
+}: {
+  title: string
+  count: number
+  avatar: string
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Skeleton className={`h-4 ${title}`} />
+      <div className="border-t">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 border-b py-3">
+            <Skeleton className={`size-8 shrink-0 ${avatar}`} />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="h-3 w-48 max-w-full" />
+            </div>
+            <Skeleton className="hidden h-3 w-24 md:block" />
+            <Skeleton className="h-6 w-20 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

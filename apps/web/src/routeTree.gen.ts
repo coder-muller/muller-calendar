@@ -16,7 +16,17 @@ import { Route as AuthForgotPasswordRouteImport } from './routes/_auth.forgot-pa
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth.reset-password'
 import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
-import { Route as AuthedAppRouteImport } from './routes/_authed.app'
+import { Route as AuthedShellRouteImport } from './routes/_authed._shell'
+import { Route as AuthedOnboardingRouteImport } from './routes/_authed.onboarding'
+import { Route as InviteIdRouteImport } from './routes/invite.$id'
+import { Route as AuthedShellAppRouteImport } from './routes/_authed._shell.app'
+import { Route as AuthedShellSettingsRouteImport } from './routes/_authed._shell.settings'
+import { Route as AuthedShellSettingsIndexRouteImport } from './routes/_authed._shell.settings.index'
+import { Route as AuthedShellSettingsAccountRouteImport } from './routes/_authed._shell.settings.account'
+import { Route as AuthedShellSettingsInvitationsRouteImport } from './routes/_authed._shell.settings.invitations'
+import { Route as AuthedShellSettingsMembersRouteImport } from './routes/_authed._shell.settings.members'
+import { Route as AuthedShellSettingsRolesRouteImport } from './routes/_authed._shell.settings.roles'
+import { Route as AuthedShellSettingsSpaceRouteImport } from './routes/_authed._shell.settings.space'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -51,11 +61,66 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
   path: '/sign-up',
   getParentRoute: () => AuthRoute,
 } as any)
-const AuthedAppRoute = AuthedAppRouteImport.update({
-  id: '/app',
-  path: '/app',
+const AuthedShellRoute = AuthedShellRouteImport.update({
+  id: '/_shell',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedOnboardingRoute = AuthedOnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const InviteIdRoute = InviteIdRouteImport.update({
+  id: '/invite/$id',
+  path: '/invite/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthedShellAppRoute = AuthedShellAppRouteImport.update({
+  id: '/app',
+  path: '/app',
+  getParentRoute: () => AuthedShellRoute,
+} as any)
+const AuthedShellSettingsRoute = AuthedShellSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthedShellRoute,
+} as any)
+const AuthedShellSettingsIndexRoute =
+  AuthedShellSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
+const AuthedShellSettingsAccountRoute =
+  AuthedShellSettingsAccountRouteImport.update({
+    id: '/account',
+    path: '/account',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
+const AuthedShellSettingsInvitationsRoute =
+  AuthedShellSettingsInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
+const AuthedShellSettingsMembersRoute =
+  AuthedShellSettingsMembersRouteImport.update({
+    id: '/members',
+    path: '/members',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
+const AuthedShellSettingsRolesRoute =
+  AuthedShellSettingsRolesRouteImport.update({
+    id: '/roles',
+    path: '/roles',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
+const AuthedShellSettingsSpaceRoute =
+  AuthedShellSettingsSpaceRouteImport.update({
+    id: '/space',
+    path: '/space',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -63,7 +128,16 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/app': typeof AuthedAppRoute
+  '/onboarding': typeof AuthedOnboardingRoute
+  '/invite/$id': typeof InviteIdRoute
+  '/app': typeof AuthedShellAppRoute
+  '/settings': typeof AuthedShellSettingsRouteWithChildren
+  '/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
+  '/settings/members': typeof AuthedShellSettingsMembersRoute
+  '/settings/roles': typeof AuthedShellSettingsRolesRoute
+  '/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/settings/': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -71,7 +145,15 @@ export interface FileRoutesByTo {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
-  '/app': typeof AuthedAppRoute
+  '/onboarding': typeof AuthedOnboardingRoute
+  '/invite/$id': typeof InviteIdRoute
+  '/app': typeof AuthedShellAppRoute
+  '/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
+  '/settings/members': typeof AuthedShellSettingsMembersRoute
+  '/settings/roles': typeof AuthedShellSettingsRolesRoute
+  '/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/settings': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -82,7 +164,17 @@ export interface FileRoutesById {
   '/_auth/reset-password': typeof AuthResetPasswordRoute
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
-  '/_authed/app': typeof AuthedAppRoute
+  '/_authed/_shell': typeof AuthedShellRouteWithChildren
+  '/_authed/onboarding': typeof AuthedOnboardingRoute
+  '/invite/$id': typeof InviteIdRoute
+  '/_authed/_shell/app': typeof AuthedShellAppRoute
+  '/_authed/_shell/settings': typeof AuthedShellSettingsRouteWithChildren
+  '/_authed/_shell/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/_authed/_shell/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
+  '/_authed/_shell/settings/members': typeof AuthedShellSettingsMembersRoute
+  '/_authed/_shell/settings/roles': typeof AuthedShellSettingsRolesRoute
+  '/_authed/_shell/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/_authed/_shell/settings/': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -92,7 +184,16 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/onboarding'
+    | '/invite/$id'
     | '/app'
+    | '/settings'
+    | '/settings/account'
+    | '/settings/invitations'
+    | '/settings/members'
+    | '/settings/roles'
+    | '/settings/space'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,7 +201,15 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/onboarding'
+    | '/invite/$id'
     | '/app'
+    | '/settings/account'
+    | '/settings/invitations'
+    | '/settings/members'
+    | '/settings/roles'
+    | '/settings/space'
+    | '/settings'
   id:
     | '__root__'
     | '/'
@@ -110,13 +219,24 @@ export interface FileRouteTypes {
     | '/_auth/reset-password'
     | '/_auth/sign-in'
     | '/_auth/sign-up'
-    | '/_authed/app'
+    | '/_authed/_shell'
+    | '/_authed/onboarding'
+    | '/invite/$id'
+    | '/_authed/_shell/app'
+    | '/_authed/_shell/settings'
+    | '/_authed/_shell/settings/account'
+    | '/_authed/_shell/settings/invitations'
+    | '/_authed/_shell/settings/members'
+    | '/_authed/_shell/settings/roles'
+    | '/_authed/_shell/settings/space'
+    | '/_authed/_shell/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
   AuthedRoute: typeof AuthedRouteWithChildren
+  InviteIdRoute: typeof InviteIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -170,12 +290,82 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_authed/app': {
-      id: '/_authed/app'
+    '/_authed/_shell': {
+      id: '/_authed/_shell'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedShellRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/onboarding': {
+      id: '/_authed/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof AuthedOnboardingRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/invite/$id': {
+      id: '/invite/$id'
+      path: '/invite/$id'
+      fullPath: '/invite/$id'
+      preLoaderRoute: typeof InviteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authed/_shell/app': {
+      id: '/_authed/_shell/app'
       path: '/app'
       fullPath: '/app'
-      preLoaderRoute: typeof AuthedAppRouteImport
-      parentRoute: typeof AuthedRoute
+      preLoaderRoute: typeof AuthedShellAppRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/settings': {
+      id: '/_authed/_shell/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthedShellSettingsRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
+    '/_authed/_shell/settings/': {
+      id: '/_authed/_shell/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AuthedShellSettingsIndexRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
+    '/_authed/_shell/settings/account': {
+      id: '/_authed/_shell/settings/account'
+      path: '/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof AuthedShellSettingsAccountRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
+    '/_authed/_shell/settings/invitations': {
+      id: '/_authed/_shell/settings/invitations'
+      path: '/invitations'
+      fullPath: '/settings/invitations'
+      preLoaderRoute: typeof AuthedShellSettingsInvitationsRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
+    '/_authed/_shell/settings/members': {
+      id: '/_authed/_shell/settings/members'
+      path: '/members'
+      fullPath: '/settings/members'
+      preLoaderRoute: typeof AuthedShellSettingsMembersRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
+    '/_authed/_shell/settings/roles': {
+      id: '/_authed/_shell/settings/roles'
+      path: '/roles'
+      fullPath: '/settings/roles'
+      preLoaderRoute: typeof AuthedShellSettingsRolesRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
+    '/_authed/_shell/settings/space': {
+      id: '/_authed/_shell/settings/space'
+      path: '/space'
+      fullPath: '/settings/space'
+      preLoaderRoute: typeof AuthedShellSettingsSpaceRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
     }
   }
 }
@@ -196,12 +386,49 @@ const AuthRouteChildren: AuthRouteChildren = {
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
+interface AuthedShellSettingsRouteChildren {
+  AuthedShellSettingsAccountRoute: typeof AuthedShellSettingsAccountRoute
+  AuthedShellSettingsInvitationsRoute: typeof AuthedShellSettingsInvitationsRoute
+  AuthedShellSettingsMembersRoute: typeof AuthedShellSettingsMembersRoute
+  AuthedShellSettingsRolesRoute: typeof AuthedShellSettingsRolesRoute
+  AuthedShellSettingsSpaceRoute: typeof AuthedShellSettingsSpaceRoute
+  AuthedShellSettingsIndexRoute: typeof AuthedShellSettingsIndexRoute
+}
+
+const AuthedShellSettingsRouteChildren: AuthedShellSettingsRouteChildren = {
+  AuthedShellSettingsAccountRoute: AuthedShellSettingsAccountRoute,
+  AuthedShellSettingsInvitationsRoute: AuthedShellSettingsInvitationsRoute,
+  AuthedShellSettingsMembersRoute: AuthedShellSettingsMembersRoute,
+  AuthedShellSettingsRolesRoute: AuthedShellSettingsRolesRoute,
+  AuthedShellSettingsSpaceRoute: AuthedShellSettingsSpaceRoute,
+  AuthedShellSettingsIndexRoute: AuthedShellSettingsIndexRoute,
+}
+
+const AuthedShellSettingsRouteWithChildren =
+  AuthedShellSettingsRoute._addFileChildren(AuthedShellSettingsRouteChildren)
+
+interface AuthedShellRouteChildren {
+  AuthedShellAppRoute: typeof AuthedShellAppRoute
+  AuthedShellSettingsRoute: typeof AuthedShellSettingsRouteWithChildren
+}
+
+const AuthedShellRouteChildren: AuthedShellRouteChildren = {
+  AuthedShellAppRoute: AuthedShellAppRoute,
+  AuthedShellSettingsRoute: AuthedShellSettingsRouteWithChildren,
+}
+
+const AuthedShellRouteWithChildren = AuthedShellRoute._addFileChildren(
+  AuthedShellRouteChildren,
+)
+
 interface AuthedRouteChildren {
-  AuthedAppRoute: typeof AuthedAppRoute
+  AuthedShellRoute: typeof AuthedShellRouteWithChildren
+  AuthedOnboardingRoute: typeof AuthedOnboardingRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
-  AuthedAppRoute: AuthedAppRoute,
+  AuthedShellRoute: AuthedShellRouteWithChildren,
+  AuthedOnboardingRoute: AuthedOnboardingRoute,
 }
 
 const AuthedRouteWithChildren =
@@ -211,6 +438,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
   AuthedRoute: AuthedRouteWithChildren,
+  InviteIdRoute: InviteIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

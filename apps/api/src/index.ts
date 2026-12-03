@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 
+import { getEnv } from "./env"
 import { createServer } from "./server"
+
+// Fail at boot, not on the first sign-up, when the environment is wrong
+// (e.g. production left on EMAIL_DELIVERY=console).
+const env = getEnv()
+console.info(`[email] delivery: ${env.EMAIL_DELIVERY}`)
 
 const port = Number(process.env.PORT ?? 3000)
 
