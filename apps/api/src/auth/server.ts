@@ -44,6 +44,7 @@ import {
   restoreActiveSpace,
 } from "./keep-active-space"
 import { OTP_ROUTES } from "./mask-otp-status"
+import { sendWithinAddressLimit } from "./send-limits"
 
 /** Routes that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELDS: Record<string, string> = {
@@ -97,7 +98,8 @@ function createAuth() {
     ],
 
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === "production",
+      /** Follows the public URL, so an https deployment is always Secure. */
+      useSecureCookies: new URL(env.BETTER_AUTH_URL).protocol === "https:",
       /** The reverse proxy overwrites these with the client IP. */
       ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] },
       /**
@@ -212,12 +214,21 @@ function createAuth() {
 
         if (ctx.path === "/organization/update") {
           const data: unknown = record?.data
-          validateSpaceFields(
+          const fields =
             data && typeof data === "object"
               ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- narrowed to a non-null object just above
                 (data as Record<string, unknown>)
               : undefined
-          )
+          // The slug is picked by the server when the space is created and
+          // never edited by the app, so an update cannot set one that skips
+          // slugify (spaces, slashes, upper case).
+          if (fields?.slug !== undefined) {
+            throw APIError.from("BAD_REQUEST", {
+              code: "SLUG_READ_ONLY",
+              message: "The slug of a space cannot be changed",
+            })
+          }
+          validateSpaceFields(fields)
         }
 
         return undefined
@@ -360,8 +371,15 @@ function createAuth() {
          * account.
          */
         changeEmail: { enabled: true, verifyCurrentEmail: true },
+        /**
+         * Every code email passes here (sign-up, sign-in, reset, email
+         * change), so the per-address cap lives here; the per-IP rules above
+         * cannot stop many IPs from mailing one address.
+         */
         sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendOtpEmail({ email, otp, type })
+          await sendWithinAddressLimit(email, () =>
+            sendOtpEmail({ email, otp, type })
+          )
         },
       }),
     ],
