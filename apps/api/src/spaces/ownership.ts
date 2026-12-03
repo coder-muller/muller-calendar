@@ -74,6 +74,8 @@ export async function transferOwnership(
         )
       )
       .limit(1)
+      // Shared lock: a concurrent role delete waits for this transfer to commit.
+      .for("share")
     if (!role) throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
   }
 

@@ -100,11 +100,15 @@ export async function changeMemberRole(
 
   // Shared lock: a concurrent role delete waits for this change to commit and
   // then sees the member using the role.
-  await tx
+  const locked = await tx
     .select({ id: organizationRoles.id })
     .from(organizationRoles)
     .where(eq(organizationRoles.id, next.id))
     .for("share")
+  // Deleted between the read above and the lock.
+  if (locked.length === 0) {
+    throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
+  }
 
   await tx.update(members).set({ role }).where(eq(members.id, target.id))
 }
