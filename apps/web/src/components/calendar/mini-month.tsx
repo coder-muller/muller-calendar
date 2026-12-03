@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import type { KeyboardEvent } from "react"
+import type { KeyboardEvent, ReactNode } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react"
 
@@ -71,6 +71,7 @@ export function MiniMonth({
   onSelect,
   highlightRange,
   markedDays,
+  headerEnd,
   className,
 }: {
   /** Any day in the month shown. */
@@ -82,6 +83,8 @@ export function MiniMonth({
   highlightRange?: { start: Date; end: Date }
   /** `toDateKey()` of the days that have events. */
   markedDays?: ReadonlySet<string>
+  /** After the ‹ › buttons, on the same row (the sidebar's collapse button). */
+  headerEnd?: ReactNode
   className?: string
 }) {
   const reduce = useReducedMotion() ?? false
@@ -171,7 +174,12 @@ export function MiniMonth({
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div className="flex items-center justify-between pl-2">
+      <div
+        className={cn(
+          "flex items-center justify-between pl-2",
+          headerEnd && "md:h-11"
+        )}
+      >
         <h2
           aria-live="polite"
           className="font-display text-sm font-semibold tracking-tight"
@@ -197,6 +205,7 @@ export function MiniMonth({
           >
             <IconChevronRight aria-hidden className="size-4" />
           </Button>
+          {headerEnd}
         </div>
       </div>
 

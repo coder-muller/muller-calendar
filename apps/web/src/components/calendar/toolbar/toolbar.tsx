@@ -1,8 +1,18 @@
-import { IconLayoutSidebar, IconPlus } from "@tabler/icons-react"
+import { flushSync } from "react-dom"
+import {
+  IconLayoutSidebar,
+  IconLayoutSidebarLeftExpand,
+  IconPlus,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { useSidebar } from "@workspace/ui/components/sidebar"
+import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  SIDEBAR_COLLAPSE_ID,
+  SIDEBAR_EXPAND_ID,
+} from "@/components/calendar/sidebar/calendar-sidebar"
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import {
@@ -48,22 +58,69 @@ const VIEW_OPTIONS = [
   viewOption("month", "Mês", "Mês", "M"),
 ] as const
 
+/**
+ * Phone: opens the drawer. Desktop: shows the sidebar again once it is
+ * collapsed (the collapse button lives in the sidebar). Its slot opens with
+ * the same curve and duration as the panel so the title never jumps, and the
+ * button itself fades in after the slot starts to open.
+ */
 function SidebarToggle() {
   const { toggleSidebar, open, openMobile, isMobile } = useSidebar()
 
+  if (isMobile) {
+    return (
+      <ShortcutTooltip label="Barra lateral" shortcut="⌘B">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label="Abrir barra lateral"
+          aria-expanded={openMobile}
+          onClick={toggleSidebar}
+          className="h-11 w-11 shrink-0 rounded-lg px-0 text-muted-foreground hover:text-foreground"
+        >
+          <IconLayoutSidebar aria-hidden />
+        </Button>
+      </ShortcutTooltip>
+    )
+  }
+
   return (
-    <ShortcutTooltip label="Barra lateral" shortcut="⌘B">
-      <Button
-        type="button"
-        variant="ghost"
-        aria-label="Alternar barra lateral"
-        aria-expanded={isMobile ? openMobile : open}
-        onClick={toggleSidebar}
-        className="h-11 w-11 shrink-0 rounded-lg px-0 text-muted-foreground hover:text-foreground md:w-9"
-      >
-        <IconLayoutSidebar aria-hidden />
-      </Button>
-    </ShortcutTooltip>
+    <div
+      inert={open}
+      className={cn(
+        "grid transition-[grid-template-columns,margin] ease-(--ease-drawer) motion-reduce:transition-none",
+        open
+          ? "mr-[-0.75rem] grid-cols-[0fr] duration-[280ms]"
+          : "mr-0 grid-cols-[1fr] duration-[220ms]"
+      )}
+    >
+      <div className="min-w-0 overflow-hidden">
+        <ShortcutTooltip label="Mostrar barra lateral" shortcut="⌘B">
+          <Button
+            id={SIDEBAR_EXPAND_ID}
+            type="button"
+            variant="ghost"
+            aria-label="Mostrar barra lateral"
+            aria-expanded={open}
+            tabIndex={open ? -1 : undefined}
+            onClick={() => {
+              flushSync(toggleSidebar)
+              document
+                .getElementById(SIDEBAR_COLLAPSE_ID)
+                ?.focus({ preventScroll: true })
+            }}
+            className={cn(
+              "h-11 w-9 shrink-0 rounded-lg px-0 text-muted-foreground transition-[opacity,scale,background-color,color] ease-(--ease-out-strong) hover:text-foreground motion-reduce:transition-none",
+              open
+                ? "scale-90 opacity-0 duration-100"
+                : "scale-100 opacity-100 delay-[60ms] duration-[160ms]"
+            )}
+          >
+            <IconLayoutSidebarLeftExpand aria-hidden />
+          </Button>
+        </ShortcutTooltip>
+      </div>
+    </div>
   )
 }
 

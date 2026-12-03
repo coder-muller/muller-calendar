@@ -1,4 +1,8 @@
 import { useState } from "react"
+import { flushSync } from "react-dom"
+import { IconLayoutSidebarLeftCollapse } from "@tabler/icons-react"
+
+import { Button } from "@workspace/ui/components/button"
 
 import {
   Sidebar,
@@ -8,6 +12,7 @@ import {
 
 import { MiniMonth } from "@/components/calendar/mini-month"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
+import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { startOfMonth, visibleRange } from "@/lib/calendar/dates"
 
 import { CalendarList } from "./calendar-list"
@@ -19,6 +24,39 @@ import { useMarkedDays } from "./use-marked-days"
  */
 const HEADER_OFFSET =
   "top-[calc(3.5rem+env(safe-area-inset-top))]! h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]!"
+
+/** Ids the two toggles use to hand focus to each other. */
+export const SIDEBAR_COLLAPSE_ID = "calendar-sidebar-collapse"
+export const SIDEBAR_EXPAND_ID = "calendar-sidebar-expand"
+
+/**
+ * Collapse button at the sidebar's top-right, on the toolbar's first row.
+ * Focus moves to the expand button so a keyboard user keeps their place.
+ */
+function CollapseButton() {
+  const { toggleSidebar, open } = useSidebar()
+
+  return (
+    <ShortcutTooltip label="Recolher barra lateral" shortcut="⌘B">
+      <Button
+        id={SIDEBAR_COLLAPSE_ID}
+        type="button"
+        variant="ghost"
+        aria-label="Recolher barra lateral"
+        aria-expanded={open}
+        onClick={() => {
+          flushSync(toggleSidebar)
+          document
+            .getElementById(SIDEBAR_EXPAND_ID)
+            ?.focus({ preventScroll: true })
+        }}
+        className="size-9 shrink-0 rounded-lg px-0 text-muted-foreground hover:text-foreground"
+      >
+        <IconLayoutSidebarLeftCollapse aria-hidden />
+      </Button>
+    </ShortcutTooltip>
+  )
+}
 
 function monthKey(date: Date): number {
   return date.getFullYear() * 12 + date.getMonth()
@@ -54,6 +92,7 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
         nav.view === "month" ? undefined : visibleRange(nav.view, nav.anchor)
       }
       markedDays={markedDays}
+      headerEnd={isMobile ? undefined : <CollapseButton />}
       className="px-3 pt-3 pb-2"
     />
   )
@@ -66,9 +105,15 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
  * phone: the same content in the drawer.
  */
 export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
+  const { open, isMobile } = useSidebar()
+
   return (
     <Sidebar className={HEADER_OFFSET}>
-      <SidebarContent className="gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+      {/* Off screen when collapsed: out of the tab order too. */}
+      <SidebarContent
+        inert={!isMobile && !open}
+        className="gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
+      >
         <SidebarMonth nav={nav} />
         <CalendarList />
       </SidebarContent>
