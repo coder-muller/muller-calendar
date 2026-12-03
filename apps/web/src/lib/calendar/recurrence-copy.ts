@@ -13,7 +13,7 @@ import { addMonths, parseDateKey, toDateKey } from "./dates"
  * of the app.
  */
 
-export type RecurrencePresetKey =
+type RecurrencePresetKey =
   | "none"
   | "daily"
   | "weekdays"
@@ -68,7 +68,7 @@ function reference(weekday: Weekday) {
 }
 
 /** "quarta-feira" → "quarta"; "sábado" stays. */
-export function weekdayNoun(weekday: Weekday): string {
+function weekdayNoun(weekday: Weekday): string {
   return weekdayLong.format(reference(weekday)).replace(/-feira$/, "")
 }
 

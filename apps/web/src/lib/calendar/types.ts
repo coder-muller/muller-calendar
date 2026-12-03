@@ -30,7 +30,7 @@ type WireSeries = {
 }
 
 /** The series an occurrence belongs to, for the screens. */
-export type EventSeries = Omit<WireSeries, "occurrence"> & {
+type EventSeries = Omit<WireSeries, "occurrence"> & {
   /** The occurrence's original start: its identity within the series. */
   occurrence: Date
 }
