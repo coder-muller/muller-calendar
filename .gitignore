@@ -19,6 +19,9 @@ dist-ssr
 # turbo
 .turbo
 
+# local dev output (fake emails log)
+.dev/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
