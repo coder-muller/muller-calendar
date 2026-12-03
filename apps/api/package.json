@@ -6,7 +6,8 @@
   "exports": {
     "./client": "./src/app.ts",
     "./auth-constants": "./src/auth/constants.ts",
-    "./spaces-shared": "./src/spaces/shared.ts"
+    "./spaces-shared": "./src/spaces/shared.ts",
+    "./calendar-shared": "./src/calendar/shared.ts"
   },
   "scripts": {
     "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",

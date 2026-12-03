@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm"
 
+import { deletePrivateCalendars } from "../calendar/db"
 import { members, organizationRoles } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { assertCanGrant, requirePermission, type SpaceContext } from "./context"
@@ -145,6 +146,7 @@ export async function removeMember(
   }
 
   await tx.delete(members).where(eq(members.id, target.id))
+  await deletePrivateCalendars(tx, space.organizationId, target.userId)
   // The removed person's sessions must not keep pointing at this space.
   await repairActiveSpace(tx, space.organizationId, target.userId)
 }

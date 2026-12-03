@@ -3,6 +3,8 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { consumeConfirmationCode } from "../account/confirmation-store"
+import { calendarsRoutes } from "../calendar/calendars-routes"
+import { eventsRoutes } from "../calendar/events-routes"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -174,3 +176,5 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/members", membersRoutes)
   .route("/invitations", invitationsRoutes)
   .route("/roles", rolesRoutes)
+  .route("/calendars", calendarsRoutes)
+  .route("/events", eventsRoutes)
