@@ -60,9 +60,10 @@ const DAY_MS = 86_400_000
 const CONSCIENCIA_NEGRA_NATIONAL_FROM = 2024
 
 /**
- * Dia do Servidor Público is 10-28, but the federal portaria that sets the
- * yearly pontos facultativos sometimes moves it to the nearest weekday. This
- * table follows that portaria; add a year when a new one is published.
+ * Dia do Servidor Público is 10-28 by default, but the yearly federal portaria
+ * that sets the pontos facultativos can pick a different date for a given year
+ * (e.g. 2026-10-30). Each entry is that per-year date, matched to Google's
+ * feed; add a year when a new portaria is published.
  */
 const SERVIDOR_OVERRIDES: Record<number, string> = { 2026: "10-30" }
 
@@ -203,12 +204,19 @@ function yearOf(day: string): number {
   return Number.parseInt(day.slice(0, 4), 10)
 }
 
-/** Holidays with firstDay <= date < endDay (YYYY-MM-DD), only `categories`. */
+const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Holidays with firstDay <= date < endDay (YYYY-MM-DD), only `categories`.
+ * Returns [] unless both bounds are strictly formatted YYYY-MM-DD, since the
+ * comparison is lexicographic on the raw strings.
+ */
 export function brazilHolidaysBetween(
   firstDay: string,
   endDay: string,
   categories: readonly HolidayCategory[]
 ): Holiday[] {
+  if (!DAY_FORMAT.test(firstDay) || !DAY_FORMAT.test(endDay)) return []
   if (categories.length === 0 || firstDay >= endDay) return []
   const firstYear = yearOf(firstDay)
   const lastYear = yearOf(endDay)

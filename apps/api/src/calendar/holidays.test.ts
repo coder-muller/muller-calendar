@@ -99,12 +99,74 @@ describe("rules", () => {
     )
   })
 
+  test("2026 category split is exact", () => {
+    const expected = [
+      ["2026-01-01", "Ano-Novo", "national"],
+      ["2026-02-13", "Sexta-feira de Carnaval", "observance"],
+      ["2026-02-14", "Sábado de Carnaval", "observance"],
+      ["2026-02-15", "Domingo de Carnaval", "observance"],
+      ["2026-02-16", "Carnaval (segunda-feira)", "optional"],
+      ["2026-02-17", "Carnaval (terça-feira)", "optional"],
+      ["2026-02-18", "Quarta-feira de Cinzas", "optional"],
+      ["2026-04-03", "Sexta-feira Santa", "national"],
+      ["2026-04-05", "Páscoa", "observance"],
+      ["2026-04-21", "Tiradentes", "national"],
+      ["2026-05-01", "Dia do Trabalho", "national"],
+      ["2026-05-10", "Dia das Mães", "observance"],
+      ["2026-06-04", "Corpus Christi", "optional"],
+      ["2026-06-12", "Dia dos Namorados", "observance"],
+      ["2026-08-09", "Dia dos Pais", "observance"],
+      ["2026-09-07", "Independência do Brasil", "national"],
+      ["2026-10-12", "Nossa Senhora Aparecida", "national"],
+      ["2026-10-15", "Dia do Professor", "observance"],
+      ["2026-10-30", "Dia do Servidor Público", "optional"],
+      ["2026-11-02", "Finados", "national"],
+      ["2026-11-15", "Proclamação da República", "national"],
+      [
+        "2026-11-20",
+        "Dia Nacional de Zumbi e da Consciência Negra",
+        "national",
+      ],
+      ["2026-12-24", "Véspera de Natal", "optional"],
+      ["2026-12-25", "Natal", "national"],
+      ["2026-12-31", "Véspera de Ano-Novo", "optional"],
+    ]
+    expect(
+      brazilHolidays(2026).map((h) => [h.date, h.name, h.category])
+    ).toEqual(expected)
+  })
+
   test("sorted, unique and stable ids", () => {
     const list = brazilHolidays(2026)
     const ids = list.map((h) => h.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(ids).toEqual(brazilHolidays(2026).map((h) => h.id))
-    expect(find(2026, "Páscoa")?.id).toBe("br-2026-04-05-pascoa")
+    expect(ids).toEqual([
+      "br-2026-01-01-ano-novo",
+      "br-2026-02-13-sexta-feira-de-carnaval",
+      "br-2026-02-14-sabado-de-carnaval",
+      "br-2026-02-15-domingo-de-carnaval",
+      "br-2026-02-16-carnaval-segunda-feira",
+      "br-2026-02-17-carnaval-terca-feira",
+      "br-2026-02-18-quarta-feira-de-cinzas",
+      "br-2026-04-03-sexta-feira-santa",
+      "br-2026-04-05-pascoa",
+      "br-2026-04-21-tiradentes",
+      "br-2026-05-01-dia-do-trabalho",
+      "br-2026-05-10-dia-das-maes",
+      "br-2026-06-04-corpus-christi",
+      "br-2026-06-12-dia-dos-namorados",
+      "br-2026-08-09-dia-dos-pais",
+      "br-2026-09-07-independencia-do-brasil",
+      "br-2026-10-12-nossa-senhora-aparecida",
+      "br-2026-10-15-dia-do-professor",
+      "br-2026-10-30-dia-do-servidor-publico",
+      "br-2026-11-02-finados",
+      "br-2026-11-15-proclamacao-da-republica",
+      "br-2026-11-20-dia-nacional-de-zumbi-e-da-consciencia-negra",
+      "br-2026-12-24-vespera-de-natal",
+      "br-2026-12-25-natal",
+      "br-2026-12-31-vespera-de-ano-novo",
+    ])
     for (const id of ids)
       expect(id).toMatch(/^br-\d{4}-\d{2}-\d{2}-[a-z0-9-]+$/)
     const sorted = list.toSorted((a, b) => a.date.localeCompare(b.date))
@@ -143,6 +205,18 @@ describe("brazilHolidaysBetween", () => {
     ).toEqual([])
   })
 
+  test("malformed bounds return nothing", () => {
+    const all = [...HOLIDAY_CATEGORIES]
+    expect(brazilHolidaysBetween("2026-1-5", "2027-01-05", all)).toEqual([])
+    expect(brazilHolidaysBetween("2026-01-05", "2027-1-5", all)).toEqual([])
+    expect(
+      brazilHolidaysBetween("2026-01-01T00:00:00Z", "2027-01-05", all)
+    ).toEqual([])
+    expect(
+      brazilHolidaysBetween("2026-01-01", "2027-01-05T10:00:00", all)
+    ).toEqual([])
+  })
+
   test("matches the per-year generator", () => {
     const all = brazilHolidaysBetween("2026-01-01", "2027-01-01", [
       ...HOLIDAY_CATEGORIES,
@@ -162,6 +236,11 @@ describe("categories", () => {
     const source = await Bun.file(
       new URL("./holidays.ts", import.meta.url)
     ).text()
-    expect(source).not.toMatch(/\.get(FullYear|Month|Date|Day|Hours)\(/)
+    const local =
+      /\.(get|set)(FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds)\(/
+    expect(source).not.toMatch(local)
+    expect(source).not.toMatch(/new Date\(\s*[^,()]+,/)
+    expect(source).not.toContain("getTimezoneOffset")
+    expect(source).not.toContain("toLocale")
   })
 })
