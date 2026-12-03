@@ -13,15 +13,17 @@ describe("isValidImageUrl", () => {
 })
 
 describe("checkUserImage", () => {
-  test("lets absent, null and https values through", () => {
-    expect(checkUserImage(undefined)).toBeUndefined()
+  test("leaves absent, null and https values as they are", () => {
     expect(checkUserImage({ name: "A" })).toBeUndefined()
+    expect(checkUserImage({ image: undefined })).toBeUndefined()
     expect(checkUserImage({ image: null })).toBeUndefined()
     expect(checkUserImage({ image: "https://e.com/a.png" })).toBeUndefined()
   })
 
-  test("normalizes an empty string to null", () => {
-    expect(checkUserImage({ image: "" })).toEqual({ image: null })
+  test("stores an empty string as null", () => {
+    expect(checkUserImage({ name: "A", image: "" })).toEqual({
+      data: { name: "A", image: null },
+    })
   })
 
   test("rejects anything else with INVALID_IMAGE", () => {

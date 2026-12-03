@@ -12,25 +12,30 @@ export function isValidImageUrl(value: string) {
   }
 }
 
-/** Routes that write the person's own `image`. */
-export const USER_IMAGE_PATHS = new Set(["/update-user", "/sign-up/email"])
-
 /**
- * Checks the `image` of a user write. Absent, null and "" pass ("" means no
- * photo and is stored as null); anything else must be a short https URL.
- * Returns the body patch to apply, if any.
+ * The `image` a user row may store: null for "no photo" ("" counts as that)
+ * or a short https URL. Anything else throws INVALID_IMAGE.
  */
-export function checkUserImage(
-  record: Record<string, unknown> | undefined
-): { image: null } | undefined {
-  const image = record?.image
-  if (image === undefined || image === null) return undefined
-  if (image === "") return { image: null }
+function normalizeUserImage(image: unknown): string | null {
+  if (image === null || image === "") return null
   if (typeof image !== "string" || !isValidImageUrl(image)) {
     throw APIError.from("BAD_REQUEST", {
       code: "INVALID_IMAGE",
       message: "The image must be an https URL",
     })
   }
-  return undefined
+  return image
+}
+
+/**
+ * Checks the `image` of any user write (sign-up, update, a future OAuth or
+ * OTP sign-up), as a database hook so no route can skip it. Returns the row
+ * to write when the image needs normalizing.
+ */
+export function checkUserImage<T extends Record<string, unknown>>(
+  user: T
+): { data: Omit<T, "image"> & { image: string | null } } | undefined {
+  if (!("image" in user) || user.image === undefined) return undefined
+  const image = normalizeUserImage(user.image)
+  return image === user.image ? undefined : { data: { ...user, image } }
 }
