@@ -36,7 +36,8 @@ const fetchWithSpace: typeof fetch = (input, init) => {
   const headers = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined)
   )
-  if (spaceId) headers.set(SPACE_HEADER, spaceId)
+  // A call that names its space (query/mutation of that space) keeps it.
+  if (spaceId && !headers.has(SPACE_HEADER)) headers.set(SPACE_HEADER, spaceId)
   headers.set(REALTIME_ORIGIN_HEADER, realtimeOrigin)
   return fetch(input, { ...init, headers })
 }

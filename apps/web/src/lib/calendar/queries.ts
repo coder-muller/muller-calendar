@@ -10,9 +10,31 @@ import type {
   WireEvent,
 } from "@/lib/calendar/types"
 import { queryKeys } from "@/lib/query-keys"
+import { getBelievedSpaceId, SPACE_HEADER } from "@/lib/spaces/space-header"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 export type EventsRange = { start: Date; end: Date }
+
+/** The space of a request is no longer the one this tab believes in. */
+class SpaceMismatchError extends Error {
+  constructor() {
+    super("SPACE_MISMATCH")
+    this.name = "SpaceMismatchError"
+  }
+}
+
+/**
+ * Options that pin a request to the space its query key (or mutation) was
+ * made for, instead of whatever space is believed when the request is sent.
+ * Throws when the two already differ, so a request for space A is never
+ * cached under A after a switch to B.
+ */
+export function spaceRequest(spaceId: string | null, signal?: AbortSignal) {
+  if (spaceId === null || getBelievedSpaceId() !== spaceId) {
+    throw new SpaceMismatchError()
+  }
+  return { headers: { [SPACE_HEADER]: spaceId }, init: { signal } }
+}
 
 /** Shared first, then my private ones (the API's order). */
 export function useCalendars() {
@@ -20,8 +42,12 @@ export function useCalendars() {
 
   return useQuery({
     queryKey: queryKeys.calendars(spaceId),
-    queryFn: async (): Promise<Calendar[]> =>
-      (await unwrap(api.api.spaces.calendars.$get())).calendars,
+    queryFn: async ({ signal }): Promise<Calendar[]> =>
+      (
+        await unwrap(
+          api.api.spaces.calendars.$get({}, spaceRequest(spaceId, signal))
+        )
+      ).calendars,
     enabled: spaceId !== null,
   })
 }
@@ -36,9 +62,12 @@ export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
 
   return queryOptions({
     queryKey: queryKeys.eventsRange(spaceId, from, to),
-    queryFn: async (): Promise<CalendarEvent[]> => {
+    queryFn: async ({ signal }): Promise<CalendarEvent[]> => {
       const { events } = await unwrap(
-        api.api.spaces.events.$get({ query: { from, to } })
+        api.api.spaces.events.$get(
+          { query: { from, to } },
+          spaceRequest(spaceId, signal)
+        )
       )
       return events.map((event: WireEvent) => parseEvent(event))
     },
