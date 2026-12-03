@@ -114,11 +114,30 @@ export function differenceInMinutes(a: Date, b: Date): number {
   return (a.getTime() - b.getTime()) / 60_000
 }
 
-export function visibleDays(view: CalendarView, anchor: Date): Date[] {
+/** How many days the week view shows on a phone. */
+const COMPACT_WEEK_DAYS = 3
+
+/**
+ * `compact` is the phone's week: three days starting at the anchor itself
+ * (not at the week's Sunday). It only changes the `week` view.
+ */
+export type SpanOptions = { compact?: boolean }
+
+export function visibleDays(
+  view: CalendarView,
+  anchor: Date,
+  { compact = false }: SpanOptions = {}
+): Date[] {
   const day = startOfDay(anchor)
 
   if (view === "day") {
     return [day]
+  }
+
+  if (view === "week" && compact) {
+    return Array.from({ length: COMPACT_WEEK_DAYS }, (_, index) =>
+      addDays(day, index)
+    )
   }
 
   const first =
@@ -130,9 +149,10 @@ export function visibleDays(view: CalendarView, anchor: Date): Date[] {
 /** `end` is exclusive: local midnight after the last visible day. */
 export function visibleRange(
   view: CalendarView,
-  anchor: Date
+  anchor: Date,
+  options: SpanOptions = {}
 ): { start: Date; end: Date } {
-  const days = visibleDays(view, anchor)
+  const days = visibleDays(view, anchor, options)
   const first = days[0] ?? startOfDay(anchor)
   const last = days[days.length - 1] ?? first
   return { start: first, end: addDays(last, 1) }
@@ -141,13 +161,14 @@ export function visibleRange(
 export function shiftAnchor(
   view: CalendarView,
   anchor: Date,
-  direction: -1 | 1
+  direction: -1 | 1,
+  { compact = false }: SpanOptions = {}
 ): Date {
   if (view === "day") {
     return addDays(anchor, direction)
   }
   if (view === "week") {
-    return addDays(anchor, direction * 7)
+    return addDays(anchor, direction * (compact ? COMPACT_WEEK_DAYS : 7))
   }
   return addMonths(anchor, direction)
 }
@@ -188,15 +209,19 @@ export function formatToolbarTitle(_view: CalendarView, anchor: Date): string {
 }
 
 /** The secondary line under the title: what exactly is on screen. */
-export function formatToolbarRange(view: CalendarView, anchor: Date): string {
+export function formatToolbarRange(
+  view: CalendarView,
+  anchor: Date,
+  options: SpanOptions = {}
+): string {
   if (view === "day") {
     return dayRangeFormat.format(anchor)
   }
 
   if (view === "week") {
-    const days = visibleDays("week", anchor)
+    const days = visibleDays("week", anchor, options)
     const first = days[0] ?? anchor
-    const last = days[6] ?? first
+    const last = days[days.length - 1] ?? first
     const sameYear = first.getFullYear() === last.getFullYear()
     const sameMonth = sameYear && first.getMonth() === last.getMonth()
 
@@ -285,4 +310,9 @@ export function timeZoneLabel(date: Date): string {
  */
 export function formatHourLabel(hour: number): string {
   return `${pad(hour)}:00`
+}
+
+/** The phone gutter's label: "10h". Narrower than "10:00", in the UI font. */
+export function formatHourLabelShort(hour: number): string {
+  return `${hour}h`
 }

@@ -36,7 +36,7 @@ function readSidebarOpen(): boolean {
 /** Everything that needs the sheet's context lives under its provider. */
 function CalendarLayout() {
   const nav = useCalendarNav()
-  const newEvent = useNewEvent(nav.view, nav.anchor)
+  const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
   useCalendarShortcuts(nav, newEvent)
 
   return (

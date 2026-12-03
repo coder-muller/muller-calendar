@@ -52,7 +52,28 @@ export type TimedPlacement<T extends TimedItem> = {
   span: number
   continuesBefore: boolean
   continuesAfter: boolean
+  /** Narrow column: strictly side by side, never cascaded. */
+  narrow: boolean
+  /** The cluster was cut to `MAX_NARROW_COLUMNS`: a strip is kept for its "+N". */
+  reserved: boolean
 }
+
+/** What a narrow cluster hides: its extent and how many events it cut. */
+export type DayOverflow = {
+  /** Minutes from the day's start. */
+  top: number
+  /** Minutes. */
+  height: number
+  count: number
+}
+
+export type DayLayout<T extends TimedItem> = {
+  placements: TimedPlacement<T>[]
+  overflow: DayOverflow[]
+}
+
+/** Side by side columns a narrow day column can hold and still read. */
+const MAX_NARROW_COLUMNS = 2
 
 /**
  * Places the items of one day in a time column. An event crossing midnight
@@ -67,7 +88,22 @@ export function layoutTimedDay<T extends TimedItem>(
   day: Date,
   options: { minMinutes?: number } = {}
 ): TimedPlacement<T>[] {
+  return layoutDay(items, day, options).placements
+}
+
+/**
+ * `layoutTimedDay`, plus the narrow mode for columns too thin to cascade: a
+ * cluster is laid out strictly side by side, and one that needs more than
+ * `MAX_NARROW_COLUMNS` columns keeps its first columns and reports the cut
+ * events as an `overflow` (the view draws a "+N" for it).
+ */
+export function layoutDay<T extends TimedItem>(
+  items: T[],
+  day: Date,
+  options: { minMinutes?: number; narrow?: boolean } = {}
+): DayLayout<T> {
   const minMinutes = options.minMinutes ?? DEFAULT_MIN_MINUTES
+  const narrow = options.narrow ?? false
   const dayStart = startOfDay(day)
   const nextDay = addDays(dayStart, 1)
 
@@ -113,6 +149,7 @@ export function layoutTimedDay<T extends TimedItem>(
   )
 
   const placements: TimedPlacement<T>[] = []
+  const overflow: DayOverflow[] = []
 
   let cluster: Entry[] = []
   let clusterBottom = -1
@@ -132,9 +169,24 @@ export function layoutTimedDay<T extends TimedItem>(
       }
       entry.column = column
     }
-    const columns = columnBottoms.length
+    const total = columnBottoms.length
+    const cut = narrow && total > MAX_NARROW_COLUMNS
+    const columns = cut ? MAX_NARROW_COLUMNS : total
+
+    if (cut) {
+      overflow.push({
+        top: Math.min(...cluster.map((entry) => entry.top)),
+        height:
+          Math.max(...cluster.map((entry) => entry.bottom)) -
+          Math.min(...cluster.map((entry) => entry.top)),
+        count: cluster.filter((entry) => entry.column >= columns).length,
+      })
+    }
 
     for (const entry of cluster) {
+      if (entry.column >= columns) {
+        continue
+      }
       let span = 1
       for (let next = entry.column + 1; next < columns; next += 1) {
         const blocked = cluster.some(
@@ -157,6 +209,8 @@ export function layoutTimedDay<T extends TimedItem>(
         span,
         continuesBefore: entry.continuesBefore,
         continuesAfter: entry.continuesAfter,
+        narrow,
+        reserved: cut,
       })
     }
     cluster = []
@@ -172,7 +226,7 @@ export function layoutTimedDay<T extends TimedItem>(
   }
   flush()
 
-  return placements
+  return { placements, overflow }
 }
 
 export type LanePlacement<T extends TimedItem> = {

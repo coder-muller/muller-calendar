@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
+import { useCompactWeek } from "@/components/calendar/use-compact-week"
+
 import {
   isSameDay,
   parseDateKey,
@@ -21,6 +23,8 @@ export type CalendarNav = {
   /** Any day of the period on screen (today when the URL has no date). */
   anchor: Date
   direction: CalendarDirection
+  /** Phone: the week view is three days starting at the anchor. */
+  compact: boolean
   setView: (view: CalendarView) => void
   goToday: () => void
   go: (direction: -1 | 1) => void
@@ -73,6 +77,7 @@ export function useCalendarNav(): CalendarNav {
   const search = useSearch({ from: "/_authed/_shell/app" })
   const navigate = useNavigate()
   const today = useToday()
+  const compact = useCompactWeek()
 
   const view = search.view ?? DEFAULT_VIEW
   const dateKey = search.date
@@ -83,16 +88,26 @@ export function useCalendarNav(): CalendarNav {
 
   // The direction comes from comparing where we were with where we are, so
   // back/forward and the mini month slide the right way too, not just ‹ ›.
-  const periodStart = visibleRange(view, anchor).start.getTime()
+  const periodStart = visibleRange(view, anchor, { compact }).start.getTime()
   const [seen, setSeen] = useState<{
     view: CalendarView
+    compact: boolean
     periodStart: number
     direction: CalendarDirection
-  }>({ view, periodStart, direction: 0 })
+  }>({ view, compact, periodStart, direction: 0 })
   let direction = seen.direction
-  if (seen.view !== view || seen.periodStart !== periodStart) {
-    direction = seen.view !== view ? 0 : periodStart > seen.periodStart ? 1 : -1
-    setSeen({ view, periodStart, direction })
+  if (
+    seen.view !== view ||
+    seen.compact !== compact ||
+    seen.periodStart !== periodStart
+  ) {
+    direction =
+      seen.view !== view || seen.compact !== compact
+        ? 0
+        : periodStart > seen.periodStart
+          ? 1
+          : -1
+    setSeen({ view, compact, periodStart, direction })
   }
 
   const commit = useCallback(
@@ -114,13 +129,14 @@ export function useCalendarNav(): CalendarNav {
       view,
       anchor,
       direction,
+      compact,
       setView: (next) => {
         if (next !== view) commit(next, anchor)
       },
       goToday: () => commit(view, today),
-      go: (step) => commit(view, shiftAnchor(view, anchor, step)),
+      go: (step) => commit(view, shiftAnchor(view, anchor, step, { compact })),
       goToDate: (date, next = view) => commit(next, startOfDay(date)),
     }),
-    [view, anchor, direction, commit, today]
+    [view, anchor, direction, compact, commit, today]
   )
 }

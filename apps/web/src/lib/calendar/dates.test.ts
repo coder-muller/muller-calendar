@@ -5,6 +5,7 @@ import {
   addMonths,
   formatDuration,
   formatHourLabel,
+  formatHourLabelShort,
   formatMonthShort,
   formatTime,
   formatToolbarRange,
@@ -137,5 +138,56 @@ describe("formatting", () => {
 
   test("time zone label comes from the offset", () => {
     expect(timeZoneLabel(thursday)).toMatch(/^GMT([+-]\d{1,2}(:\d{2})?)?$/)
+  })
+})
+
+describe("compact week (phone)", () => {
+  const thursday = new Date(2026, 11, 3)
+  const compact = { compact: true }
+
+  test("shows three days starting at the anchor", () => {
+    const days = visibleDays("week", thursday, compact)
+    expect(days.map(toDateKey)).toEqual([
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+    ])
+  })
+
+  test("only the week view changes", () => {
+    expect(visibleDays("day", thursday, compact)).toHaveLength(1)
+    expect(visibleDays("month", thursday, compact)).toHaveLength(42)
+    expect(visibleDays("week", thursday)).toHaveLength(7)
+  })
+
+  test("the range is the three days, end exclusive", () => {
+    const { start, end } = visibleRange("week", thursday, compact)
+    expect(toDateKey(start)).toBe("2026-12-03")
+    expect(toDateKey(end)).toBe("2026-12-06")
+  })
+
+  test("steps three days at a time", () => {
+    expect(toDateKey(shiftAnchor("week", thursday, 1, compact))).toBe(
+      "2026-12-06"
+    )
+    expect(toDateKey(shiftAnchor("week", thursday, -1, compact))).toBe(
+      "2026-11-30"
+    )
+    expect(toDateKey(shiftAnchor("week", thursday, 1))).toBe("2026-12-10")
+  })
+
+  test("the subtitle is the three days", () => {
+    expect(formatToolbarRange("week", thursday, compact)).toBe("3 – 5 dez")
+    expect(formatToolbarRange("week", new Date(2026, 10, 30), compact)).toBe(
+      "30 nov – 2 dez"
+    )
+    expect(formatToolbarRange("week", new Date(2026, 11, 30), compact)).toBe(
+      "30 dez 2026 – 1 jan 2027"
+    )
+  })
+
+  test("short hour labels", () => {
+    expect(formatHourLabelShort(9)).toBe("9h")
+    expect(formatHourLabelShort(21)).toBe("21h")
   })
 })

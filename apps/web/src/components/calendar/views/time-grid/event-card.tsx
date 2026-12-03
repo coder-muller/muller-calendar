@@ -20,13 +20,29 @@ const CASCADE_WIDTH = 2
 /** Under this many minutes the block is one line: title and start time. */
 const ONE_LINE_MINUTES = 35
 const TWO_LINES_MINUTES = 55
+/** The share of a narrow column kept free for a cut cluster's "+N". */
+export const OVERFLOW_STRIP = 0.2
 
 /** Where a block sits inside its day column, as fractions (0..1) of the column. */
 export function placementBox({
   column,
   columns,
   span,
-}: Pick<TimedPlacement<VisibleEvent>, "column" | "columns" | "span">) {
+  narrow,
+  reserved,
+}: Pick<
+  TimedPlacement<VisibleEvent>,
+  "column" | "columns" | "span" | "narrow" | "reserved"
+>) {
+  if (narrow) {
+    // Strictly side by side; a cut cluster leaves a strip for its "+N".
+    const room = reserved ? 1 - OVERFLOW_STRIP : 1
+    return {
+      cascade: false,
+      left: (column / columns) * room,
+      width: (span / columns) * room,
+    }
+  }
   if (columns < CASCADE_FROM) {
     return {
       cascade: false,
@@ -52,6 +68,7 @@ export function EventCardBody({
   minutes,
   columns,
   compact,
+  narrow,
 }: {
   event: VisibleEvent
   /** Height of the card, in minutes of the day. */
@@ -59,6 +76,8 @@ export function EventCardBody({
   columns: number
   /** Week view: narrow columns, so phones drop the time and the icons. */
   compact: boolean
+  /** The column is too thin to cascade: titles never break mid-word. */
+  narrow: boolean
 }) {
   const style = calendarColorStyle(event.calendar.color)
   const isPrivate = event.calendar.visibility === "private"
@@ -66,7 +85,7 @@ export function EventCardBody({
   const title = event.title.trim() || "Sem título"
   const oneLine = minutes < ONE_LINE_MINUTES
   // Narrow cells (week on a phone, or crowded columns) read best title-only.
-  const hideTime = compact && columns > 1
+  const hideTime = (compact || narrow) && columns > 1
 
   return (
     <>
@@ -87,7 +106,7 @@ export function EventCardBody({
           className={cn(
             "min-w-0 flex-1",
             minutes >= TWO_LINES_MINUTES && !oneLine
-              ? "line-clamp-2 break-words"
+              ? cn("line-clamp-2", !narrow && "break-words")
               : "truncate"
           )}
         >
@@ -122,9 +141,14 @@ export function EventCardBody({
 }
 
 /** Shared by the block and the lifted card: spacing that depends on height. */
-export function cardPadding(minutes: number, compact: boolean) {
+export function cardPadding(
+  minutes: number,
+  compact: boolean,
+  narrow: boolean
+) {
   return cn(
     minutes < ONE_LINE_MINUTES ? "justify-center py-0" : "py-1",
-    compact && "max-md:px-1"
+    compact && "max-md:px-1",
+    narrow && "px-1"
   )
 }

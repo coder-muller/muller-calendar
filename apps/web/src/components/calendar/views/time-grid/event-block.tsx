@@ -143,7 +143,7 @@ function BlockButton({
         "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none [-webkit-touch-callout:none]",
         "transition-[transform,box-shadow,opacity] duration-150 ease-[var(--ease-out-strong)]",
         "hover:z-20 hover:shadow-md focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] data-active:z-20",
-        cardPadding(height, compact),
+        cardPadding(height, compact, placement.narrow),
         style.accent,
         placement.continuesBefore && "rounded-t-none",
         placement.continuesAfter && "rounded-b-none",
@@ -185,7 +185,7 @@ function DraggableBlock(props: BlockProps & { children: ReactNode }) {
 }
 
 export const EventBlock = memo(function EventBlock(props: BlockProps) {
-  const { item: event, height, columns } = props.placement
+  const { item: event, height, columns, narrow } = props.placement
   const { compact } = props
   const content = useMemo(
     () => (
@@ -194,9 +194,10 @@ export const EventBlock = memo(function EventBlock(props: BlockProps) {
         minutes={height}
         columns={columns}
         compact={compact}
+        narrow={narrow}
       />
     ),
-    [event, height, columns, compact]
+    [event, height, columns, compact, narrow]
   )
 
   return event.canEdit ? (

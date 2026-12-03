@@ -23,6 +23,12 @@ export type AllDayDraft = {
 
 const LANE_PADDING = 8
 
+function stripStyle(lanes: number): CSSProperties & Record<"--strip", string> {
+  return {
+    "--strip": `calc(var(--lane) * ${lanes} + ${LANE_PADDING}px)`,
+  }
+}
+
 function columnsOf(count: number): CSSProperties {
   return { gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }
 }
@@ -75,6 +81,9 @@ export const AllDayStrip = memo(function AllDayStrip({
     : undefined
   const ghostLane = expanded ? laneCount : Math.min(laneCount, MAX_LANES - 1)
 
+  // Nothing in the strip: a phone keeps only a slim tap target for creating.
+  const empty = laneCount === 0 && !ghost
+
   const visibleLanes = Math.max(
     1,
     expanded ? laneCount : Math.min(laneCount, MAX_LANES),
@@ -109,10 +118,11 @@ export const AllDayStrip = memo(function AllDayStrip({
       </div>
 
       <div
-        className="relative overflow-hidden transition-[height] duration-200 ease-[var(--ease-out-strong)]"
-        style={{
-          height: `calc(var(--lane) * ${visibleLanes} + ${LANE_PADDING}px)`,
-        }}
+        className={cn(
+          "relative h-(--strip) overflow-hidden transition-[height] duration-200 ease-[var(--ease-out-strong)]",
+          empty && "max-md:h-6"
+        )}
+        style={stripStyle(visibleLanes)}
       >
         <div className="absolute inset-0 grid" style={columnsOf(days.length)}>
           {days.map((day) => (

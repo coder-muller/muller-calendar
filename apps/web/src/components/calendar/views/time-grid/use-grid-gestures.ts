@@ -14,6 +14,9 @@ import {
   TOUCH_SLOP,
 } from "./geometry"
 
+/** Event blocks are dnd-kit's; a "+N" opens its day: neither starts a create. */
+const OWN_TARGETS = "[data-event-id], [data-overflow]"
+
 export type CreatePreview = { start: Date; end: Date }
 
 type Session = {
@@ -277,7 +280,7 @@ export function useGridGestures({ gridRef, days, onCreate }: Options) {
       }
       const target = event.target instanceof Element ? event.target : null
       // Event blocks are dnd-kit's.
-      if (!target || target.closest("[data-event-id]")) {
+      if (!target || target.closest(OWN_TARGETS)) {
         return
       }
       const rect = grid.getBoundingClientRect()
@@ -326,7 +329,7 @@ export function useGridGestures({ gridRef, days, onCreate }: Options) {
       const target = event.target instanceof Element ? event.target : null
       if (
         !target ||
-        target.closest("[data-event-id]") ||
+        target.closest(OWN_TARGETS) ||
         lastPointerType !== "touch" ||
         // A keyboard "click" has no position; creating is the toolbar's job.
         event.detail === 0
@@ -342,7 +345,7 @@ export function useGridGestures({ gridRef, days, onCreate }: Options) {
     /** Mouse and pen: the second click of a pair creates. */
     const onDoubleClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null
-      if (!target || target.closest("[data-event-id]")) {
+      if (!target || target.closest(OWN_TARGETS)) {
         return
       }
       if (

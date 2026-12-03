@@ -13,8 +13,9 @@ import {
 /**
  * Gutter cell with the time zone, then one cell per day: weekday, then the
  * day number, which is an ink-filled circle with a 2px underline on today.
- * In the week view a cell opens that day; on a phone the weekday shrinks to
- * its first letter so seven columns still breathe.
+ * With several days a cell opens that day. Seven columns on a narrow screen
+ * shrink the weekday to its first letter; the phone's three days keep "QUI".
+ * The time zone is a desktop label: on a phone the gutter has no room.
  */
 export const TimeGridHeader = memo(function TimeGridHeader({
   days,
@@ -25,7 +26,8 @@ export const TimeGridHeader = memo(function TimeGridHeader({
   todayKey: string
   onOpenDay: (day: Date) => void
 }) {
-  const compact = days.length > 1
+  const interactive = days.length > 1
+  const compact = days.length > 3
 
   return (
     <div
@@ -34,9 +36,10 @@ export const TimeGridHeader = memo(function TimeGridHeader({
         gridTemplateColumns: `var(--gutter) repeat(${days.length}, minmax(0, 1fr))`,
       }}
     >
-      <div className="flex items-end justify-end pr-1.5 pb-2 font-mono text-[11px] leading-none text-muted-foreground tabular-nums max-md:pr-1">
+      <div className="flex items-end justify-end pr-1.5 pb-2 font-mono text-[11px] leading-none text-muted-foreground tabular-nums max-md:hidden">
         {timeZoneLabel(days[0] ?? new Date())}
       </div>
+      <div aria-hidden className="md:hidden" />
       {days.map((day) => {
         const today = toDateKey(day) === todayKey
         const muted = isWeekend(day) && !today
@@ -61,7 +64,7 @@ export const TimeGridHeader = memo(function TimeGridHeader({
             </span>
             <span
               className={cn(
-                "grid size-7 place-items-center rounded-full font-mono text-sm leading-none tabular-nums transition-colors duration-150",
+                "grid size-7 place-items-center rounded-full font-mono text-sm leading-none tabular-nums transition-colors duration-150 max-md:size-6 max-md:text-[13px]",
                 today && "bg-primary text-primary-foreground",
                 muted && "text-muted-foreground"
               )}
@@ -78,9 +81,9 @@ export const TimeGridHeader = memo(function TimeGridHeader({
         )
 
         const className =
-          "relative flex h-14 flex-col items-center justify-center gap-1 border-l border-border md:h-12 md:flex-row md:gap-2"
+          "relative flex h-11 flex-col items-center justify-center gap-0.5 border-l border-border md:h-12 md:flex-row md:gap-2"
 
-        if (!compact) {
+        if (!interactive) {
           return (
             <div
               key={day.getTime()}

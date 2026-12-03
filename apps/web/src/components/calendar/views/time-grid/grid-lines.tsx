@@ -1,6 +1,6 @@
 import { memo } from "react"
 
-import { formatHourLabel } from "@/lib/calendar/dates"
+import { formatHourLabel, formatHourLabelShort } from "@/lib/calendar/dates"
 
 import { HOURS, minutesToCss } from "./geometry"
 
@@ -35,10 +35,11 @@ export const HourLabels = memo(function HourLabels() {
       {HOURS.slice(1).map((hour) => (
         <span
           key={hour}
-          className="absolute right-2 -translate-y-1/2 font-mono text-[11px] leading-none text-muted-foreground tabular-nums max-md:right-1.5"
+          className="absolute right-2 -translate-y-1/2 text-[11px] leading-none text-muted-foreground tabular-nums max-md:right-1.5 md:font-mono"
           style={{ top: minutesToCss(hour * 60) }}
         >
-          {formatHourLabel(hour)}
+          <span className="max-md:hidden">{formatHourLabel(hour)}</span>
+          <span className="md:hidden">{formatHourLabelShort(hour)}</span>
         </span>
       ))}
     </div>

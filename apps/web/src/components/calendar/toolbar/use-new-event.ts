@@ -18,17 +18,21 @@ const DEFAULT_START_MINUTES = 9 * 60
  * lands on a day you cannot see would be a surprise, so it starts at 9:00 of
  * the day you are on.
  */
-export function useNewEvent(view: CalendarView, anchor: Date) {
+export function useNewEvent(
+  view: CalendarView,
+  anchor: Date,
+  compact: boolean
+) {
   const { openCreate } = useEventSheet()
   const today = useToday()
 
   return useCallback(() => {
-    const { start, end } = visibleRange(view, anchor)
+    const { start, end } = visibleRange(view, anchor, { compact })
     if (today >= start && today < end) {
       openCreate()
       return
     }
     const from = atMinutes(anchor, DEFAULT_START_MINUTES)
     openCreate({ start: from, end: addMinutes(from, 60), allDay: false })
-  }, [openCreate, today, view, anchor])
+  }, [openCreate, today, view, anchor, compact])
 }

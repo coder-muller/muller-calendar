@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { isLaneItem, itemsOnDay, layoutLanes, layoutTimedDay } from "./layout"
+import {
+  isLaneItem,
+  itemsOnDay,
+  layoutDay,
+  layoutLanes,
+  layoutTimedDay,
+} from "./layout"
 
 const day = new Date(2026, 11, 3)
 
@@ -18,6 +24,50 @@ function at(hours: number, minutes = 0, offsetDays = 0) {
 function item(id: string, start: Date, end: Date, allDay = false) {
   return { id, start, end, allDay }
 }
+
+describe("layoutDay in a narrow column", () => {
+  const four = [
+    item("a", at(9), at(11)),
+    item("b", at(9), at(11)),
+    item("c", at(9, 30), at(10, 30)),
+    item("d", at(10), at(12)),
+  ]
+
+  test("two overlapping events stay side by side, nothing is cut", () => {
+    const { placements, overflow } = layoutDay(four.slice(0, 2), day, {
+      narrow: true,
+    })
+    expect(overflow).toEqual([])
+    expect(placements.map((p) => [p.column, p.columns, p.reserved])).toEqual([
+      [0, 2, false],
+      [1, 2, false],
+    ])
+    expect(placements.every((p) => p.narrow)).toBe(true)
+  })
+
+  test("a cluster over two columns keeps two and counts the rest", () => {
+    const { placements, overflow } = layoutDay(four, day, { narrow: true })
+    expect(placements).toHaveLength(2)
+    expect(placements.every((p) => p.columns === 2 && p.reserved)).toBe(true)
+    expect(overflow).toEqual([{ top: 540, height: 180, count: 2 }])
+  })
+
+  test("a wide column is untouched", () => {
+    const { placements, overflow } = layoutDay(four, day)
+    expect(placements).toHaveLength(4)
+    expect(overflow).toEqual([])
+  })
+
+  test("a quiet cluster later in the day is not reserved", () => {
+    const { placements } = layoutDay(
+      [...four, item("e", at(15), at(16))],
+      day,
+      { narrow: true }
+    )
+    const last = placements.find((p) => p.item.id === "e")
+    expect(last).toMatchObject({ columns: 1, reserved: false })
+  })
+})
 
 describe("layoutTimedDay", () => {
   test("a lone event takes the full width", () => {

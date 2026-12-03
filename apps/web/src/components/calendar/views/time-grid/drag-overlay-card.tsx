@@ -27,6 +27,7 @@ export function DragOverlayCard({
   minutes,
   columns,
   compact,
+  narrow,
   chipBelow,
   reduce,
 }: {
@@ -36,6 +37,7 @@ export function DragOverlayCard({
   minutes: number
   columns: number
   compact: boolean
+  narrow: boolean
   /** The chip flips under the card near the top of the grid. */
   chipBelow: boolean
   reduce: boolean
@@ -80,7 +82,7 @@ export function DragOverlayCard({
         <div
           className={cn(
             "relative flex size-full flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left select-none",
-            cardPadding(minutes, compact),
+            cardPadding(minutes, compact, narrow),
             style.accent
           )}
         >
@@ -89,6 +91,7 @@ export function DragOverlayCard({
             minutes={minutes}
             columns={columns}
             compact={compact}
+            narrow={narrow}
           />
         </div>
       </div>

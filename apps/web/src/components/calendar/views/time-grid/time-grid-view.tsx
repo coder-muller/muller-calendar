@@ -23,7 +23,7 @@ import {
   minutesOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
-import { isLaneItem, layoutLanes, layoutTimedDay } from "@/lib/calendar/layout"
+import { isLaneItem, layoutDay, layoutLanes } from "@/lib/calendar/layout"
 import { useUpdateEvent } from "@/lib/calendar/mutations"
 import type { VisibleEvent } from "@/lib/calendar/types"
 import { toast } from "@/lib/toast"
@@ -47,6 +47,9 @@ import { useGridGestures } from "./use-grid-gestures"
  * keeps the hour you were looking at in place.
  */
 let savedScrollTop: number | null = null
+
+/** Under this column width (px) overlapping events stop cascading. */
+const NARROW_COLUMN_PX = 120
 
 /** Today's now-line minus 1.5 h, else 07:30. */
 const FALLBACK_MINUTES = 7.5 * 60
@@ -74,7 +77,9 @@ export function TimeGridView({
   onOpenDay: (day: Date) => void
 }) {
   const days = useStableDays(daysProp)
-  const compact = days.length > 1
+  // Seven columns (a desktop week) get the tiny block; three or fewer fit
+  // the regular one.
+  const compact = days.length > 3
   const todayKey = useTodayKey()
 
   const sheet = useEventSheet()
@@ -92,17 +97,41 @@ export function TimeGridView({
   const bodyRef = useRef<HTMLDivElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
+  const onOpenDayRef = useRef(onOpenDay)
+  useLayoutEffect(() => {
+    onOpenDayRef.current = onOpenDay
+  })
+  const openDay = useCallback((day: Date) => onOpenDayRef.current(day), [])
+
+  // A column under ~120px cannot cascade: it lays overlaps out side by side.
+  const [narrow, setNarrow] = useState(false)
+  useLayoutEffect(() => {
+    const grid = gridRef.current
+    if (!grid || days.length < 2) {
+      setNarrow(false)
+      return undefined
+    }
+    const measure = () =>
+      setNarrow(grid.clientWidth / days.length < NARROW_COLUMN_PX)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [days.length])
+
   const layout = useMemo(() => {
     const laneItems = events.filter(isLaneItem)
     const timed = events.filter((event) => !isLaneItem(event))
+    const perDay = days.map((day) =>
+      layoutDay(timed, day, { minMinutes: MIN_BLOCK_MINUTES, narrow })
+    )
     return {
       lanes: layoutLanes(laneItems, days),
-      columns: days.map((day) =>
-        layoutTimedDay(timed, day, { minMinutes: MIN_BLOCK_MINUTES })
-      ),
+      columns: perDay.map((day) => day.placements),
+      overflow: perDay.map((day) => day.overflow),
       byId: new Map(timed.map((event) => [event.id, event])),
     }
-  }, [events, days])
+  }, [events, days, narrow])
 
   const openEvent = useCallback(
     (event: VisibleEvent) => sheetRef.current.openEvent(event),
@@ -247,7 +276,7 @@ export function TimeGridView({
         }}
         className={cn(
           "relative h-full min-h-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain",
-          "[--grid-height:calc(var(--hour)*24)] [--gutter:2.75rem] [--hour:56px] [--lane:22px] md:[--gutter:3.5rem]",
+          "[--grid-height:calc(var(--hour)*24)] [--gutter:2.25rem] [--hour:56px] [--lane:22px] md:[--gutter:3.5rem]",
           "pointer-coarse:[--hour:52px] pointer-coarse:[--lane:26px]"
         )}
       >
@@ -293,6 +322,7 @@ export function TimeGridView({
                 key={day.getTime()}
                 day={day}
                 placements={layout.columns[index] ?? []}
+                overflow={layout.overflow[index] ?? []}
                 compact={compact}
                 today={toDateKey(day) === todayKey}
                 activeEventId={activeEventId}
@@ -306,6 +336,7 @@ export function TimeGridView({
                 }
                 reduce={reduce}
                 onOpenEvent={openEvent}
+                onOpenDay={openDay}
               />
             ))}
             {drag?.kind === "move" && (
@@ -343,6 +374,7 @@ export function TimeGridView({
               minutes={drag.geometry.minutes}
               columns={drag.geometry.overlap}
               compact={compact}
+              narrow={narrow}
               chipBelow={minutesOfDay(drag.start) < 45}
               reduce={reduce}
             />

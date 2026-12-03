@@ -12,6 +12,7 @@ import {
   visibleRange,
 } from "@/lib/calendar/dates"
 import type { CalendarView } from "@/lib/calendar/dates"
+import { useCompactWeek } from "@/components/calendar/use-compact-week"
 import { eventsQueryOptions, useVisibleEvents } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -57,6 +58,7 @@ export function CalendarViews({
 }) {
   const spaceId = useActiveSpaceId()
   const queryClient = useQueryClient()
+  const compact = useCompactWeek()
 
   // Whatever identity the caller gives `anchor`, everything below depends on
   // the day it names.
@@ -65,8 +67,14 @@ export function CalendarViews({
     () => parseDateKey(anchorKey) ?? currentDay(),
     [anchorKey]
   )
-  const days = useMemo(() => visibleDays(view, day), [view, day])
-  const range = useMemo(() => visibleRange(view, day), [view, day])
+  const days = useMemo(
+    () => visibleDays(view, day, { compact }),
+    [view, day, compact]
+  )
+  const range = useMemo(
+    () => visibleRange(view, day, { compact }),
+    [view, day, compact]
+  )
 
   const events = useVisibleEvents(range)
 
@@ -76,10 +84,14 @@ export function CalendarViews({
       return
     }
     for (const step of [-1, 1] as const) {
-      const neighbour = visibleRange(view, shiftAnchor(view, day, step))
+      const neighbour = visibleRange(
+        view,
+        shiftAnchor(view, day, step, { compact }),
+        { compact }
+      )
       void queryClient.prefetchQuery(eventsQueryOptions(spaceId, neighbour))
     }
-  }, [queryClient, spaceId, view, day])
+  }, [queryClient, spaceId, view, day, compact])
 
   // The entrance is decided once, when the content changes, and kept while it
   // is mounted: swapping the class later would replay the animation.

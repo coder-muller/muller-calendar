@@ -30,8 +30,8 @@ export const NowLine = memo(function NowLine({ days }: { days: Date[] }) {
         className="absolute inset-x-0 top-0 h-0 will-change-transform"
         style={{ transform: `translateY(${offset})` }}
       >
-        <div className="absolute top-0 left-0 flex w-(--gutter) -translate-y-1/2 justify-end pr-1">
-          <span className="rounded-md bg-calendar-now px-1 py-px font-mono text-[11px] leading-4 text-primary-foreground tabular-nums">
+        <div className="absolute top-0 left-0 flex w-(--gutter) -translate-y-1/2 justify-end pr-1 max-md:pr-0.5">
+          <span className="rounded-md bg-calendar-now px-1 py-px font-mono text-[11px] leading-4 text-primary-foreground tabular-nums max-md:px-[3px] max-md:text-[10px]">
             {formatTime(now)}
           </span>
         </div>

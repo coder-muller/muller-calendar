@@ -89,7 +89,11 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
         if (isMobile) setOpenMobile(false)
       }}
       highlightRange={
-        nav.view === "month" ? undefined : visibleRange(nav.view, nav.anchor)
+        nav.view === "month"
+          ? undefined
+          : visibleRange(nav.view, nav.anchor, {
+              compact: nav.compact,
+            })
       }
       markedDays={markedDays}
       headerEnd={isMobile ? undefined : <CollapseButton />}

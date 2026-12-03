@@ -4,10 +4,11 @@ import { useDroppable } from "@dnd-kit/core"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { formatDayLong, isWeekend, toDateKey } from "@/lib/calendar/dates"
-import type { TimedPlacement } from "@/lib/calendar/layout"
+import type { DayOverflow, TimedPlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
 import { EventBlock } from "./event-block"
+import { OverflowPill } from "./overflow-pill"
 import { dayDroppableId } from "./use-event-dnd"
 
 /**
@@ -18,6 +19,7 @@ import { dayDroppableId } from "./use-event-dnd"
 export const DayColumn = memo(function DayColumn({
   day,
   placements,
+  overflow,
   compact,
   today,
   activeEventId,
@@ -27,9 +29,12 @@ export const DayColumn = memo(function DayColumn({
   resizeHeight,
   reduce,
   onOpenEvent,
+  onOpenDay,
 }: {
   day: Date
   placements: TimedPlacement<VisibleEvent>[]
+  /** Narrow columns: what crowded clusters could not show. */
+  overflow: DayOverflow[]
   compact: boolean
   today: boolean
   activeEventId: string | null
@@ -42,6 +47,7 @@ export const DayColumn = memo(function DayColumn({
   resizeHeight: number | null
   reduce: boolean
   onOpenEvent: (event: VisibleEvent) => void
+  onOpenDay: (day: Date) => void
 }) {
   const { setNodeRef } = useDroppable({ id: dayDroppableId(day) })
 
@@ -80,6 +86,14 @@ export const DayColumn = memo(function DayColumn({
           resizeHeight={placement.item.id === resizeId ? resizeHeight : null}
           reduce={reduce}
           onOpen={onOpenEvent}
+        />
+      ))}
+      {overflow.map((entry) => (
+        <OverflowPill
+          key={entry.top}
+          day={day}
+          overflow={entry}
+          onOpenDay={onOpenDay}
         />
       ))}
     </div>

@@ -12,6 +12,12 @@ const LABELS: Record<CalendarView, { previous: string; next: string }> = {
   month: { previous: "Mês anterior", next: "Próximo mês" },
 }
 
+/** The phone's week is three days. */
+const COMPACT_WEEK_LABELS = {
+  previous: "3 dias anteriores",
+  next: "Próximos 3 dias",
+}
+
 /** Inside the group the buttons are flat; the group carries the border. */
 const SEGMENT =
   "h-full rounded-none px-0 focus-visible:ring-inset focus-visible:border-transparent"
@@ -19,16 +25,18 @@ const SEGMENT =
 /** ‹ Hoje ›: one bordered group, the way a segmented control reads. */
 export function PeriodNav({
   view,
+  compact,
   onPrevious,
   onToday,
   onNext,
 }: {
   view: CalendarView
+  compact: boolean
   onPrevious: () => void
   onToday: () => void
   onNext: () => void
 }) {
-  const labels = LABELS[view]
+  const labels = compact && view === "week" ? COMPACT_WEEK_LABELS : LABELS[view]
 
   return (
     <fieldset className="m-0 flex h-11 min-w-0 shrink-0 items-stretch divide-x overflow-hidden rounded-lg border bg-card p-0 shadow-xs">

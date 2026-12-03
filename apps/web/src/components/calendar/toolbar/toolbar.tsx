@@ -58,6 +58,13 @@ const VIEW_OPTIONS = [
   viewOption("month", "Mês", "Mês", "M"),
 ] as const
 
+/** On a phone the week is three days; the shortcut is still S / W. */
+const COMPACT_VIEW_OPTIONS = [
+  VIEW_OPTIONS[0],
+  viewOption("week", "3 dias", "3 dias", "S"),
+  VIEW_OPTIONS[2],
+] as const
+
 /**
  * Phone: opens the drawer. Desktop: shows the sidebar again once it is
  * collapsed (the collapse button lives in the sidebar). Its slot opens with
@@ -168,9 +175,9 @@ function NewEventFab({ onClick }: { onClick: () => void }) {
  * queries), since an open sidebar takes 264px from the same screen.
  */
 export function Toolbar({ nav }: { nav: CalendarNav }) {
-  const { view, anchor, direction, setView, goToday, go } = nav
+  const { view, anchor, direction, compact, setView, goToday, go } = nav
   const today = useToday()
-  const newEvent = useNewEvent(view, anchor)
+  const newEvent = useNewEvent(view, anchor, compact)
 
   return (
     <>
@@ -181,19 +188,20 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
           <div className="min-w-0 flex-1 md:px-1">
             <ToolbarTitle
               title={formatToolbarTitle(view, anchor)}
-              range={formatToolbarRange(view, anchor)}
+              range={formatToolbarRange(view, anchor, { compact })}
               direction={direction}
             />
           </div>
           <PeriodNav
             view={view}
+            compact={compact}
             onPrevious={() => go(-1)}
             onToday={goToday}
             onNext={() => go(1)}
           />
           <SegmentedControl
             value={view}
-            options={VIEW_OPTIONS}
+            options={compact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS}
             onChange={setView}
             aria-label="Visualização"
             className="h-11 max-md:w-full max-md:basis-full"
