@@ -1,8 +1,21 @@
 /** The Postgres channel every API process LISTENs on and NOTIFYs to. */
 export const REALTIME_CHANNEL = "calendar_realtime"
 
-/** Comment frame that keeps proxies from closing an idle stream. */
+/**
+ * A named `ping` frame this often keeps proxies from closing an idle stream
+ * and lets the client tell a live stream from a silently dead one.
+ */
 export const HEARTBEAT_MS = 25_000
+
+/** The `retry:` hint: how long a browser waits before reconnecting. */
+export const RETRY_HINT_MS = 10_000
+
+/**
+ * A reader that stalls must not make the server buffer frames for the whole
+ * max age: past this many frames queued beyond the stream's high-water mark
+ * the stream is closed (the browser reconnects and refetches).
+ */
+export const STREAM_BACKLOG_LIMIT = -64
 
 /**
  * A stream is authorized once, at connect. Ending it on a schedule bounds how
@@ -13,6 +26,9 @@ export const STREAM_MAX_AGE_MS = 15 * 60 * 1000
 
 /** Ceiling on concurrent streams one process holds; the 1001st gets a 503. */
 export const MAX_STREAMS = 1000
+
+/** Concurrent streams one person may hold in this process (tabs, devices). */
+export const MAX_STREAMS_PER_USER = 10
 
 /** The listener checks its connection this often, with a NOTIFY to itself. */
 export const LISTENER_PING_MS = 30_000

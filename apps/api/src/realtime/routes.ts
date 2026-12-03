@@ -3,8 +3,18 @@ import { Hono } from "hono"
 import { ApiError } from "../http/errors"
 import type { SpaceEnv } from "../spaces/context"
 import { assertSpaceUnchanged } from "../spaces/space-header"
-import { HEARTBEAT_MS, STREAM_MAX_AGE_MS } from "./constants"
-import { isAtCapacity, subscribe, type RoomEvent } from "./rooms"
+import {
+  HEARTBEAT_MS,
+  RETRY_HINT_MS,
+  STREAM_BACKLOG_LIMIT,
+  STREAM_MAX_AGE_MS,
+} from "./constants"
+import {
+  isAtCapacity,
+  isUserAtCapacity,
+  subscribe,
+  type RoomEvent,
+} from "./rooms"
 
 const encoder = new TextEncoder()
 
@@ -38,6 +48,10 @@ function isBunServer(value: unknown): value is BunServerLike {
  * `GET /api/spaces/realtime?space=<id>`, mounted under the spaces chain
  * (session, same space, membership). EventSource cannot send `x-space-id`, so
  * the space rides in the query and must equal the session's active space.
+ *
+ * Frames: `ready`, `change`, `resync`, `revoked`, plus `ping` every 25 s and
+ * `max-age` right before the 15-minute close (both with `{}` data), which a
+ * client uses to tell a live stream from a dead one.
  */
 export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
   const claimed = c.req.query("space")
@@ -49,7 +63,8 @@ export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
   // Refusing before the stream matters: an EventSource retries a stream that
   // closes but gives up on a non-200, so a full process sends the tab to
   // polling instead of into a connect-and-drop loop.
-  if (isAtCapacity()) {
+  const userId = c.var.user.id
+  if (isAtCapacity() || isUserAtCapacity(userId)) {
     return c.json(
       { code: "REALTIME_FULL", message: "Too many open streams" },
       503,
@@ -63,7 +78,6 @@ export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
   if (isBunServer(c.env)) c.env.timeout(c.req.raw, 0)
 
   const { organizationId } = c.var.space
-  const userId = c.var.user.id
   const request = c.req.raw
   let closeStream: (() => void) | null = null
 
@@ -91,6 +105,14 @@ export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
 
       function send(chunk: Uint8Array) {
         if (closed) return
+        // A reader that stopped reading: drop it instead of buffering.
+        if (
+          controller.desiredSize !== null &&
+          controller.desiredSize < STREAM_BACKLOG_LIMIT
+        ) {
+          close()
+          return
+        }
         try {
           controller.enqueue(chunk)
         } catch {
@@ -99,11 +121,14 @@ export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
       }
 
       const heartbeat = setInterval(() => {
-        send(encoder.encode(": ping\n\n"))
+        send(frame("ping", {}))
       }, HEARTBEAT_MS)
       // Authorization is resolved once, at connect; ending the stream makes
       // the browser reconnect and authenticate again.
-      const maxAge = setTimeout(close, STREAM_MAX_AGE_MS)
+      const maxAge = setTimeout(() => {
+        send(frame("max-age", {}))
+        close()
+      }, STREAM_MAX_AGE_MS)
       closeStream = close
 
       const unsubscribe = subscribe(organizationId, userId, (event) => {
@@ -123,7 +148,7 @@ export const realtimeRoutes = new Hono<SpaceEnv>().get("/", (c) => {
         return
       }
       request.signal.addEventListener("abort", close)
-      send(encoder.encode("retry: 5000\n\n"))
+      send(encoder.encode(`retry: ${RETRY_HINT_MS}\n\n`))
       send(frame("ready", { at: Date.now() }))
     },
     cancel() {

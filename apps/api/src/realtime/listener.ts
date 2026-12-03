@@ -6,8 +6,7 @@ import {
   LISTENER_STALE_MS,
   REALTIME_CHANNEL,
 } from "./constants"
-import { parseNotification } from "./message"
-import { publishPing } from "./publish"
+import { encodeNotification, parseNotification } from "./message"
 import { dispatch, resyncAll } from "./rooms"
 
 type ListenerState = {
@@ -58,7 +57,10 @@ function connect(state: ListenerState) {
     .listen(
       REALTIME_CHANNEL,
       (payload) => {
+        if (state.client !== client) return
         state.lastSeenAt = Date.now()
+        // Proof the new connection works: only now is the backoff forgiven.
+        state.attempt = 0
         const notification = parseNotification(payload)
         if (notification) dispatch(notification)
       },
@@ -66,12 +68,14 @@ function connect(state: ListenerState) {
       // re-establish it after a drop. Either way streams that are already open
       // may have missed notifications (at boot there are none, so it is free).
       () => {
-        state.attempt = 0
+        if (state.client !== client) return
         state.lastSeenAt = Date.now()
         resyncAll()
       }
     )
     .catch((error: unknown) => {
+      // A client already replaced by a restart reports its own teardown.
+      if (state.client !== client) return
       console.error(
         "[realtime] listen failed:",
         error instanceof Error ? error.name : "unknown"
@@ -99,6 +103,20 @@ async function restart(state: ListenerState) {
 }
 
 /**
+ * The self-ping goes through the LISTEN connection itself, not the shared
+ * query pool: a saturated pool must not make a healthy LISTEN look dead.
+ */
+async function pingThroughListener(state: ListenerState) {
+  const client = state.client
+  if (!client) return
+  try {
+    await client.notify(REALTIME_CHANNEL, encodeNotification({ kind: "ping" }))
+  } catch {
+    // A broken connection shows up as silence, which the watchdog handles.
+  }
+}
+
+/**
  * Starts this process's one LISTEN connection (idempotent). A NOTIFY to
  * ourselves every 30 s proves the connection is alive: postgres.js re-listens
  * by itself after most drops, but if that fails silently the channel would go
@@ -111,7 +129,7 @@ export function startRealtimeListener() {
 
   connect(state)
   setInterval(() => {
-    void publishPing()
+    void pingThroughListener(state)
     if (state.client && Date.now() - state.lastSeenAt > LISTENER_STALE_MS) {
       console.error("[realtime] listener went quiet, reconnecting")
       void restart(state)

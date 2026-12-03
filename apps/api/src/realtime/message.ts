@@ -27,6 +27,16 @@ const notificationSchema = z.discriminatedUnion("kind", [
     spaceId: z.string().min(1).max(100),
     topics: z.array(topicSchema).min(1).max(REALTIME_TOPICS.length),
     origin: z.string().regex(ORIGIN_PATTERN).optional(),
+    /**
+     * Who made the change. The origin is only echoed to this person's own
+     * streams, so nobody can silence another member's refresh by forging it.
+     */
+    actorId: z.string().min(1).max(100).optional(),
+    /**
+     * Only this person's streams hear it: private calendars and personal
+     * preferences. Without it, the whole space does.
+     */
+    userId: z.string().min(1).max(100).optional(),
   }),
   // Closes a person's streams in a space; without `userId`, everyone's
   // (the space was deleted).

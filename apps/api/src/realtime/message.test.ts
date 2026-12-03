@@ -14,6 +14,8 @@ describe("notifications", () => {
       spaceId: "sp_123",
       topics: ["calendars", "events", "space"],
       origin: "tab_abcdefgh",
+      actorId: "user_1",
+      userId: "user_1",
     }
     const raw = encodeNotification(change)
     expect(raw.length).toBeLessThan(300)

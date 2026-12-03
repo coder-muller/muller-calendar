@@ -16,7 +16,7 @@ export type SseConnection = {
   headers: Headers
   /** Every frame received so far (comments and `retry:` lines excluded). */
   frames: SseFrame[]
-  /** Comment lines (`: ping`) received so far. */
+  /** Comment lines (`: ...`) received so far; the server sends none today. */
   comments: string[]
   /** True once the stream ended or was aborted. */
   isClosed: () => boolean

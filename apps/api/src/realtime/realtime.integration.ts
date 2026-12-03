@@ -7,8 +7,8 @@
  *
  * It spawns two API processes (A and B), creates fixtures under a unique
  * `rt…` prefix through direct inserts, drives mutations through the real
- * HTTP API, and deletes everything it created afterwards. The ~12 s idle
- * scenario makes the whole run take about 40 s.
+ * HTTP API, and deletes everything it created afterwards. The ~40 s idle
+ * scenario makes the whole run take about a minute.
  */
 /* oxlint-disable eslint/no-await-in-loop -- steps of a scenario run in order */
 import { afterAll, beforeAll, expect, test } from "bun:test"
@@ -89,6 +89,19 @@ const changeFrom = (origin: string, topic: string) => (frame: SseFrame) =>
   changeData.safeParse(frame.data).data?.origin === origin &&
   changeData.safeParse(frame.data).data?.topics.some((t) => t === topic) ===
     true
+
+/** Any change frame announcing `topic`, whoever made it. */
+const changeOn = (topic: string) => (frame: SseFrame) =>
+  frame.event === "change" &&
+  changeData.safeParse(frame.data).data?.topics.some((t) => t === topic) ===
+    true
+
+/** A shared-space event change: the control that proves a stream is alive. */
+async function sharedControl(api: ApiProcess, watcher: SseConnection) {
+  const mark = watcher.frames.length
+  await createEvent(api, fx.owner, fx.sharedCalendar)
+  await watcher.waitFor(changeOn("events"), FANOUT_MS, mark)
+}
 
 function eventBody(calendarId: string, title: string, description?: string) {
   const start = new Date(Date.now() + 3_600_000)
@@ -188,6 +201,8 @@ test("fan-out: an event created, updated and deleted through A is announced on B
 // 3 ----------------------------------------------------------------------
 test("calendars: create, rename and delete through A announce `calendars` on B", async () => {
   const watcher = await stream(b, fx.member, fx.s1)
+  // Another person's tab origin is never echoed to them.
+  let mark = watcher.frames.length
 
   const createdOrigin = fx.origin()
   const created = await call(a, fx.owner, "POST", "/api/spaces/calendars", {
@@ -197,7 +212,13 @@ test("calendars: create, rename and delete through A announce `calendars` on B",
   })
   expect(created.status).toBe(200)
   const calendarId = stringAt(created.json, "calendar", "id")
-  await watcher.waitFor(changeFrom(createdOrigin, "calendars"), FANOUT_MS)
+  const createdFrame = await watcher.waitFor(
+    changeOn("calendars"),
+    FANOUT_MS,
+    mark
+  )
+  expect(change(createdFrame).origin).toBeNull()
+  mark = watcher.frames.length
 
   const renamedOrigin = fx.origin()
   const renamed = await call(
@@ -208,7 +229,8 @@ test("calendars: create, rename and delete through A announce `calendars` on B",
     { space: fx.s1, origin: renamedOrigin, body: { name: "Renamed cal" } }
   )
   expect(renamed.status).toBe(200)
-  await watcher.waitFor(changeFrom(renamedOrigin, "calendars"), FANOUT_MS)
+  await watcher.waitFor(changeOn("calendars"), FANOUT_MS, mark)
+  mark = watcher.frames.length
 
   const deletedOrigin = fx.origin()
   const deleted = await call(
@@ -219,7 +241,7 @@ test("calendars: create, rename and delete through A announce `calendars` on B",
     { space: fx.s1, origin: deletedOrigin }
   )
   expect(deleted.status).toBe(200)
-  await watcher.waitFor(changeFrom(deletedOrigin, "calendars"), FANOUT_MS)
+  await watcher.waitFor(changeOn("calendars"), FANOUT_MS, mark)
   watcher.close()
 }, 20_000)
 
@@ -250,8 +272,9 @@ test("isolation: a stream of space S2 hears nothing of S1, but is alive for S2",
 }, 20_000)
 
 // 5 ----------------------------------------------------------------------
-test("no data leak: change frames carry only topics, at and origin, private calendars included", async () => {
+test("privacy: private calendar and event changes reach only the owner's streams", async () => {
   const ownerStream = await stream(b, fx.owner, fx.s1)
+  const ownerOtherProcess = await stream(a, fx.owner, fx.s1)
   const memberStream = await stream(b, fx.member, fx.s1)
 
   const secretTitle = `SECRET-TITLE-${fx.prefix}`
@@ -263,9 +286,9 @@ test("no data leak: change frames carry only topics, at and origin, private cale
     description: secretDescription,
   })
 
-  for (const watcher of [ownerStream, memberStream]) {
+  // Both of the owner's streams hear it, with only topics, at and origin.
+  for (const watcher of [ownerStream, ownerOtherProcess]) {
     const frame = await watcher.waitFor(changeFrom(origin, "events"), FANOUT_MS)
-    // strictObject: any extra key fails the parse.
     const data = change(frame)
     expect(Object.keys(data).toSorted()).toEqual(["at", "origin", "topics"])
     for (const secret of [
@@ -279,30 +302,130 @@ test("no data leak: change frames carry only topics, at and origin, private cale
     }
   }
 
-  // A private calendar being created and deleted leaks nothing either.
-  const calendarOrigin = fx.origin()
   const privateName = `SECRET-CAL-${fx.prefix}`
   const calendar = await call(a, fx.owner, "POST", "/api/spaces/calendars", {
     space: fx.s1,
-    origin: calendarOrigin,
+    origin: fx.origin(),
     body: { name: privateName, color: "green", visibility: "private" },
   })
   expect(calendar.status).toBe(200)
   const calendarId = stringAt(calendar.json, "calendar", "id")
-  await memberStream.waitFor(changeFrom(calendarOrigin, "calendars"), FANOUT_MS)
-  const deleteOrigin = fx.origin()
-  await call(a, fx.owner, "DELETE", `/api/spaces/calendars/${calendarId}`, {
-    space: fx.s1,
-    origin: deleteOrigin,
-  })
-  await memberStream.waitFor(changeFrom(deleteOrigin, "calendars"), FANOUT_MS)
 
+  // Update, move and delete of events and the calendar, all private.
+  const put = await call(a, fx.owner, "PUT", `/api/spaces/events/${eventId}`, {
+    space: fx.s1,
+    origin: fx.origin(),
+    body: eventBody(calendarId, "Moved within private"),
+  })
+  expect(put.status).toBe(200)
+  const patch = await call(
+    a,
+    fx.owner,
+    "PATCH",
+    `/api/spaces/calendars/${calendarId}`,
+    { space: fx.s1, origin: fx.origin(), body: { name: "Still secret" } }
+  )
+  expect(patch.status).toBe(200)
+  const delEvent = await call(
+    a,
+    fx.owner,
+    "DELETE",
+    `/api/spaces/events/${eventId}`,
+    { space: fx.s1, origin: fx.origin() }
+  )
+  expect(delEvent.status).toBe(200)
+  const delCalendar = await call(
+    a,
+    fx.owner,
+    "DELETE",
+    `/api/spaces/calendars/${calendarId}`,
+    { space: fx.s1, origin: fx.origin() }
+  )
+  expect(delCalendar.status).toBe(200)
+
+  // The owner heard the whole sequence (1 create + 5 more writes)...
+  await ownerStream.waitFor(
+    (frame) =>
+      ownerStream.frames.filter((f) => f.event === "change").length >= 6 &&
+      frame.event === "change",
+    FANOUT_MS
+  )
+  // ...and the member nothing, while a control shared change still arrives.
+  expect(memberStream.frames.some((frame) => frame.event === "change")).toBe(
+    false
+  )
+  await sharedControl(a, memberStream)
   for (const frame of memberStream.frames) {
     expect(frame.raw).not.toContain(privateName)
     expect(frame.raw).not.toContain(calendarId)
-    if (frame.event === "change") change(frame)
+    expect(frame.raw).not.toContain(secretTitle)
   }
   ownerStream.close()
+  ownerOtherProcess.close()
+  memberStream.close()
+}, 30_000)
+
+// 5b ---------------------------------------------------------------------
+test("privacy: moving an event between a private and a shared calendar is announced to the space", async () => {
+  const memberStream = await stream(b, fx.member, fx.s1)
+  const eventId = await createEvent(a, fx.owner, fx.privateCalendar)
+  await Bun.sleep(300)
+  const mark = memberStream.frames.length
+  const res = await call(a, fx.owner, "PUT", `/api/spaces/events/${eventId}`, {
+    space: fx.s1,
+    origin: fx.origin(),
+    body: eventBody(fx.sharedCalendar, "Now shared"),
+  })
+  expect(res.status).toBe(200)
+  await memberStream.waitFor(changeOn("events"), FANOUT_MS, mark)
+  memberStream.close()
+}, 20_000)
+
+// 5c ---------------------------------------------------------------------
+test("hidden toggle: only the actor's streams hear it, for shared calendars too", async () => {
+  const actorTab = await stream(b, fx.owner, fx.s1)
+  const actorOther = await stream(a, fx.owner, fx.s1)
+  const memberStream = await stream(b, fx.member, fx.s1)
+
+  const origin = fx.origin()
+  const res = await call(
+    a,
+    fx.owner,
+    "PUT",
+    `/api/spaces/calendars/${fx.sharedCalendar}/hidden`,
+    { space: fx.s1, origin, body: { hidden: true } }
+  )
+  expect(res.status).toBe(200)
+  // The actor's other tab hears it, with the origin to recognize its own.
+  await actorOther.waitFor(changeFrom(origin, "calendars"), FANOUT_MS)
+  await actorTab.waitFor(changeFrom(origin, "calendars"), FANOUT_MS)
+  await sharedControl(a, memberStream)
+  expect(memberStream.frames.some(changeOn("calendars"))).toBe(false)
+
+  await call(
+    a,
+    fx.owner,
+    "PUT",
+    `/api/spaces/calendars/${fx.sharedCalendar}/hidden`,
+    { space: fx.s1, body: { hidden: false } }
+  )
+  actorTab.close()
+  actorOther.close()
+  memberStream.close()
+}, 20_000)
+
+// 5d ---------------------------------------------------------------------
+test("origin: echoed to the actor's other tab, blank for other people", async () => {
+  const actorTab = await stream(b, fx.owner, fx.s1)
+  const memberStream = await stream(b, fx.member, fx.s1)
+
+  const origin = fx.origin()
+  await createEvent(a, fx.owner, fx.sharedCalendar, { origin })
+  await actorTab.waitFor(changeFrom(origin, "events"), FANOUT_MS)
+  const seen = await memberStream.waitFor(changeOn("events"), FANOUT_MS)
+  expect(change(seen).origin).toBeNull()
+  expect(memberStream.frames.some((f) => f.raw.includes(origin))).toBe(false)
+  actorTab.close()
   memberStream.close()
 }, 20_000)
 
@@ -333,7 +456,7 @@ test("revoke: removing a member sends `revoked` and closes their stream; the own
     false
   )
   // Another member (on another process) is untouched too.
-  await memberStream.waitFor(changeFrom(origin, "space"), FANOUT_MS)
+  await memberStream.waitFor(changeOn("space"), FANOUT_MS)
   expect(memberStream.isClosed()).toBe(false)
 
   // The removed person cannot come back with the same session.
@@ -367,23 +490,47 @@ test("resync: killing B's LISTEN backend makes its streams resync, and changes s
 }, 40_000)
 
 // 8 ----------------------------------------------------------------------
-test("idle: a stream outlives Bun's 10 s idle timeout and still receives changes", async () => {
+test("idle: a stream outlives Bun's 10 s idle timeout, pings by name and still receives changes", async () => {
   const watcher = await stream(b, fx.owner, fx.s1)
 
   // 12 s with no traffic: past the default idleTimeout, before the 25 s ping.
   expect(await watcher.waitClosed(12_000)).toBe(false)
+  // The named heartbeat (not an SSE comment) arrives at 25 s.
+  const ping = await watcher.waitFor((frame) => frame.event === "ping", 20_000)
+  expect(ping.raw).toBe("{}")
+  expect(watcher.comments).toEqual([])
 
   const origin = fx.origin()
   await createEvent(a, fx.owner, fx.sharedCalendar, { origin })
   await watcher.waitFor(changeFrom(origin, "events"), FANOUT_MS)
   expect(watcher.isClosed()).toBe(false)
   watcher.close()
-}, 30_000)
+}, 50_000)
 
 // 9 ----------------------------------------------------------------------
-// MAX_STREAMS is a constant (realtime/constants.ts) with no env override, so
-// a 503 cannot be provoked without opening 1000 streams. Skipped on purpose.
-test.skip("capacity: the stream over the cap gets 503 (MAX_STREAMS is not configurable)", () => {})
+// The per-process MAX_STREAMS (1000) is a constant with no env override, so
+// only the per-person cap is provoked here.
+test("capacity: a person's 11th stream in one process gets 503 REALTIME_FULL", async () => {
+  const heavy = await fx.addMember(fx.s1, "member")
+  const open: SseConnection[] = []
+  for (let i = 0; i < 10; i += 1) open.push(await stream(b, heavy, fx.s1))
+
+  const refused = await connectSse(
+    `${b.base}/api/spaces/realtime?space=${encodeURIComponent(fx.s1)}`,
+    heavy.cookie
+  )
+  expect(refused.status).toBe(503)
+  expect(refused.headers.get("retry-after")).toBe("30")
+
+  // Another process has its own count, and releasing frees a slot.
+  const elsewhere = await stream(a, heavy, fx.s1)
+  elsewhere.close()
+  open.pop()?.close()
+  await Bun.sleep(300)
+  const again = await stream(b, heavy, fx.s1)
+  again.close()
+  for (const connection of open) connection.close()
+}, 30_000)
 
 // 10 ---------------------------------------------------------------------
 test("every change frame seen during the run is exactly topics, at and origin", () => {

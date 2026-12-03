@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { MAX_STREAMS } from "./constants"
+import { MAX_STREAMS, MAX_STREAMS_PER_USER } from "./constants"
 import { backoffDelay } from "./listener"
 import {
   dispatch,
   isAtCapacity,
+  isUserAtCapacity,
   resyncAll,
   subscribe,
   type RoomEvent,
@@ -29,13 +30,69 @@ describe("rooms", () => {
     const a = join("space-a", "u1")
     const b = join("space-b", "u1")
     dispatch(
-      { kind: "change", spaceId: "space-a", topics: ["events"], origin: "tab" },
+      {
+        kind: "change",
+        spaceId: "space-a",
+        topics: ["events"],
+        origin: "tab",
+        actorId: "u1",
+      },
       42
     )
     expect(a.events).toEqual([
       { type: "change", topics: ["events"], at: 42, origin: "tab" },
     ])
     expect(b.events).toEqual([])
+  })
+
+  test("a targeted change reaches only that person's streams", () => {
+    const mine = join("space-a", "u1")
+    const mineToo = join("space-a", "u1")
+    const other = join("space-a", "u2")
+    dispatch(
+      { kind: "change", spaceId: "space-a", topics: ["events"], userId: "u1" },
+      7
+    )
+    expect(mine.events).toHaveLength(1)
+    expect(mineToo.events).toHaveLength(1)
+    expect(other.events).toEqual([])
+  })
+
+  test("the origin is echoed to the actor's streams only", () => {
+    const actor = join("space-a", "u1")
+    const actorTab = join("space-a", "u1")
+    const other = join("space-a", "u2")
+    dispatch(
+      {
+        kind: "change",
+        spaceId: "space-a",
+        topics: ["events"],
+        origin: "forged-tab-id",
+        actorId: "u1",
+      },
+      1
+    )
+    expect(actor.events).toEqual([
+      { type: "change", topics: ["events"], at: 1, origin: "forged-tab-id" },
+    ])
+    expect(actorTab.events[0]).toMatchObject({ origin: "forged-tab-id" })
+    expect(other.events).toEqual([
+      { type: "change", topics: ["events"], at: 1, origin: undefined },
+    ])
+  })
+
+  test("a change without an actor never carries an origin", () => {
+    const a = join("space-a", "u1")
+    dispatch(
+      {
+        kind: "change",
+        spaceId: "space-a",
+        topics: ["space"],
+        origin: "tab-12345",
+      },
+      1
+    )
+    expect(a.events[0]).toMatchObject({ origin: undefined })
   })
 
   test("revoke closes one person, or everyone without a user", () => {
@@ -84,6 +141,21 @@ describe("rooms", () => {
     expect(subscribe("space-cap", "late", () => {})).toBeNull()
     releases.pop()?.()
     expect(isAtCapacity()).toBe(false)
+  })
+})
+
+describe("per-user cap", () => {
+  test("refuses a person's streams past the cap and frees slots on release", () => {
+    for (let i = 0; i < MAX_STREAMS_PER_USER; i += 1) join("space-u", "heavy")
+    expect(isUserAtCapacity("heavy")).toBe(true)
+    expect(isUserAtCapacity("light")).toBe(false)
+    expect(subscribe("space-u", "heavy", () => {})).toBeNull()
+    // Another person, and another space for the same person, still count.
+    expect(subscribe("space-v", "heavy", () => {})).toBeNull()
+    join("space-u", "light")
+    releases.shift()?.()
+    expect(isUserAtCapacity("heavy")).toBe(false)
+    join("space-u", "heavy")
   })
 })
 

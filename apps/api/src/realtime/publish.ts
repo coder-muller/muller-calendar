@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import type { Context } from "hono"
 
 import { getDb } from "../db"
+import type { SpaceEnv } from "../spaces/context"
 import { REALTIME_CHANNEL } from "./constants"
 import {
   encodeNotification,
@@ -39,13 +40,18 @@ export function publishChange(input: {
   spaceId: string
   topics: RealtimeTopic[]
   origin?: string | undefined
+  actorId?: string | undefined
+  /** Deliver to this person's streams only (private or personal changes). */
+  userId?: string | undefined
 }) {
-  const { spaceId, topics, origin } = input
+  const { spaceId, topics, origin, actorId, userId } = input
   return notify({
     kind: "change",
     spaceId,
     topics,
     ...(origin ? { origin } : {}),
+    ...(actorId ? { actorId } : {}),
+    ...(userId ? { userId } : {}),
   })
 }
 
@@ -54,19 +60,23 @@ export function publishRevoke(input: { spaceId: string; userId?: string }) {
   return notify({ kind: "revoke", ...input })
 }
 
-export function publishPing() {
-  return notify({ kind: "ping" })
-}
-
-/** `publishChange` for the caller's active space, echoing their tab's origin. */
+/**
+ * `publishChange` for the caller's active space, echoing their tab's origin
+ * to their own streams. `audience: "actor"` keeps it to the caller's streams
+ * (their private calendars, their hidden toggles); the default is the space.
+ */
 export function publishFromRequest(
-  c: Context,
+  c: Context<SpaceEnv>,
   spaceId: string,
-  topics: RealtimeTopic[]
+  topics: RealtimeTopic[],
+  audience: "space" | "actor" = "space"
 ) {
+  const actorId = c.var.user.id
   return publishChange({
     spaceId,
     topics,
     origin: parseOrigin(c.req.header(ORIGIN_HEADER)),
+    actorId,
+    userId: audience === "actor" ? actorId : undefined,
   })
 }
