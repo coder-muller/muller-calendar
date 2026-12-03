@@ -5,7 +5,7 @@
   "scripts": {
     "build": "turbo build",
     "dev": "turbo dev",
-    "dev:emails": "mkdir -p .dev && touch .dev/emails.log && tail -n 100 -F .dev/emails.log",
+    "dev:emails": "mkdir -p -m 700 .dev && touch .dev/emails.log && chmod 600 .dev/emails.log && tail -n 100 -F .dev/emails.log",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "test": "turbo test",
