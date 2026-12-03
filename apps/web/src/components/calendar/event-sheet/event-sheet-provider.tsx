@@ -105,8 +105,8 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
 
 export function EventSheetProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars()
-  const create = useCreateEvent()
-  const update = useUpdateEvent()
+  const { mutateAsync: createEvent } = useCreateEvent()
+  const { mutateAsync: updateEvent } = useUpdateEvent()
 
   const [open, setOpen] = useState(false)
   const [content, setContent] = useState<Content | null>(null)
@@ -226,9 +226,9 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       if (restoring.current.has(undo)) return
       restoring.current.add(undo)
       try {
-        if (undo.kind === "create") await create.mutateAsync(undo.input)
+        if (undo.kind === "create") await createEvent(undo.input)
         else {
-          await update.mutateAsync({
+          await updateEvent({
             ...undo.input,
             id: undo.id,
             eventId: undo.eventId,
@@ -244,7 +244,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         )
       }
     },
-    [create, update]
+    [createEvent, updateEvent]
   )
 
   const draftColor = useMemo<CalendarColor | null>(() => {
