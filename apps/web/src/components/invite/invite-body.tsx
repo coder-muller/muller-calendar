@@ -320,7 +320,8 @@ function Answer({
   onJoined: (spaceName: string) => void
 }) {
   const queryClient = useQueryClient()
-  const accept = useAcceptInvitation()
+  // Activating right after refreshes once; accepting need not refresh too.
+  const accept = useAcceptInvitation({ refresh: false })
   const activate = useSetActiveSpace()
   const reject = useRejectInvitation()
   const [accepting, setAccepting] = useState(false)

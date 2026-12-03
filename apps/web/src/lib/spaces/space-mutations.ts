@@ -79,9 +79,13 @@ export function useSetActiveSpace() {
 /**
  * Accepts an invitation from the inbox or the invite page. The server only
  * activates the new space when I had none, so use `useSetActiveSpace` for
- * "Abrir espaço".
+ * "Abrir espaço". A caller that activates the space right after passes
+ * `refresh: false`, so the guards and queries refresh once (in the
+ * activation) instead of twice.
  */
-export function useAcceptInvitation() {
+export function useAcceptInvitation({
+  refresh: refreshAfter = true,
+}: { refresh?: boolean } = {}) {
   const refresh = useRefreshSpaces()
 
   return useMutation({
@@ -91,7 +95,7 @@ export function useAcceptInvitation() {
           invitationId: input.invitationId,
         })
       ),
-    onSuccess: () => refresh(),
+    onSuccess: () => (refreshAfter ? refresh() : undefined),
   })
 }
 
