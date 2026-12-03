@@ -1,0 +1,491 @@
+import { and, eq, gte, inArray } from "drizzle-orm"
+
+import { events } from "../db/schema"
+import { ApiError } from "../http/errors"
+import type { Executor } from "../spaces/db"
+import {
+  isOccurrence,
+  MAXIMUM_EXDATES,
+  sameRule,
+  seriesEndsAt,
+  type RecurrenceRule,
+} from "./recurrence"
+import {
+  changedContent,
+  hasExdate,
+  movedStart,
+  occurrenceDuration,
+  planScope,
+  remainingRule,
+  resolveSeriesColumns,
+  sameSchedule,
+  seriesDto,
+  seriesInputOf,
+  splitExdates,
+  truncatedRule,
+  withExdate,
+  withoutExdate,
+  type Content,
+  type SeriesDto,
+  type SeriesScope,
+} from "./series"
+
+export const eventColumns = {
+  id: events.id,
+  organizationId: events.organizationId,
+  calendarId: events.calendarId,
+  title: events.title,
+  description: events.description,
+  allDay: events.allDay,
+  links: events.links,
+  startsAt: events.startsAt,
+  endsAt: events.endsAt,
+  createdBy: events.createdBy,
+  recurrence: events.recurrence,
+  timeZone: events.timeZone,
+  exdates: events.exdates,
+  seriesId: events.seriesId,
+  originalStart: events.originalStart,
+}
+
+export type EventRow = Pick<
+  typeof events.$inferSelect,
+  keyof typeof eventColumns
+>
+
+/** The row of a whole series (its first occurrence plus the rule). */
+export type MasterRow = EventRow & { recurrence: RecurrenceRule }
+
+export function isMaster(row: EventRow): row is MasterRow {
+  return row.recurrence !== null
+}
+
+/** What a body says about an event, once validated. */
+type EventValues = {
+  title: string
+  description: string | null
+  allDay: boolean
+  links: string[]
+  startsAt: Date
+  endsAt: Date
+}
+
+/** What a write answers with: the edited occurrence (or single event). */
+export type Edited = { row: EventRow; series: SeriesDto | null }
+
+function contentOf(row: {
+  calendarId: string
+  title: string
+  description: string | null
+  links: string[]
+}): Content {
+  return {
+    calendarId: row.calendarId,
+    title: row.title,
+    description: row.description,
+    links: row.links,
+  }
+}
+
+function outOfRange() {
+  return new ApiError(
+    400,
+    "INVALID_TIME",
+    "The event leaves the supported dates"
+  )
+}
+
+function invalidOccurrence(): never {
+  throw new ApiError(
+    400,
+    "INVALID_OCCURRENCE",
+    "Not an occurrence of the series"
+  )
+}
+
+/** The occurrence a scoped request names, which must really exist. */
+function requireOccurrence(
+  master: MasterRow,
+  occurrence: Date | undefined
+): Date {
+  if (
+    !occurrence ||
+    Number.isNaN(occurrence.getTime()) ||
+    !isOccurrence(seriesInputOf(master), occurrence)
+  ) {
+    return invalidOccurrence()
+  }
+  return occurrence
+}
+
+export function requireScope(scope: SeriesScope | undefined): SeriesScope {
+  if (!scope) {
+    throw new ApiError(400, "INVALID_INPUT", "scope is required for a series")
+  }
+  return scope
+}
+
+/** An occurrence as the wire shows it: its override, or the generated one. */
+async function presentOccurrence(
+  executor: Executor,
+  master: MasterRow,
+  occurrence: Date
+): Promise<Edited & { series: SeriesDto }> {
+  const [override] = await executor
+    .select(eventColumns)
+    .from(events)
+    .where(
+      and(eq(events.seriesId, master.id), eq(events.originalStart, occurrence))
+    )
+    .limit(1)
+  if (override) {
+    return { row: override, series: seriesDto(master, occurrence, true) }
+  }
+  return {
+    row: {
+      ...master,
+      startsAt: occurrence,
+      endsAt: new Date(occurrence.getTime() + occurrenceDuration(master)),
+    },
+    series: seriesDto(master, occurrence, false),
+  }
+}
+
+function updateMaster(
+  executor: Executor,
+  id: string,
+  set: Partial<typeof events.$inferInsert>
+) {
+  return executor
+    .update(events)
+    .set(set)
+    .where(eq(events.id, id))
+    .returning(eventColumns)
+}
+
+function asMaster(row: EventRow | undefined): MasterRow {
+  if (!row || !isMaster(row)) throw new Error("Series was not written")
+  return row
+}
+
+type EditInput = {
+  master: MasterRow
+  /** Calendar the event ends up in (already checked for access). */
+  calendarId: string
+  values: EventValues
+  /** Undefined keeps the series' rule; null collapses it to one event. */
+  rule: RecurrenceRule | null | undefined
+  timeZone: string | undefined
+  scope: SeriesScope
+  occurrence: Date
+}
+
+/**
+ * Edits an occurrence, the ones after it, or the whole series. Run inside
+ * the transaction that locked `master`.
+ */
+export async function editSeries(
+  tx: Executor,
+  request: Omit<EditInput, "occurrence"> & { occurrence: Date | undefined }
+): Promise<Edited> {
+  const occurrence = requireOccurrence(request.master, request.occurrence)
+  const input = { ...request, occurrence }
+  const isFirst = occurrence.getTime() === input.master.startsAt.getTime()
+  switch (planScope(input.scope, isFirst)) {
+    case "this":
+      return editThis(tx, input)
+    case "all":
+      return editAll(tx, input)
+    default:
+      return editFollowing(tx, input)
+  }
+}
+
+async function editThis(tx: Executor, input: EditInput): Promise<Edited> {
+  const { master, values, occurrence } = input
+  if (
+    input.calendarId !== master.calendarId ||
+    (input.rule !== undefined && !sameRule(input.rule, master.recurrence))
+  ) {
+    throw new ApiError(
+      400,
+      "SCOPE_NOT_ALLOWED",
+      "Only the series can change its calendar or rule"
+    )
+  }
+
+  const stored = {
+    organizationId: master.organizationId,
+    calendarId: master.calendarId,
+    createdBy: master.createdBy,
+    ...values,
+  }
+  await tx
+    .insert(events)
+    .values({
+      id: crypto.randomUUID(),
+      ...stored,
+      seriesId: master.id,
+      originalStart: occurrence,
+    })
+    .onConflictDoUpdate({
+      target: [events.seriesId, events.originalStart],
+      set: { ...stored, updatedAt: new Date() },
+    })
+
+  // Editing a cancelled occurrence brings it back.
+  let current = master
+  if (hasExdate(master.exdates, occurrence)) {
+    current = asMaster(
+      (
+        await updateMaster(tx, master.id, {
+          exdates: withoutExdate(master.exdates, occurrence),
+        })
+      )[0]
+    )
+  }
+  return presentOccurrence(tx, current, occurrence)
+}
+
+/** Keeps the series' zone when its times stay put, so travelling never shifts it. */
+function pickZone(input: EditInput, startsAt: Date, endsAt: Date) {
+  const { master, values } = input
+  const kept =
+    values.allDay === master.allDay &&
+    startsAt.getTime() === input.occurrence.getTime() &&
+    endsAt.getTime() - startsAt.getTime() === occurrenceDuration(master)
+  return kept
+    ? (master.timeZone ?? input.timeZone)
+    : (input.timeZone ?? master.timeZone)
+}
+
+async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
+  const { master, values, occurrence } = input
+  const rule = input.rule === undefined ? master.recurrence : input.rule
+
+  // Master and occurrence share a zone for the "did it move" question.
+  const inFrame = movedStart({
+    master,
+    occurrence,
+    next: { ...values, timeZone: master.timeZone },
+  })
+  if (!inFrame) throw outOfRange()
+  const zone = pickZone(input, values.startsAt, values.endsAt)
+  const moved =
+    zone === master.timeZone
+      ? inFrame
+      : movedStart({
+          master,
+          occurrence,
+          next: { ...values, timeZone: zone ?? null },
+        })
+  if (!moved) throw outOfRange()
+
+  const times = { allDay: values.allDay, ...moved }
+  const columns = resolveSeriesColumns(times, rule, zone)
+  if (!columns.ok) {
+    throw new ApiError(400, columns.reason, "A timed series needs a time zone")
+  }
+
+  const keep =
+    rule !== null &&
+    sameSchedule(
+      { ...master, rule: master.recurrence },
+      { ...times, timeZone: columns.timeZone, rule }
+    )
+
+  const content: Content = {
+    calendarId: input.calendarId,
+    title: values.title,
+    description: values.description,
+    links: values.links,
+  }
+  const changes = changedContent(contentOf(master), content)
+  if (keep) {
+    if (Object.keys(changes).length > 0) {
+      await tx.update(events).set(changes).where(eq(events.seriesId, master.id))
+    }
+  } else {
+    await tx.delete(events).where(eq(events.seriesId, master.id))
+  }
+
+  const [row] = await updateMaster(tx, master.id, {
+    ...content,
+    allDay: values.allDay,
+    ...moved,
+    recurrence: columns.recurrence,
+    timeZone: columns.timeZone,
+    recurrenceEndsAt: columns.recurrenceEndsAt,
+    exdates: keep ? master.exdates : [],
+  })
+  if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
+  if (!isMaster(row)) return { row, series: null }
+
+  // The edited occurrence moved with the master; fall back to the first one
+  // when a changed rule no longer includes it.
+  const next = isOccurrence(seriesInputOf(row), moved.startsAt)
+    ? moved.startsAt
+    : row.startsAt
+  return presentOccurrence(tx, row, next)
+}
+
+async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
+  const { master, values, occurrence } = input
+  const rule = input.rule === undefined ? master.recurrence : input.rule
+  const oldSeries = seriesInputOf(master)
+
+  const zone = pickZone(input, values.startsAt, values.endsAt)
+
+  // The rule it continues with: a count only has what is left of it.
+  const keepsRule = rule !== null && sameRule(rule, master.recurrence)
+  const newRule = keepsRule ? remainingRule(oldSeries, occurrence) : rule
+  const newColumns = resolveSeriesColumns(values, newRule, zone)
+  if (!newColumns.ok) {
+    throw new ApiError(
+      400,
+      newColumns.reason,
+      "A timed series needs a time zone"
+    )
+  }
+
+  // Exceptions at or after the split follow the new series only when its
+  // occurrences are the same instants as before.
+  const keep =
+    rule !== null &&
+    sameSchedule(
+      {
+        allDay: master.allDay,
+        startsAt: occurrence,
+        endsAt: new Date(occurrence.getTime() + occurrenceDuration(master)),
+        timeZone: master.timeZone,
+        rule: master.recurrence,
+      },
+      { ...values, timeZone: newColumns.timeZone, rule }
+    )
+
+  const { before, after } = splitExdates(master.exdates, occurrence)
+  const oldRule = truncatedRule(oldSeries, occurrence)
+  await updateMaster(tx, master.id, {
+    recurrence: oldRule,
+    recurrenceEndsAt: seriesEndsAt({ ...oldSeries, rule: oldRule }),
+    exdates: before,
+  })
+
+  const content: Content = {
+    calendarId: input.calendarId,
+    title: values.title,
+    description: values.description,
+    links: values.links,
+  }
+  const [created] = await tx
+    .insert(events)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId: master.organizationId,
+      createdBy: master.createdBy,
+      ...content,
+      allDay: values.allDay,
+      startsAt: values.startsAt,
+      endsAt: values.endsAt,
+      recurrence: newColumns.recurrence,
+      timeZone: newColumns.timeZone,
+      recurrenceEndsAt: newColumns.recurrenceEndsAt,
+      exdates: keep ? after : [],
+    })
+    .returning(eventColumns)
+  if (!created) throw new Error("Event was not created")
+
+  const later = and(
+    eq(events.seriesId, master.id),
+    gte(events.originalStart, occurrence)
+  )
+  if (keep) {
+    const changes = changedContent(contentOf(master), content)
+    await tx
+      .update(events)
+      .set({ ...changes, seriesId: created.id })
+      .where(later)
+  } else {
+    await tx.delete(events).where(later)
+  }
+
+  if (!isMaster(created)) return { row: created, series: null }
+  return presentOccurrence(tx, created, created.startsAt)
+}
+
+type DeleteInput = {
+  master: MasterRow
+  scope: SeriesScope
+  occurrence: Date | undefined
+}
+
+/** Deletes an occurrence, the ones after it, or the whole series. */
+export async function deleteSeries(tx: Executor, input: DeleteInput) {
+  const { master, scope } = input
+  if (scope === "all") {
+    await tx.delete(events).where(eq(events.id, master.id))
+    return
+  }
+
+  const occurrence = requireOccurrence(master, input.occurrence)
+  const isFirst = occurrence.getTime() === master.startsAt.getTime()
+  if (planScope(scope, isFirst) === "all") {
+    await tx.delete(events).where(eq(events.id, master.id))
+    return
+  }
+
+  if (scope === "this") {
+    if (
+      !hasExdate(master.exdates, occurrence) &&
+      master.exdates.length >= MAXIMUM_EXDATES
+    ) {
+      throw new ApiError(
+        409,
+        "TOO_MANY_EXCEPTIONS",
+        "Too many removed occurrences in this series"
+      )
+    }
+    await tx
+      .delete(events)
+      .where(
+        and(
+          eq(events.seriesId, master.id),
+          eq(events.originalStart, occurrence)
+        )
+      )
+    await updateMaster(tx, master.id, {
+      exdates: withExdate(master.exdates, occurrence),
+    })
+    return
+  }
+
+  const series = seriesInputOf(master)
+  const rule = truncatedRule(series, occurrence)
+  await updateMaster(tx, master.id, {
+    recurrence: rule,
+    recurrenceEndsAt: seriesEndsAt({ ...series, rule }),
+    exdates: splitExdates(master.exdates, occurrence).before,
+  })
+  await tx
+    .delete(events)
+    .where(
+      and(eq(events.seriesId, master.id), gte(events.originalStart, occurrence))
+    )
+}
+
+/** Original starts that have an override, per series. */
+export async function overrideStarts(executor: Executor, seriesIds: string[]) {
+  const starts = new Map<string, Set<number>>()
+  if (seriesIds.length === 0) return starts
+  const rows = await executor
+    .select({ seriesId: events.seriesId, originalStart: events.originalStart })
+    .from(events)
+    .where(inArray(events.seriesId, seriesIds))
+  for (const row of rows) {
+    if (!row.seriesId || !row.originalStart) continue
+    const set = starts.get(row.seriesId) ?? new Set<number>()
+    set.add(row.originalStart.getTime())
+    starts.set(row.seriesId, set)
+  }
+  return starts
+}
