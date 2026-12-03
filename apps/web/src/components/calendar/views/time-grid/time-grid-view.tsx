@@ -13,7 +13,6 @@ import { useReducedMotion } from "motion/react"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { useEventSheet } from "@/components/calendar/event-sheet/event-sheet-provider"
-import { apiErrorMessage } from "@/lib/api"
 import {
   addDays,
   differenceInMinutes,
@@ -24,9 +23,7 @@ import {
   toDateKey,
 } from "@/lib/calendar/dates"
 import { isLaneItem, layoutDay, layoutLanes } from "@/lib/calendar/layout"
-import { useUpdateEvent } from "@/lib/calendar/mutations"
 import type { VisibleEvent } from "@/lib/calendar/types"
-import { toast } from "@/lib/toast"
 
 import { AllDayStrip, type AllDayDraft } from "./all-day-strip"
 import { DayColumn } from "./day-column"
@@ -39,6 +36,7 @@ import { NowLine } from "./now-line"
 import { TimeGridHeader } from "./time-grid-header"
 import { useTodayKey } from "./use-clock"
 import { useEventDnd } from "./use-event-dnd"
+import { useMoveEvent } from "../use-move-event"
 import { useGridGestures } from "./use-grid-gestures"
 
 /**
@@ -91,7 +89,7 @@ export function TimeGridView({
     sheetRef.current = sheet
   })
 
-  const { mutate: updateEvent } = useUpdateEvent()
+  const moveEvent = useMoveEvent("Não foi possível atualizar o evento.")
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -152,28 +150,10 @@ export function TimeGridView({
     []
   )
   const commit = useCallback(
-    (event: VisibleEvent, start: Date, end: Date) =>
-      updateEvent(
-        {
-          id: event.id,
-          eventId: event.eventId,
-          recurrence: event.series?.rule ?? null,
-          calendarId: event.calendarId,
-          title: event.title,
-          description: event.description ?? "",
-          allDay: event.allDay,
-          links: event.links,
-          start,
-          end,
-        },
-        {
-          onError: (error) =>
-            toast.error(
-              apiErrorMessage(error, "Não foi possível atualizar o evento.")
-            ),
-        }
-      ),
-    [updateEvent]
+    (event: VisibleEvent, start: Date, end: Date) => {
+      void moveEvent(event, start, end)
+    },
+    [moveEvent]
   )
 
   const reduce = useReducedMotion() ?? false

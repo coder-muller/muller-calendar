@@ -11,6 +11,7 @@ import type { CSSProperties } from "react"
 
 import { calendarColorStyle } from "@/lib/calendar/colors"
 
+import { RepeatGlyph } from "../repeat-glyph"
 import { formatItemTime, itemsForDay } from "./month-items"
 import type { MonthItem } from "./month-items"
 
@@ -99,6 +100,7 @@ export function DayMorePopover({
                       className="size-3.5 shrink-0 text-muted-foreground"
                     />
                   ) : null}
+                  {item.repeats ? <RepeatGlyph className="size-3.5" /> : null}
                   <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
                     {formatItemTime(item, day)}
                   </span>

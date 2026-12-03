@@ -8,6 +8,8 @@ import type { TimedPlacement } from "@/lib/calendar/layout"
 import { primaryMeetingLink } from "@/lib/calendar/links"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
+import { RepeatGlyph } from "../repeat-glyph"
+
 /**
  * From this many side-by-side columns on, blocks stop sharing the width
  * equally and cascade like Google Calendar: each one is wider than its slot
@@ -82,6 +84,7 @@ export function EventCardBody({
   const style = calendarColorStyle(event.calendar.color)
   const isPrivate = event.calendar.visibility === "private"
   const hasMeeting = Boolean(primaryMeetingLink(event.links))
+  const repeats = event.series !== null
   const title = event.title.trim() || "Sem título"
   const oneLine = minutes < ONE_LINE_MINUTES
   // Narrow cells (week on a phone, or crowded columns) read best title-only.
@@ -119,7 +122,7 @@ export function EventCardBody({
             {formatTime(event.start)}
           </span>
         )}
-        {!oneLine && (isPrivate || hasMeeting) && (
+        {!oneLine && (isPrivate || hasMeeting || repeats) && (
           <span
             className={cn(
               "flex shrink-0 items-center gap-0.5 text-muted-foreground",
@@ -130,6 +133,7 @@ export function EventCardBody({
             {hasMeeting && (
               <IconVideo aria-label="Videochamada" className="size-3" />
             )}
+            {repeats && <RepeatGlyph />}
           </span>
         )}
       </span>

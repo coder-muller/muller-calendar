@@ -6,6 +6,7 @@ import type { CSSProperties } from "react"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { formatTime, toDateKey } from "@/lib/calendar/dates"
 
+import { RepeatGlyph } from "../repeat-glyph"
 import { useMonthDrag } from "./month-drag"
 import { itemTooltip } from "./month-items"
 import type { MonthItem } from "./month-items"
@@ -64,6 +65,7 @@ function CardFace({ item, bar, continuesBefore }: CardShape) {
           className="size-3 shrink-0 text-muted-foreground"
         />
       ) : null}
+      {item.repeats ? <RepeatGlyph /> : null}
       {showTime ? (
         <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
           {formatTime(item.start)}
