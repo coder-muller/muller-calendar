@@ -107,7 +107,8 @@ export function InvitationsStep({
                     <span className="truncate text-sm font-medium">
                       {invitation.space.name}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    {/* Wraps instead of truncating, so the expiry stays readable. */}
+                    <span className="text-xs text-pretty text-muted-foreground">
                       {invitation.roleLabel}
                       <span aria-hidden> · </span>
                       <span className="sr-only">, </span>

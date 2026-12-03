@@ -27,7 +27,7 @@ import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { useSpaceRoles, useCurrentSpace } from "@/lib/spaces/queries"
 import { useInviteMembers } from "@/lib/spaces/member-mutations"
-import { inviteSchema } from "@/lib/spaces/schemas"
+import { inviteSchema, isValidEmail } from "@/lib/spaces/schemas"
 import type { InviteResult } from "@/lib/spaces/types"
 
 /** The default role of a new invitation: the one without any permission. */
@@ -78,7 +78,10 @@ export function InviteStep({
     defaultValues: { emails: initialEmails, role: DEFAULT_ROLE },
   })
   const { errors, isSubmitting } = form.formState
-  const count = useWatch({ control: form.control, name: "emails" }).length
+  // Only valid addresses become invitations, so only they are counted.
+  const count = useWatch({ control: form.control, name: "emails" }).filter(
+    isValidEmail
+  ).length
 
   async function onSubmit(values: z.output<typeof inviteSchema>) {
     try {

@@ -246,7 +246,8 @@ function ChangeEmailBody({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-11 rounded-lg sm:h-9"
+                  // Pulled left by its padding so the label lines up with the field.
+                  className="-ml-2.5 h-11 rounded-lg sm:h-9"
                   onClick={() =>
                     spent ? restartFromScratch() : go("email", -1)
                   }

@@ -24,7 +24,7 @@ import { EmailChipsInput } from "@/components/spaces/email-chips-input"
 import { RoleSelect } from "@/components/spaces/role-select"
 import { apiErrorMessage } from "@/lib/api"
 import { useInviteMembers } from "@/lib/spaces/member-mutations"
-import { inviteSchema } from "@/lib/spaces/schemas"
+import { inviteSchema, isValidEmail } from "@/lib/spaces/schemas"
 import type { InviteResult, InviteStatus, SpaceRole } from "@/lib/spaces/types"
 
 type Values = z.input<typeof inviteSchema>
@@ -260,7 +260,8 @@ function InviteBody({
     )
   }
 
-  const count = emails.length
+  // Only valid addresses become invitations, so only they are counted.
+  const count = emails.filter(isValidEmail).length
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
