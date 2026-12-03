@@ -189,12 +189,14 @@ export function TimeField({
         onChange={(event) => {
           const text = maskTimeInput(event.target.value)
           setEditing(text)
+          // Opened first: opening highlights the saved time, and what is
+          // typed must win over it.
+          openList()
           const parsed = parseTimeInput(text)
           if (parsed !== null) {
             scrollRef.current = "center"
             setActive(nearest(options, parsed))
           }
-          if (!open) openList()
         }}
         onBlur={() => {
           commitTyped()
