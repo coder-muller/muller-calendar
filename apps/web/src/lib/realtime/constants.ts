@@ -7,7 +7,19 @@ export const COALESCE_MS = 200
 /** While the stream is down, calendars and events refetch this often. */
 export const POLL_MS = 30_000
 
-/** Reconnect delay for a stream the browser gave up on (401/409/503). */
+/** The server sends a `ping` frame this often. */
+export const HEARTBEAT_MS = 25_000
+
+/** Two heartbeats plus slack with no frame at all: the stream is dead. */
+export const STALE_MS = 2 * HEARTBEAT_MS + 5_000
+
+/** How often the watchdog checks for silence. */
+export const WATCHDOG_TICK_MS = 5_000
+
+/** A tab hidden longer than this reconnects and resyncs when shown again. */
+export const HIDDEN_RECONNECT_MS = 60_000
+
+/** Reconnect delay (exponential, jittered) for a stream that was closed by hand. */
 export const RECONNECT_BASE_MS = 5_000
 export const RECONNECT_MAX_MS = 120_000
 
