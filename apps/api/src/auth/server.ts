@@ -45,6 +45,7 @@ import {
   rememberActiveSpace,
   restoreActiveSpace,
 } from "./keep-active-space"
+import { checkUserImage, USER_IMAGE_PATHS } from "./image-url"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
 
@@ -180,6 +181,11 @@ function createAuth() {
               (body as Record<string, unknown>)
             : undefined
 
+        // Checked first: sign-up sets a password and may carry an image too.
+        const imagePatch = USER_IMAGE_PATHS.has(ctx.path)
+          ? checkUserImage(record)
+          : undefined
+
         const field = NEW_PASSWORD_FIELDS[ctx.path]
         if (field) {
           const value = record?.[field]
@@ -189,8 +195,10 @@ function createAuth() {
               message: "Password needs an uppercase letter and a digit",
             })
           }
-          return undefined
+          return imagePatch ? { context: { body: imagePatch } } : undefined
         }
+
+        if (imagePatch) return { context: { body: imagePatch } }
 
         if (ctx.path === "/organization/create") {
           validateSpaceFields(record)
