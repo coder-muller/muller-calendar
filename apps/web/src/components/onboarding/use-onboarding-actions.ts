@@ -114,7 +114,7 @@ export function useFinishOnboarding() {
 
   return async () => {
     invalidateSession()
-    await navigate({ to: "/app", replace: true })
+    await navigate({ to: "/calendar", replace: true })
     await refresh()
   }
 }

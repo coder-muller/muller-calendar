@@ -40,6 +40,6 @@ export async function requireRolesAccess(spaceId: string | null) {
   }
 
   if (!can(current.me, "ac", "read")) {
-    throw redirect({ to: "/app", replace: true })
+    throw redirect({ to: "/calendar", replace: true })
   }
 }

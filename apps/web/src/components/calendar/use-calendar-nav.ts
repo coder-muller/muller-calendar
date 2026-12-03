@@ -71,10 +71,10 @@ export function useToday(): Date {
  * the month it was opened from. Stepping through PERIODS (‹ › Hoje, a day of
  * the mini month, shortcuts) replaces the entry, so twenty "next week"
  * presses do not need twenty Backs. The defaults (week, today) are left out
- * of the URL, so `/app` is always "now".
+ * of the URL, so `/calendar` is always "now".
  */
 export function useCalendarNav(): CalendarNav {
-  const search = useSearch({ from: "/_authed/_shell/app" })
+  const search = useSearch({ from: "/_authed/_shell/calendar" })
   const navigate = useNavigate()
   const today = useToday()
   const compact = useCompactWeek()
@@ -113,7 +113,7 @@ export function useCalendarNav(): CalendarNav {
   const commit = useCallback(
     (nextView: CalendarView, nextDate: Date) => {
       void navigate({
-        to: "/app",
+        to: "/calendar",
         search: {
           view: nextView === DEFAULT_VIEW ? undefined : nextView,
           date: isSameDay(nextDate, today) ? undefined : toDateKey(nextDate),

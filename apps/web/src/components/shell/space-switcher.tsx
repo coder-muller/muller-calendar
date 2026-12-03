@@ -55,7 +55,7 @@ export function SpaceSwitcher() {
 
     try {
       await setActive.mutateAsync({ spaceId })
-      await navigate({ to: "/app" })
+      await navigate({ to: "/calendar" })
     } catch (error) {
       toast.error(
         apiErrorMessage(

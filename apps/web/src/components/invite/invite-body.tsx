@@ -207,7 +207,7 @@ export function InviteBody({
               : "Você já pode abrir o espaço."
           }
         >
-          <LinkButton render={<Link to="/app" />}>Abrir o app</LinkButton>
+          <LinkButton render={<Link to="/calendar" />}>Abrir o app</LinkButton>
         </Notice>
       )
     case "rejected":
@@ -488,7 +488,7 @@ function WrongAccount({
         Entrar com outra conta
       </SubmitButton>
       <p className="pt-1 text-center">
-        <AuthTextButton onClick={() => void navigate({ to: "/app" })}>
+        <AuthTextButton onClick={() => void navigate({ to: "/calendar" })}>
           Voltar ao app
         </AuthTextButton>
       </p>

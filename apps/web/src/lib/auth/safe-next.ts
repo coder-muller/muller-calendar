@@ -1,5 +1,5 @@
 /** Where a signed-in user lands when no `next` was given. */
-export const DEFAULT_AFTER_SIGN_IN = "/app"
+export const DEFAULT_AFTER_SIGN_IN = "/calendar"
 
 const MAX_NEXT_LENGTH = 512
 
