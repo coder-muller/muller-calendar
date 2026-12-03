@@ -532,7 +532,11 @@ function* walk(plan: Plan, fromPeriod: number): Generator<Step> {
       if (plan.count !== null && index >= plan.count) return
       // `until` never removes the first occurrence.
       if (index > 0 && plan.untilDay !== null && day > plan.untilDay) return
-      yield { start: plan.instantOf(day), index }
+      const start = plan.instantOf(day)
+      // A zone that skipped this whole local day (Samoa, 2011-12-30) would
+      // shift it onto the next one and repeat that instant. The day keeps
+      // its index, so fast-forwarded walks still agree on numbering.
+      if (index === 0 || plan.localDayOf(start) === day) yield { start, index }
       index++
     }
   }
