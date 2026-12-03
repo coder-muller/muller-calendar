@@ -25,7 +25,7 @@ export const ITEM_GAP = 2
 export const CELL_PADDING = 4
 
 const CELL_BASE =
-  "absolute inset-0 transition-colors duration-150 ease-[var(--ease-out-strong)] outline-none"
+  "absolute inset-0 transition-colors duration-150 ease-[var(--ease-out-strong)] outline-none select-none"
 const CELL_IN_MONTH =
   "bg-[color-mix(in_oklch,var(--muted)_45%,var(--background))] hover:bg-[color-mix(in_oklch,var(--muted)_80%,var(--background))]"
 const CELL_OUT_MONTH =
@@ -209,8 +209,8 @@ function DayCellSurface({
       <button
         type="button"
         tabIndex={-1}
-        aria-label={`Novo evento em ${formatDayLong(day)}`}
-        onClick={() => onCreateAllDay(day)}
+        aria-label={`Clique duas vezes para criar um evento em ${formatDayLong(day)}`}
+        onDoubleClick={() => onCreateAllDay(day)}
         className={cn(
           CELL_BASE,
           inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
