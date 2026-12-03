@@ -166,9 +166,9 @@ export function SettingsLayout() {
 
       <div
         key={pathname}
-        // Pages sit on the aside's edge (not centered in the leftover space),
-        // so the eye goes nav → page without crossing a gap.
-        className="min-w-0 flex-1 animate-quiet-fade px-4 py-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] *:mx-0 md:px-12 md:py-10"
+        // The page column (PageContainer, 768px) centers in the space beside
+        // the aside, so wide screens keep it balanced instead of flush left.
+        className="min-w-0 flex-1 animate-quiet-fade px-4 py-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] md:px-10 md:py-10"
       >
         <Outlet />
       </div>
