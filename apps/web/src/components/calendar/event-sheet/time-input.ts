@@ -22,10 +22,15 @@ function toMinutes(hours: number, minutes: number): number | null {
  * a first digit of 3-9 is a single-digit hour ("9" is "09"), an hour above 23
  * or a first minute digit above 5 is dropped, and the colon only shows up
  * once a minute digit exists, so Backspace never fights a trailing ":".
+ * A typed separator ends the hour: "1:30" is 01:30, not 13:0.
  */
 export function maskTimeInput(raw: string): string {
+  const separated = /^(\d{1,2})[^\d]+(.*)$/.exec(raw.trim())
+  const source = separated
+    ? `${separated[1]?.padStart(2, "0")}${separated[2]}`
+    : raw
   const digits: number[] = []
-  for (const char of raw.replace(/\D/g, "")) {
+  for (const char of source.replace(/\D/g, "")) {
     if (digits.length === 4) break
     const digit = Number(char)
     if (digits.length === 0 && digit > 2) digits.push(0)

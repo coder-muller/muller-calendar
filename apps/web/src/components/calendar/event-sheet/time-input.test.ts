@@ -20,11 +20,22 @@ describe("maskTimeInput", () => {
     ["09:", "09"],
     ["093", "09:3"],
     ["123456", "12:34"],
+    ["1:30", "01:30"],
+    ["1:", "01"],
+    ["0:3", "00:3"],
+    ["1h30", "01:30"],
+    ["13:0", "13:0"],
     ["abc", ""],
     ["", ""],
   ])("%j -> %j", (raw, expected) => {
     expect(maskTimeInput(raw)).toBe(expected)
   })
+})
+
+test("typing a one-digit hour then a colon keeps the hour", () => {
+  let field = ""
+  for (const key of "1:30") field = maskTimeInput(field + key)
+  expect(field).toBe("01:30")
 })
 
 describe("parseTimeInput", () => {
