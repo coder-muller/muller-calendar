@@ -1,12 +1,14 @@
 import { memo } from "react"
+import { useDroppable } from "@dnd-kit/core"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { formatDayLong, isWeekend } from "@/lib/calendar/dates"
+import { formatDayLong, isWeekend, toDateKey } from "@/lib/calendar/dates"
 import type { TimedPlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
 import { EventBlock } from "./event-block"
+import { dayDroppableId } from "./use-event-dnd"
 
 /**
  * One day of the grid: its weekend hatch and its event blocks. Memoized per
@@ -20,6 +22,10 @@ export const DayColumn = memo(function DayColumn({
   today,
   activeEventId,
   draggingId,
+  landing,
+  resizeId,
+  resizeHeight,
+  reduce,
   onOpenEvent,
 }: {
   day: Date
@@ -27,11 +33,22 @@ export const DayColumn = memo(function DayColumn({
   compact: boolean
   today: boolean
   activeEventId: string | null
+  /** The event being moved: its block waits as a placeholder. */
   draggingId: string | null
+  /** Released, and the lifted card is still settling. */
+  landing: boolean
+  /** The event whose bottom edge is being dragged, and its pixel height. */
+  resizeId: string | null
+  resizeHeight: number | null
+  reduce: boolean
   onOpenEvent: (event: VisibleEvent) => void
 }) {
+  const { setNodeRef } = useDroppable({ id: dayDroppableId(day) })
+
   return (
     <div
+      ref={setNodeRef}
+      data-day={toDateKey(day)}
       // A named group per day lets a screen reader walk the events day by day.
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="group"
@@ -53,7 +70,15 @@ export const DayColumn = memo(function DayColumn({
           placement={placement}
           compact={compact}
           active={placement.item.id === activeEventId}
-          dragging={placement.item.id === draggingId}
+          dragPhase={
+            placement.item.id === draggingId
+              ? landing
+                ? "landing"
+                : "active"
+              : null
+          }
+          resizeHeight={placement.item.id === resizeId ? resizeHeight : null}
+          reduce={reduce}
           onOpen={onOpenEvent}
         />
       ))}

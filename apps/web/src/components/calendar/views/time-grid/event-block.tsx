@@ -1,163 +1,207 @@
-import { memo, type CSSProperties } from "react"
-import { IconLock, IconVideo } from "@tabler/icons-react"
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { useDraggable } from "@dnd-kit/core"
+import { animate, m, useMotionValue, type MotionStyle } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
 import { calendarColorStyle } from "@/lib/calendar/colors"
-import { formatTime, formatTimeRange } from "@/lib/calendar/dates"
+import { formatTime } from "@/lib/calendar/dates"
 import type { TimedPlacement } from "@/lib/calendar/layout"
-import { primaryMeetingLink } from "@/lib/calendar/links"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
+import { cardPadding, EventCardBody, placementBox } from "./event-card"
 import { minutesToCss } from "./geometry"
+import { RESIZE_SPRING, springOr } from "./springs"
 
-/**
- * From this many side-by-side columns on, blocks stop sharing the width
- * equally and cascade like Google Calendar: each one is wider than its slot
- * and the later ones sit on top, so titles stay readable even with 6+
- * simultaneous events. `CASCADE_WIDTH` is the width of the last block, in
- * slots.
- */
-const CASCADE_FROM = 3
-const CASCADE_WIDTH = 2
-/** Under this many minutes the block is one line: title and start time. */
-const ONE_LINE_MINUTES = 35
-const TWO_LINES_MINUTES = 55
+export const RESIZE_PREFIX = "resize:"
 
-function horizontalBox({
-  column,
-  columns,
-  span,
-}: TimedPlacement<VisibleEvent>) {
-  if (columns < CASCADE_FROM) {
-    return {
-      cascade: false,
-      left: `calc(${(column / columns) * 100}% + 1px)`,
-      width: `calc(${(span / columns) * 100}% - 2px)`,
-    }
-  }
-  const slot = 100 / (columns - 1 + CASCADE_WIDTH)
-  return {
-    cascade: true,
-    left: `calc(${column * slot}% + 1px)`,
-    width: `calc(${(span - 1 + CASCADE_WIDTH) * slot}% - 2px)`,
-  }
-}
+/** Where the block is in a move: the dashed placeholder, or hidden under the landing card. */
+type DragPhase = "active" | "landing"
 
-export const EventBlock = memo(function EventBlock({
-  placement,
-  compact,
-  active,
-  dragging,
-  onOpen,
-}: {
+type BlockProps = {
   placement: TimedPlacement<VisibleEvent>
-  /** Week view: narrow columns, so phones drop the time and the icons. */
   compact: boolean
   /** The event open in the sheet. */
   active: boolean
-  /** Being moved or resized: this is the faint outline of where it was. */
-  dragging: boolean
+  dragPhase: DragPhase | null
+  /** Pixel height while this block's bottom edge is being dragged. */
+  resizeHeight: number | null
+  reduce: boolean
   onOpen: (event: VisibleEvent) => void
-}) {
-  const { item: event, top, height, columns } = placement
-  const style = calendarColorStyle(event.calendar.color)
-  const box = horizontalBox(placement)
-  const isPrivate = event.calendar.visibility === "private"
-  const hasMeeting = Boolean(primaryMeetingLink(event.links))
-  const title = event.title.trim() || "Sem título"
-  const oneLine = height < ONE_LINE_MINUTES
-  const range = formatTimeRange(event.start, event.end)
-  // Narrow cells (week on a phone, or crowded columns) read best title-only.
-  const hideTime = compact && columns > 1
+}
+
+/**
+ * The block's bottom edge: a draggable of its own (`resize:<id>`). Nested in
+ * the block, it claims the press first, so the block's own move drag never
+ * starts from it. Not focusable: the keyboard moves the block instead.
+ */
+function ResizeHandle({ eventId }: { eventId: string }) {
+  const { setNodeRef, listeners } = useDraggable({
+    id: `${RESIZE_PREFIX}${eventId}`,
+  })
 
   return (
-    <button
+    <span
+      ref={setNodeRef}
+      aria-hidden
+      className="group/handle absolute inset-x-0 bottom-0 z-10 flex h-1.5 cursor-ns-resize items-end justify-center pointer-coarse:h-3"
+      {...listeners}
+    >
+      <span className="mb-px h-0.5 w-5 rounded-full bg-foreground/30 opacity-0 transition-opacity duration-150 group-hover/handle:opacity-100 pointer-coarse:opacity-60" />
+    </span>
+  )
+}
+
+type Dnd = ReturnType<typeof useDraggable>
+
+/** The button itself; `dnd` is present for editable events only. */
+function BlockButton({
+  placement,
+  compact,
+  active,
+  dragPhase,
+  resizeHeight,
+  reduce,
+  onOpen,
+  children,
+  dnd,
+}: BlockProps & { children: ReactNode; dnd?: Dnd }) {
+  const { item: event, top, height } = placement
+  const style = calendarColorStyle(event.calendar.color)
+  const box = placementBox(placement)
+  const title = event.title.trim() || "Sem título"
+
+  const elementRef = useRef<HTMLButtonElement | null>(null)
+  const setNodeRef = dnd?.setNodeRef
+  const setRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      elementRef.current = element
+      setNodeRef?.(element)
+    },
+    [setNodeRef]
+  )
+
+  // While the bottom edge is dragged, the height follows a spring that
+  // starts from the block's current height and keeps its velocity from one
+  // 15 minute step to the next.
+  const springHeight = useMotionValue(0)
+  const resizing = resizeHeight !== null
+  const [springing, setSpringing] = useState(false)
+  if (resizing !== springing) {
+    setSpringing(resizing)
+  }
+  const wasResizing = useRef(false)
+  useLayoutEffect(() => {
+    const element = elementRef.current
+    if (resizeHeight === null || !element) {
+      wasResizing.current = false
+      return undefined
+    }
+    if (!wasResizing.current) {
+      wasResizing.current = true
+      springHeight.jump(element.offsetHeight)
+    }
+    const controls = animate(
+      springHeight,
+      resizeHeight,
+      springOr(reduce, RESIZE_SPRING)
+    )
+    return () => controls.stop()
+  }, [resizeHeight, reduce, springHeight])
+
+  const blockStyle: MotionStyle & Record<`--${string}`, number> = {
+    "--z": placement.column + 1,
+    top: `calc(${minutesToCss(top)} + 1px)`,
+    height: springing ? springHeight : `calc(${minutesToCss(height)} - 2px)`,
+    left: `calc(${box.left * 100}% + 1px)`,
+    width: `calc(${box.width * 100}% - 2px)`,
+  }
+  // dnd-kit's attributes and handlers: plain DOM props, typed loosely.
+  const dndProps: Record<string, unknown> = {
+    ...dnd?.attributes,
+    ...dnd?.listeners,
+  }
+
+  return (
+    <m.button
+      ref={setRef}
       type="button"
       data-event-id={event.id}
       data-active={active || undefined}
+      data-dragging={dnd?.isDragging || undefined}
       aria-label={`${title}, ${formatTime(event.start)} a ${formatTime(event.end)}, ${event.calendar.name}`}
       onClick={() => onOpen(event)}
       className={cn(
-        "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none",
+        "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none [-webkit-touch-callout:none]",
         "transition-[transform,box-shadow,opacity] duration-150 ease-[var(--ease-out-strong)]",
         "hover:z-20 hover:shadow-md focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] data-active:z-20",
-        oneLine ? "justify-center py-0" : "py-1",
-        compact && "max-md:px-1",
+        cardPadding(height, compact),
         style.accent,
         placement.continuesBefore && "rounded-t-none",
         placement.continuesAfter && "rounded-b-none",
         active
           ? cn("shadow-md ring-2", style.ring)
           : box.cascade && "ring-1 ring-card",
-        dragging && "opacity-35"
+        dragPhase === "active" &&
+          "border-transparent bg-transparent shadow-none outline-1 -outline-offset-1 outline-foreground/30 outline-dashed hover:shadow-none active:scale-100 [&>*]:opacity-0",
+        dragPhase === "landing" && "opacity-0"
       )}
-      style={
-        {
-          "--z": placement.column + 1,
-          top: `calc(${minutesToCss(top)} + 1px)`,
-          height: `calc(${minutesToCss(height)} - 2px)`,
-          left: box.left,
-          width: box.width,
-        } as CSSProperties
-      }
+      style={blockStyle}
+      {...dndProps}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0 rounded-[inherit]",
-          style.soft
-        )}
+      {children}
+    </m.button>
+  )
+}
+
+/**
+ * Editable events register as draggables. `useDraggable` re-renders its
+ * caller on every pointer move of a drag, so the (memoized) card content is
+ * passed in as children: React skips it, and the move costs one button per
+ * block rather than one card.
+ */
+function DraggableBlock(props: BlockProps & { children: ReactNode }) {
+  const { item: event } = props.placement
+  const dnd = useDraggable({
+    id: event.id,
+    data: { title: event.title.trim() || "Sem título" },
+    attributes: { roleDescription: "evento arrastável" },
+  })
+
+  return (
+    <BlockButton {...props} dnd={dnd}>
+      {props.children}
+      {!props.placement.continuesAfter && <ResizeHandle eventId={event.id} />}
+    </BlockButton>
+  )
+}
+
+export const EventBlock = memo(function EventBlock(props: BlockProps) {
+  const { item: event, height, columns } = props.placement
+  const { compact } = props
+  const content = useMemo(
+    () => (
+      <EventCardBody
+        event={event}
+        minutes={height}
+        columns={columns}
+        compact={compact}
       />
-      <span
-        className={cn(
-          "relative flex min-w-0 items-center gap-1 text-xs leading-tight font-semibold",
-          compact && "max-md:text-[11px]"
-        )}
-      >
-        <span
-          className={cn(
-            "min-w-0 flex-1",
-            height >= TWO_LINES_MINUTES && !oneLine
-              ? "line-clamp-2 break-words"
-              : "truncate"
-          )}
-        >
-          {title}
-        </span>
-        {oneLine && !hideTime && (
-          <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
-            {formatTime(event.start)}
-          </span>
-        )}
-        {!oneLine && (isPrivate || hasMeeting) && (
-          <span
-            className={cn(
-              "flex shrink-0 items-center gap-0.5 text-muted-foreground",
-              compact && "max-md:hidden"
-            )}
-          >
-            {isPrivate && <IconLock aria-label="Privado" className="size-3" />}
-            {hasMeeting && (
-              <IconVideo aria-label="Videochamada" className="size-3" />
-            )}
-          </span>
-        )}
-      </span>
-      {!oneLine && !hideTime && (
-        <span className="relative truncate font-mono text-[11px] leading-tight text-muted-foreground tabular-nums">
-          {range}
-        </span>
-      )}
-      {event.canEdit && !placement.continuesAfter && (
-        <span
-          data-resize
-          aria-hidden
-          className="absolute inset-x-0 bottom-0 hidden h-1.5 cursor-ns-resize items-end justify-center pointer-fine:flex"
-        >
-          <span className="mb-px h-0.5 w-5 rounded-full bg-foreground/30 opacity-0 transition-opacity duration-150 group-hover:opacity-100" />
-        </span>
-      )}
-    </button>
+    ),
+    [event, height, columns, compact]
+  )
+
+  return event.canEdit ? (
+    <DraggableBlock {...props}>{content}</DraggableBlock>
+  ) : (
+    <BlockButton {...props}>{content}</BlockButton>
   )
 })

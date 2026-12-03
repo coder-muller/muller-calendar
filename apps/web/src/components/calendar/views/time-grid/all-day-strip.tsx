@@ -1,4 +1,4 @@
-import { memo, useState, type CSSProperties } from "react"
+import { memo, useRef, useState, type CSSProperties } from "react"
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -50,6 +50,9 @@ export const AllDayStrip = memo(function AllDayStrip({
   onCreate: (day: Date) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  // A finger creates with one tap; a mouse or pen needs a double click, so
+  // the first click of the pair has nothing to flash.
+  const pointerType = useRef("mouse")
 
   const laneCount = lanes.reduce((max, lane) => Math.max(max, lane.lane + 1), 0)
   const hiddenCount = lanes.filter((lane) => lane.lane >= MAX_LANES).length
@@ -118,7 +121,19 @@ export const AllDayStrip = memo(function AllDayStrip({
               type="button"
               tabIndex={-1}
               aria-label={`Novo evento de dia inteiro, ${formatDayLong(day)}`}
-              onClick={() => onCreate(day)}
+              onPointerDown={(event) => {
+                pointerType.current = event.pointerType
+              }}
+              onClick={() => {
+                if (pointerType.current === "touch") {
+                  onCreate(day)
+                }
+              }}
+              onDoubleClick={() => {
+                if (pointerType.current !== "touch") {
+                  onCreate(day)
+                }
+              }}
               className={cn(
                 "relative border-l border-border transition-colors duration-150 outline-none hover:bg-muted/50 active:bg-muted/70"
               )}

@@ -1,16 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { RefObject } from "react"
 
-import {
-  addDays,
-  addMinutes,
-  atMinutes,
-  differenceInMinutes,
-  minutesOfDay,
-  snapMinutes,
-  startOfDay,
-} from "@/lib/calendar/dates"
-import type { VisibleEvent } from "@/lib/calendar/types"
+import { atMinutes } from "@/lib/calendar/dates"
 
 import {
   ceilTo,
@@ -23,18 +14,9 @@ import {
   TOUCH_SLOP,
 } from "./geometry"
 
-export type GesturePreview = {
-  kind: "create" | "move" | "resize"
-  start: Date
-  end: Date
-  /** The event being moved or resized. */
-  eventId?: string
-  /** Released and saving: the preview stays until the cache catches up. */
-  committed?: boolean
-}
+export type CreatePreview = { start: Date; end: Date }
 
 type Session = {
-  kind: "create" | "move" | "resize"
   pointerId: number
   pointerType: string
   startX: number
@@ -42,73 +24,53 @@ type Session = {
   x: number
   y: number
   active: boolean
-  /** Create: the minute pressed and its column. */
+  /** The minute pressed and its column. */
   startMinute: number
   dayIndex: number
-  /** Move/resize: the event and the column grabbed. */
-  event?: VisibleEvent
-  grabDay: number
   timer?: ReturnType<typeof setTimeout>
 }
 
 type Options = {
   gridRef: RefObject<HTMLDivElement | null>
   days: Date[]
-  eventsById: ReadonlyMap<string, VisibleEvent>
   /** Opens the create sheet for a timed range. */
   onCreate: (start: Date, end: Date) => void
-  /** Saves a moved or resized event; `settle` clears the preview. */
-  onCommit: (
-    event: VisibleEvent,
-    start: Date,
-    end: Date,
-    settle: () => void
-  ) => void
 }
 
-function samePreview(a: GesturePreview | null, b: GesturePreview | null) {
+function samePreview(a: CreatePreview | null, b: CreatePreview | null) {
   if (!a || !b) {
     return a === b
   }
   return (
-    a.kind === b.kind &&
-    a.eventId === b.eventId &&
-    a.committed === b.committed &&
     a.start.getTime() === b.start.getTime() &&
     a.end.getTime() === b.end.getTime()
   )
 }
 
 /**
- * Pointer gestures of the time grid, with no DOM per slot: everything is
- * computed from the pointer's y over the grid element.
+ * Drag-to-create on the empty space of the time grid, with no DOM per slot:
+ * everything is computed from the pointer's y over the grid element. (Moving
+ * and resizing existing events is dnd-kit's, see `use-event-dnd`.)
  *
- * - empty space, mouse: press and drag draws a ghost (15 min snap), release
- *   opens the sheet; a plain click makes a 1 h event at the clicked half hour.
- * - empty space, touch: a tap (a `click`, so tapping to stop a fling never
- *   counts) does the same; a 400 ms long press takes the gesture over and
- *   drags the ghost. Before that the grid stays `pan-y`, so scrolling is the
+ * - mouse/pen: press and drag draws a ghost (15 min snap), release opens the
+ *   sheet. A single click does nothing; a double click makes a 1 h event at
+ *   the clicked half hour (Apple Calendar style), so the first click of the
+ *   pair has nothing to flash.
+ * - touch: a tap (a `click`, so tapping to stop a fling never counts) makes
+ *   the same 1 h event; a 400 ms long press takes the gesture over and drags
+ *   the ghost. Before that the grid stays `pan-y`, so scrolling is the
  *   browser's; after it, `touchmove` is cancelled for the rest of the touch.
- * - event block, mouse/pen, editable only: drag to move (also across
- *   columns), drag the bottom edge to resize. 4 px separates click from drag;
- *   Escape cancels.
  *
  * React state changes only when the snapped range changes (every 15 minutes
- * of travel, not every pixel), and the pointer handlers coalesce into one
+ * of travel, not every pixel), and pointer moves coalesce into one
  * `requestAnimationFrame`.
  */
-export function useGridGestures({
-  gridRef,
-  days,
-  eventsById,
-  onCreate,
-  onCommit,
-}: Options) {
-  const [preview, setPreview] = useState<GesturePreview | null>(null)
-  const latest = useRef({ days, eventsById, onCreate, onCommit })
+export function useGridGestures({ gridRef, days, onCreate }: Options) {
+  const [preview, setPreview] = useState<CreatePreview | null>(null)
+  const latest = useRef({ days, onCreate })
 
   useLayoutEffect(() => {
-    latest.current = { days, eventsById, onCreate, onCommit }
+    latest.current = { days, onCreate }
   })
 
   useEffect(() => {
@@ -120,8 +82,9 @@ export function useGridGestures({
     let session: Session | null = null
     let frame = 0
     let suppressClickUntil = 0
+    let lastPointerType = "mouse"
 
-    const show = (next: GesturePreview | null) =>
+    const show = (next: CreatePreview | null) =>
       setPreview((current) => (samePreview(current, next) ? current : next))
 
     const minutesAt = (rect: DOMRect, y: number) =>
@@ -141,80 +104,38 @@ export function useGridGestures({
     }
 
     /** 1 h from the clicked half hour. */
-    const defaultRange = (day: Date, minute: number) => {
-      const start = clamp(floorTo(minute, 30), 0, MINUTES_PER_DAY - 60)
+    const defaultRange = (event: MouseEvent) => {
+      const rect = grid.getBoundingClientRect()
+      const day = latest.current.days[dayIndexAt(rect, event.clientX)]
+      if (!day) {
+        return null
+      }
+      const start = clamp(
+        floorTo(minutesAt(rect, event.clientY), 30),
+        0,
+        MINUTES_PER_DAY - 60
+      )
       return { start: atMinutes(day, start), end: atMinutes(day, start + 60) }
     }
 
-    const resolve = (current: Session): GesturePreview | null => {
+    const resolve = (current: Session): CreatePreview | null => {
       const rect = grid.getBoundingClientRect()
-      const { days: visible } = latest.current
-
-      if (current.kind === "create") {
-        const day = visible[current.dayIndex]
-        if (!day) {
-          return null
-        }
-        const pressed = current.startMinute
-        const here = minutesAt(rect, current.y)
-        const lower = Math.min(pressed, here)
-        const upper = Math.max(pressed, here)
-        const start = Math.min(
-          floorTo(lower, SNAP_MINUTES),
-          MINUTES_PER_DAY - SNAP_MINUTES
-        )
-        const end = Math.min(
-          Math.max(ceilTo(upper, SNAP_MINUTES), start + SNAP_MINUTES),
-          MINUTES_PER_DAY
-        )
-        return {
-          kind: "create",
-          start: atMinutes(day, start),
-          end: atMinutes(day, end),
-        }
-      }
-
-      const event = current.event
-      if (!event) {
+      const day = latest.current.days[current.dayIndex]
+      if (!day) {
         return null
       }
-      const delta =
-        ((current.y - current.startY) / rect.height) * MINUTES_PER_DAY
-
-      if (current.kind === "move") {
-        const target = clamp(
-          snapMinutes(minutesOfDay(event.start) + delta),
-          0,
-          MINUTES_PER_DAY - SNAP_MINUTES
-        )
-        const dayShift = dayIndexAt(rect, current.x) - current.grabDay
-        const start = atMinutes(
-          addDays(startOfDay(event.start), dayShift),
-          target
-        )
-        const end = new Date(
-          start.getTime() + (event.end.getTime() - event.start.getTime())
-        )
-        return { kind: "move", eventId: event.id, start, end }
-      }
-
-      const origin = startOfDay(event.start)
-      const startOffset = differenceInMinutes(event.start, origin)
-      const endOffset = differenceInMinutes(event.end, origin)
-      const target = clamp(
-        snapMinutes(endOffset + delta),
-        startOffset + SNAP_MINUTES,
-        Math.min(
-          Math.max(MINUTES_PER_DAY, endOffset),
-          startOffset + MINUTES_PER_DAY - 1
-        )
+      const here = minutesAt(rect, current.y)
+      const lower = Math.min(current.startMinute, here)
+      const upper = Math.max(current.startMinute, here)
+      const start = Math.min(
+        floorTo(lower, SNAP_MINUTES),
+        MINUTES_PER_DAY - SNAP_MINUTES
       )
-      return {
-        kind: "resize",
-        eventId: event.id,
-        start: event.start,
-        end: addMinutes(origin, target),
-      }
+      const end = Math.min(
+        Math.max(ceilTo(upper, SNAP_MINUTES), start + SNAP_MINUTES),
+        MINUTES_PER_DAY
+      )
+      return { start: atMinutes(day, start), end: atMinutes(day, end) }
     }
 
     const flush = () => {
@@ -266,7 +187,7 @@ export function useGridGestures({
 
     const activate = (current: Session) => {
       current.active = true
-      grid.dataset.drag = current.kind
+      grid.dataset.drag = "create"
       try {
         grid.setPointerCapture(current.pointerId)
       } catch {
@@ -309,37 +230,17 @@ export function useGridGestures({
       session.y = event.clientY
       const wasActive = session.active
       const result = wasActive ? resolve(session) : null
-      const finished = end()
-      if (!finished || !wasActive) {
+      end()
+      if (!wasActive) {
         return
       }
 
-      // The click that follows a drag must not open or create anything.
+      // The click that follows a drag must not create anything.
       suppressClickUntil = performance.now() + 250
-
-      if (!result) {
-        show(null)
-        return
-      }
-      if (finished.kind === "create") {
-        show(null)
+      show(null)
+      if (result) {
         latest.current.onCreate(result.start, result.end)
-        return
       }
-
-      const original = finished.event
-      if (
-        !original ||
-        (result.start.getTime() === original.start.getTime() &&
-          result.end.getTime() === original.end.getTime())
-      ) {
-        show(null)
-        return
-      }
-      show({ ...result, committed: true })
-      latest.current.onCommit(original, result.start, result.end, () =>
-        show(null)
-      )
     }
 
     function onCancel(event: PointerEvent) {
@@ -370,15 +271,17 @@ export function useGridGestures({
     }
 
     const onPointerDown = (event: PointerEvent) => {
+      lastPointerType = event.pointerType
       if (event.button !== 0 || !event.isPrimary || session) {
         return
       }
       const target = event.target instanceof Element ? event.target : null
-      if (!target) {
+      // Event blocks are dnd-kit's.
+      if (!target || target.closest("[data-event-id]")) {
         return
       }
       const rect = grid.getBoundingClientRect()
-      const base = {
+      const current: Session = {
         pointerId: event.pointerId,
         pointerType: event.pointerType,
         startX: event.clientX,
@@ -388,42 +291,23 @@ export function useGridGestures({
         active: false,
         startMinute: minutesAt(rect, event.clientY),
         dayIndex: dayIndexAt(rect, event.clientX),
-        grabDay: dayIndexAt(rect, event.clientX),
       }
+      session = current
 
-      const block = target.closest("[data-event-id]")
-      if (block instanceof HTMLElement) {
-        // Touch keeps its plain tap (opens the event); moving is pointer-only.
-        if (event.pointerType === "touch") {
-          return
-        }
-        const found = latest.current.eventsById.get(block.dataset.eventId ?? "")
-        if (!found?.canEdit) {
-          return
-        }
-        session = {
-          ...base,
-          kind: target.closest("[data-resize]") ? "resize" : "move",
-          event: found,
-        }
-      } else {
-        session = { ...base, kind: "create" }
-        if (event.pointerType === "touch") {
-          const pending = session
-          // Registered now, before the touch starts, so the browser knows the
-          // listener may cancel scrolling once the long press fires.
-          grid.addEventListener("touchmove", touchBlocker, { passive: false })
-          pending.timer = setTimeout(() => {
-            if (session !== pending) {
-              return
-            }
-            activate(pending)
-            if ("vibrate" in navigator) {
-              navigator.vibrate(10)
-            }
-            show(resolve(pending))
-          }, LONG_PRESS_MS)
-        }
+      if (event.pointerType === "touch") {
+        // Registered now, before the touch starts, so the browser knows the
+        // listener may cancel scrolling once the long press fires.
+        grid.addEventListener("touchmove", touchBlocker, { passive: false })
+        current.timer = setTimeout(() => {
+          if (session !== current) {
+            return
+          }
+          activate(current)
+          if ("vibrate" in navigator) {
+            navigator.vibrate(10)
+          }
+          show(resolve(current))
+        }, LONG_PRESS_MS)
       }
 
       window.addEventListener("pointermove", onMove)
@@ -432,6 +316,7 @@ export function useGridGestures({
       window.addEventListener("keydown", onKeyDown)
     }
 
+    /** Only a touch tap creates on a single click. */
     const onClick = (event: MouseEvent) => {
       if (performance.now() < suppressClickUntil) {
         event.stopPropagation()
@@ -439,20 +324,37 @@ export function useGridGestures({
         return
       }
       const target = event.target instanceof Element ? event.target : null
+      if (
+        !target ||
+        target.closest("[data-event-id]") ||
+        lastPointerType !== "touch" ||
+        // A keyboard "click" has no position; creating is the toolbar's job.
+        event.detail === 0
+      ) {
+        return
+      }
+      const range = defaultRange(event)
+      if (range) {
+        latest.current.onCreate(range.start, range.end)
+      }
+    }
+
+    /** Mouse and pen: the second click of a pair creates. */
+    const onDoubleClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null
       if (!target || target.closest("[data-event-id]")) {
         return
       }
-      // A keyboard "click" has no position; creating is the toolbar's job.
-      if (event.detail === 0) {
+      if (
+        lastPointerType === "touch" ||
+        performance.now() < suppressClickUntil
+      ) {
         return
       }
-      const rect = grid.getBoundingClientRect()
-      const day = latest.current.days[dayIndexAt(rect, event.clientX)]
-      if (!day) {
-        return
+      const range = defaultRange(event)
+      if (range) {
+        latest.current.onCreate(range.start, range.end)
       }
-      const range = defaultRange(day, minutesAt(rect, event.clientY))
-      latest.current.onCreate(range.start, range.end)
     }
 
     const onContextMenu = (event: Event) => {
@@ -464,11 +366,13 @@ export function useGridGestures({
 
     grid.addEventListener("pointerdown", onPointerDown)
     grid.addEventListener("click", onClick, true)
+    grid.addEventListener("dblclick", onDoubleClick)
     grid.addEventListener("contextmenu", onContextMenu)
 
     return () => {
       grid.removeEventListener("pointerdown", onPointerDown)
       grid.removeEventListener("click", onClick, true)
+      grid.removeEventListener("dblclick", onDoubleClick)
       grid.removeEventListener("contextmenu", onContextMenu)
       end()
     }

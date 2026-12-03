@@ -6,6 +6,9 @@ import {
   useState,
   type CSSProperties,
 } from "react"
+import { createPortal } from "react-dom"
+import { DndContext, DragOverlay } from "@dnd-kit/core"
+import { useReducedMotion } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -27,12 +30,15 @@ import { toast } from "@/lib/toast"
 
 import { AllDayStrip, type AllDayDraft } from "./all-day-strip"
 import { DayColumn } from "./day-column"
-import { MIN_BLOCK_MINUTES } from "./geometry"
+import { DragOverlayCard } from "./drag-overlay-card"
+import { DropSlot, ResizeChip } from "./drop-slot"
+import { MIN_BLOCK_MINUTES, MINUTES_PER_DAY } from "./geometry"
 import { GhostBlock } from "./ghost-block"
 import { HourLabels, HourLines } from "./grid-lines"
 import { NowLine } from "./now-line"
 import { TimeGridHeader } from "./time-grid-header"
 import { useTodayKey } from "./use-clock"
+import { useEventDnd } from "./use-event-dnd"
 import { useGridGestures } from "./use-grid-gestures"
 
 /**
@@ -117,7 +123,7 @@ export function TimeGridView({
     []
   )
   const commit = useCallback(
-    (event: VisibleEvent, start: Date, end: Date, settle: () => void) =>
+    (event: VisibleEvent, start: Date, end: Date) =>
       updateEvent(
         {
           id: event.id,
@@ -134,32 +140,42 @@ export function TimeGridView({
             toast.error(
               apiErrorMessage(error, "Não foi possível atualizar o evento.")
             ),
-          onSettled: settle,
         }
       ),
     [updateEvent]
   )
 
-  const gesture = useGridGestures({
+  const reduce = useReducedMotion() ?? false
+
+  const creating = useGridGestures({
     gridRef,
     days,
-    eventsById: layout.byId,
     onCreate: createRange,
+  })
+  const { drag, dndProps, dropAnimation } = useEventDnd({
+    gridRef,
+    scrollerRef,
+    days,
+    columns: layout.columns,
+    eventsById: layout.byId,
+    reduce,
     onCommit: commit,
   })
 
-  // A released drag keeps its preview until the optimistic update lands.
-  const preview = useMemo(() => {
-    if (!gesture?.committed || !gesture.eventId) {
-      return gesture
-    }
-    const saved = layout.byId.get(gesture.eventId)
-    const landed =
-      saved &&
-      saved.start.getTime() === gesture.start.getTime() &&
-      saved.end.getTime() === gesture.end.getTime()
-    return landed ? null : gesture
-  }, [gesture, layout.byId])
+  // A bottom edge being dragged: the block's pixel height follows the snap.
+  const resize = drag?.kind === "resize" ? drag : null
+  const resizeMinutes = resize
+    ? Math.max(
+        MIN_BLOCK_MINUTES,
+        Math.min(
+          differenceInMinutes(resize.end, resize.start),
+          MINUTES_PER_DAY - minutesOfDay(resize.start)
+        )
+      )
+    : 0
+  const resizeHeight = resize
+    ? (resizeMinutes * resize.geometry.gridHeight) / MINUTES_PER_DAY - 2
+    : null
 
   const draftIsLane =
     draft !== null &&
@@ -195,18 +211,17 @@ export function TimeGridView({
   }, [days])
 
   let ghost = null
-  if (preview) {
-    const moved = preview.eventId ? layout.byId.get(preview.eventId) : undefined
+  if (creating) {
     ghost = (
       <GhostBlock
-        key={preview.kind === "create" ? "create" : "move"}
+        key="create"
         days={days}
-        start={preview.start}
-        end={preview.end}
-        color={moved ? moved.calendar.color : null}
-        title={moved?.title.trim() || undefined}
-        label={`${formatTimeRange(preview.start, preview.end)} · ${formatDuration(
-          differenceInMinutes(preview.end, preview.start)
+        start={creating.start}
+        end={creating.end}
+        color={draftColor}
+        reduce={reduce}
+        label={`${formatTimeRange(creating.start, creating.end)} · ${formatDuration(
+          differenceInMinutes(creating.end, creating.start)
         )}`}
       />
     )
@@ -218,72 +233,123 @@ export function TimeGridView({
         start={draftTimed.start}
         end={draftTimed.end}
         color={draftColor}
+        reduce={reduce}
       />
     )
   }
 
   return (
-    <div
-      ref={scrollerRef}
-      onScroll={(event) => {
-        savedScrollTop = event.currentTarget.scrollTop
-      }}
-      className={cn(
-        "relative h-full min-h-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain",
-        "[--grid-height:calc(var(--hour)*24)] [--gutter:2.75rem] [--hour:56px] [--lane:22px] md:[--gutter:3.5rem]",
-        "pointer-coarse:[--hour:52px] pointer-coarse:[--lane:26px]"
-      )}
-    >
-      <div className="sticky top-0 z-30 border-b border-border bg-background">
-        <TimeGridHeader days={days} todayKey={todayKey} onOpenDay={onOpenDay} />
-        <AllDayStrip
-          days={days}
-          lanes={layout.lanes}
-          draft={draftStrip}
-          activeEventId={activeEventId}
-          onOpenEvent={openEvent}
-          onCreate={createAllDay}
-        />
-      </div>
-
+    <DndContext {...dndProps}>
       <div
-        ref={bodyRef}
-        className="relative isolate grid h-(--grid-height)"
-        style={{ gridTemplateColumns: "var(--gutter) minmax(0, 1fr)" }}
+        ref={scrollerRef}
+        onScroll={(event) => {
+          savedScrollTop = event.currentTarget.scrollTop
+        }}
+        className={cn(
+          "relative h-full min-h-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain",
+          "[--grid-height:calc(var(--hour)*24)] [--gutter:2.75rem] [--hour:56px] [--lane:22px] md:[--gutter:3.5rem]",
+          "pointer-coarse:[--hour:52px] pointer-coarse:[--lane:26px]"
+        )}
       >
-        <div className="relative">
-          <HourLabels />
+        <div className="sticky top-0 z-30 border-b border-border bg-background">
+          <TimeGridHeader
+            days={days}
+            todayKey={todayKey}
+            onOpenDay={onOpenDay}
+          />
+          <AllDayStrip
+            days={days}
+            lanes={layout.lanes}
+            draft={draftStrip}
+            activeEventId={activeEventId}
+            onOpenEvent={openEvent}
+            onCreate={createAllDay}
+          />
         </div>
+
         <div
-          ref={gridRef}
-          className={cn(
-            "relative grid h-(--grid-height) select-none [-webkit-touch-callout:none]",
-            "data-[drag=move]:cursor-grabbing data-[drag=resize]:cursor-ns-resize",
-            "[&[data-drag=move]_*]:cursor-grabbing! [&[data-drag=resize]_*]:cursor-ns-resize!"
-          )}
-          style={
-            {
-              gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
-            } satisfies CSSProperties
-          }
+          ref={bodyRef}
+          className="relative isolate grid h-(--grid-height)"
+          style={{ gridTemplateColumns: "var(--gutter) minmax(0, 1fr)" }}
         >
-          <HourLines />
-          {days.map((day, index) => (
-            <DayColumn
-              key={day.getTime()}
-              day={day}
-              placements={layout.columns[index] ?? []}
-              compact={compact}
-              today={toDateKey(day) === todayKey}
-              activeEventId={activeEventId}
-              draggingId={preview?.eventId ?? null}
-              onOpenEvent={openEvent}
-            />
-          ))}
-          {ghost}
+          <div className="relative">
+            <HourLabels />
+          </div>
+          <div
+            ref={gridRef}
+            className={cn(
+              "relative grid h-(--grid-height) select-none [-webkit-touch-callout:none]",
+              "[&[data-drag=move]_*]:cursor-grabbing! [&[data-drag=resize]_*]:cursor-ns-resize!"
+            )}
+            style={
+              {
+                gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
+              } satisfies CSSProperties
+            }
+          >
+            <HourLines />
+            {days.map((day, index) => (
+              <DayColumn
+                key={day.getTime()}
+                day={day}
+                placements={layout.columns[index] ?? []}
+                compact={compact}
+                today={toDateKey(day) === todayKey}
+                activeEventId={activeEventId}
+                draggingId={drag?.kind === "move" ? drag.event.id : null}
+                landing={drag?.phase === "landing"}
+                resizeId={
+                  resize && resize.dayIndex === index ? resize.event.id : null
+                }
+                resizeHeight={
+                  resize && resize.dayIndex === index ? resizeHeight : null
+                }
+                reduce={reduce}
+                onOpenEvent={openEvent}
+              />
+            ))}
+            {drag?.kind === "move" && (
+              <DropSlot
+                geometry={drag.geometry}
+                dayIndex={drag.dayIndex}
+                startMinutes={minutesOfDay(drag.start)}
+                reduce={reduce}
+              />
+            )}
+            {resize && (
+              <ResizeChip
+                geometry={resize.geometry}
+                dayIndex={resize.dayIndex}
+                startMinutes={minutesOfDay(resize.start)}
+                end={resize.end}
+                minutes={differenceInMinutes(resize.end, resize.start)}
+                reduce={reduce}
+              />
+            )}
+            {ghost}
+          </div>
+          <NowLine days={days} />
         </div>
-        <NowLine days={days} />
       </div>
-    </div>
+      {createPortal(
+        // Portalled: the swipe pager transforms its content, which would
+        // become the containing block of this fixed-position overlay.
+        <DragOverlay dropAnimation={dropAnimation} zIndex={60}>
+          {drag?.kind === "move" && (
+            <DragOverlayCard
+              event={drag.event}
+              start={drag.start}
+              end={drag.end}
+              minutes={drag.geometry.minutes}
+              columns={drag.geometry.overlap}
+              compact={compact}
+              chipBelow={minutesOfDay(drag.start) < 45}
+              reduce={reduce}
+            />
+          )}
+        </DragOverlay>,
+        document.body
+      )}
+    </DndContext>
   )
 }

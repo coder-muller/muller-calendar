@@ -1,4 +1,5 @@
 import { memo } from "react"
+import { m } from "motion/react"
 import type { CalendarColor } from "api/calendar-shared"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -7,35 +8,38 @@ import { calendarColorStyle } from "@/lib/calendar/colors"
 import { formatTimeRange } from "@/lib/calendar/dates"
 import { layoutTimedDay } from "@/lib/calendar/layout"
 
-import { minutesToCss } from "./geometry"
+import { MINUTES_PER_DAY } from "./geometry"
+import { POP_SPRING, QUICK, RESIZE_SPRING } from "./springs"
 
 /** Room the floating label needs above the ghost before it flips below. */
 const LABEL_ROOM_MINUTES = 45
 const INSIDE_RANGE_MINUTES = 30
 
 /**
- * A block that is not an event (yet): the one being drawn by a gesture, the
- * draft the sheet is editing, or the preview of an event being moved. It is
- * laid out with the same `layoutTimedDay` as real events, so a ghost that
- * crosses midnight splits across the two columns like the real thing. It
- * pops in once on mount and afterwards just follows its props.
+ * A block that is not an event (yet): the one being drawn by a gesture, or
+ * the draft the sheet is editing. It is laid out with the same
+ * `layoutTimedDay` as real events, so a ghost that crosses midnight splits
+ * across the two columns. It pops in once on mount (a spring from 0.96, with
+ * a breath of overshoot) and from then on its top and height spring to each
+ * new snapped range. Position is in percent of the grid, so no measuring is
+ * needed. Reduced motion: a plain short fade and ease.
  */
 export const GhostBlock = memo(function GhostBlock({
   days,
   start,
   end,
   color,
-  title,
   label,
+  reduce,
 }: {
   days: Date[]
   start: Date
   end: Date
   /** The calendar's colour; neutral ink when null. */
   color: CalendarColor | null
-  title?: string
   /** A floating chip ("14:00 – 15:30 · 1 h 30 min"), for drags. */
   label?: string
+  reduce: boolean
 }) {
   const style = color ? calendarColorStyle(color) : null
   const item = { id: "ghost", start, end }
@@ -53,40 +57,57 @@ export const GhostBlock = memo(function GhostBlock({
         labelled = labelled || showLabel
         const labelBelow = placement.top < LABEL_ROOM_MINUTES
         const tall = placement.height >= INSIDE_RANGE_MINUTES
+        const top = `${(placement.top / MINUTES_PER_DAY) * 100}%`
+        const height = `${(placement.height / MINUTES_PER_DAY) * 100}%`
 
         return (
-          <div
+          <m.div
             key={day.getTime()}
             aria-hidden
-            className={cn(
-              "pointer-events-none absolute z-10 origin-top animate-pop-in rounded-md bg-card",
-              style
-                ? cn("border-l-[3px]", style.accent)
-                : "border border-dashed border-foreground/30",
-              placement.continuesBefore && "rounded-t-none",
-              placement.continuesAfter && "rounded-b-none"
-            )}
+            className="pointer-events-none absolute z-10 origin-top"
             style={{
-              top: `calc(${minutesToCss(placement.top)} + 1px)`,
-              height: `calc(${minutesToCss(placement.height)} - 2px)`,
-              left: `calc(${(index / count) * 100}% + 1px)`,
-              width: `calc(${100 / count}% - 2px)`,
+              left: `${(index / count) * 100}%`,
+              width: `${100 / count}%`,
             }}
+            initial={{
+              top,
+              height,
+              opacity: 0,
+              scale: reduce ? 1 : 0.96,
+            }}
+            animate={{ top, height, opacity: 1, scale: 1 }}
+            transition={
+              reduce
+                ? QUICK
+                : {
+                    default: RESIZE_SPRING,
+                    scale: POP_SPRING,
+                    opacity: { duration: 0.12 },
+                  }
+            }
           >
-            <span
+            <div
               className={cn(
-                "absolute inset-0 rounded-[inherit] transition-colors duration-150",
-                style ? style.soft : "bg-foreground/[0.06]"
+                "absolute inset-x-px inset-y-px rounded-md bg-card",
+                style
+                  ? cn("border-l-[3px]", style.accent)
+                  : "border border-dashed border-foreground/30",
+                placement.continuesBefore && "rounded-t-none",
+                placement.continuesAfter && "rounded-b-none"
               )}
-            />
-            <span className="relative flex flex-col px-1.5 py-1 text-xs leading-tight">
-              {title && <span className="truncate font-semibold">{title}</span>}
+            >
+              <span
+                className={cn(
+                  "absolute inset-0 rounded-[inherit]",
+                  style ? style.soft : "bg-foreground/[0.06]"
+                )}
+              />
               {!label && tall && (
-                <span className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
+                <span className="relative block truncate px-1.5 py-1 font-mono text-[11px] leading-tight text-muted-foreground tabular-nums">
                   {formatTimeRange(start, end)}
                 </span>
               )}
-            </span>
+            </div>
             {showLabel && (
               <span
                 className={cn(
@@ -98,7 +119,7 @@ export const GhostBlock = memo(function GhostBlock({
                 {label}
               </span>
             )}
-          </div>
+          </m.div>
         )
       })}
     </>
