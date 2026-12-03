@@ -34,6 +34,31 @@ function isTheme(value: string | null): value is Theme {
   return THEME_VALUES.has(value)
 }
 
+/** Storage can be blocked (privacy modes, embeds): never let it crash. */
+function readStoredTheme(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStoredTheme(key: string, value: Theme) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // The theme still changes for this session.
+  }
+}
+
+function isThemeStorage(area: Storage | null) {
+  try {
+    return area === localStorage
+  } catch {
+    return false
+  }
+}
+
 function getSystemTheme(): ResolvedTheme {
   if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
     return "dark"
@@ -117,7 +142,7 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
+    const storedTheme = readStoredTheme(storageKey)
     if (isTheme(storedTheme)) {
       return storedTheme
     }
@@ -127,7 +152,7 @@ export function ThemeProvider({
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme)
+      writeStoredTheme(storageKey, nextTheme)
       setThemeState(nextTheme)
     },
     [storageKey]
@@ -206,7 +231,7 @@ export function ThemeProvider({
                 ? "light"
                 : "dark"
 
-        localStorage.setItem(storageKey, nextTheme)
+        writeStoredTheme(storageKey, nextTheme)
         return nextTheme
       })
     }
@@ -220,7 +245,7 @@ export function ThemeProvider({
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
+      if (!isThemeStorage(event.storageArea)) {
         return
       }
 

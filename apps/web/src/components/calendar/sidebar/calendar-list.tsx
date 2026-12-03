@@ -91,30 +91,30 @@ export function CalendarList() {
     setConfirmOpen(true)
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!target) return
     const { id } = target
     confirmed.current = true
     setConfirmOpen(false)
     setRemoving((current) => new Set(current).add(id))
-    deleteCalendar.mutate(
-      { id },
-      {
-        onError: (error) =>
-          toast.error(
-            apiErrorMessage(
-              error,
-              "Não foi possível excluir o calendário. Tente novamente."
-            )
-          ),
-        onSettled: () =>
-          setRemoving((current) => {
-            const next = new Set(current)
-            next.delete(id)
-            return next
-          }),
-      }
-    )
+    // mutateAsync + finally: each delete cleans up its own id even when
+    // several run through the same hook.
+    try {
+      await deleteCalendar.mutateAsync({ id })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível excluir o calendário. Tente novamente."
+        )
+      )
+    } finally {
+      setRemoving((current) => {
+        const next = new Set(current)
+        next.delete(id)
+        return next
+      })
+    }
   }
 
   function renderRows(items: Calendar[]) {
@@ -272,7 +272,7 @@ export function CalendarList() {
               variant="destructive"
               size="lg"
               className="h-11 rounded-lg sm:h-10"
-              onClick={confirmDelete}
+              onClick={() => void confirmDelete()}
             >
               Excluir
             </AlertDialogAction>

@@ -44,8 +44,18 @@ export function useDeleteFlow({
       return
     }
     const input = toInput(event)
-    toast("Evento excluído", {
-      action: { label: "Desfazer", onClick: () => onRestore(input) },
+    let undone = false
+    const toastId = toast("Evento excluído", {
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          // One undo per deletion: dismiss first, ignore a second click.
+          if (undone) return
+          undone = true
+          toast.dismiss(toastId)
+          onRestore(input)
+        },
+      },
     })
     onDone()
   }

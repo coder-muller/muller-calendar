@@ -4,11 +4,19 @@ export type LinkResult =
   | { ok: true; url: string }
   | { ok: false; error: string }
 
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+/** `scheme://` is a scheme; `host:port` ("localhost:3000") is not. */
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
+/** Schemes without `//`, kept as typed so they are refused, not prefixed. */
+const OPAQUE_SCHEME =
+  /^(javascript|data|vbscript|file|blob|mailto|tel|sms|about|intent):/i
+
+function hasScheme(text: string) {
+  return URL_SCHEME.test(text) || OPAQUE_SCHEME.test(text)
+}
 
 /**
  * What the person typed or pasted, as a link the API will accept. A bare
- * address ("meet.google.com/abc") gets https; any other scheme is refused
+ * address ("meet.google.com/abc") gets https; any other scheme (`javascript:`, `data:`, ...) is refused
  * (links become clickable hrefs for everyone in the space).
  */
 export function parseLink(
@@ -20,7 +28,7 @@ export function parseLink(
     return { ok: false, error: "Cole o endereço do link." }
   }
 
-  const candidate = HAS_SCHEME.test(text) ? text : `https://${text}`
+  const candidate = hasScheme(text) ? text : `https://${text}`
   const invalid = {
     ok: false,
     error: "Digite um endereço válido, como https://meet.google.com/abc.",

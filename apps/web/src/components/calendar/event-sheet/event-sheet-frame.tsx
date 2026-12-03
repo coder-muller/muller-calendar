@@ -1,4 +1,10 @@
-import type { ComponentProps, ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import { IconX } from "@tabler/icons-react"
 import { CALENDAR_COLORS, type CalendarColor } from "api/calendar-shared"
 
@@ -65,10 +71,14 @@ const PHONE_DRAWER = cn(
   "bg-card data-[swipe-direction=down]:rounded-t-2xl"
 )
 
+/** The phone/desk decision taken when the sheet opened (see the frame). */
+const MobileContext = createContext(false)
+
 /**
  * The container of the event form: a floating sheet on a desk, a bottom
- * drawer (swipe down to dismiss) on a phone. The structural swap is the only
- * place that asks `useIsMobile`.
+ * drawer (swipe down to dismiss) on a phone. The decision is taken when the
+ * sheet opens and kept until it closes: a rotation or a window crossing
+ * 768px must not remount the form and drop unsaved edits.
  */
 export function EventSheetFrame({
   open,
@@ -77,44 +87,56 @@ export function EventSheetFrame({
   initialFocus,
   children,
 }: FrameProps) {
-  const mobile = useIsMobile()
+  const live = useIsMobile()
+  const [snapshot, setSnapshot] = useState({ open, mobile: live })
+  if (snapshot.open !== open) {
+    // Re-read only on the open/close edge, never while it stays open.
+    setSnapshot({ open, mobile: open ? live : snapshot.mobile })
+  }
+  const mobile = snapshot.mobile
 
   if (mobile) {
     return (
-      <Drawer
-        open={open}
-        onOpenChange={onOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        showSwipeHandle
-      >
-        <DrawerContent initialFocus={initialFocus} className={PHONE_DRAWER}>
-          <div
-            data-event-sheet
-            className="relative flex min-h-0 flex-1 flex-col"
-          >
-            {children}
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <MobileContext.Provider value>
+        <Drawer
+          open={open}
+          onOpenChange={onOpenChange}
+          onOpenChangeComplete={onOpenChangeComplete}
+          showSwipeHandle
+        >
+          <DrawerContent initialFocus={initialFocus} className={PHONE_DRAWER}>
+            <div
+              data-event-sheet
+              className="relative flex min-h-0 flex-1 flex-col"
+            >
+              {children}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      </MobileContext.Provider>
     )
   }
 
   return (
-    <Sheet
-      open={open}
-      onOpenChange={onOpenChange}
-      onOpenChangeComplete={onOpenChangeComplete}
-    >
-      <style>{LIGHT_VEIL}</style>
-      <SheetContent
-        showCloseButton={false}
-        initialFocus={initialFocus}
-        data-event-sheet
-        className={DESKTOP_SHEET}
+    <MobileContext.Provider value={false}>
+      <Sheet
+        open={open}
+        onOpenChange={onOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
       >
-        <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
-      </SheetContent>
-    </Sheet>
+        <style>{LIGHT_VEIL}</style>
+        <SheetContent
+          showCloseButton={false}
+          initialFocus={initialFocus}
+          data-event-sheet
+          className={DESKTOP_SHEET}
+        >
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {children}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </MobileContext.Provider>
   )
 }
 
@@ -126,7 +148,7 @@ export function FrameTitle({
   className?: string
   children: ReactNode
 }) {
-  const mobile = useIsMobile()
+  const mobile = useContext(MobileContext)
   const Title = mobile ? DrawerTitle : SheetTitle
   return (
     <Title className={cn("font-sans text-sm font-medium", className)}>
@@ -137,7 +159,7 @@ export function FrameTitle({
 
 /** Round close button, pinned top-right by the caller's layout. */
 export function FrameClose({ className }: { className?: string }) {
-  const mobile = useIsMobile()
+  const mobile = useContext(MobileContext)
   const Close = mobile ? DrawerClose : SheetClose
 
   return (

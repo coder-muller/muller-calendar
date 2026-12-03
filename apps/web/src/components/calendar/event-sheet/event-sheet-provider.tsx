@@ -212,12 +212,18 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   }, [])
 
   // "Desfazer" on the deletion toast: the same event, created again.
+  const restoring = useRef(new WeakSet<EventInput>())
   const restore = useCallback(
     async (input: EventInput) => {
+      // Each deletion owns one input object: a second "Desfazer" for it
+      // while the first is still creating the event is ignored.
+      if (restoring.current.has(input)) return
+      restoring.current.add(input)
       try {
         await create.mutateAsync(input)
         toast.success("Evento restaurado")
       } catch (error) {
+        restoring.current.delete(input)
         toast.error(
           apiErrorMessage(error, "Não foi possível restaurar o evento.")
         )
@@ -321,6 +327,20 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       </AlertDialog>
     </ActionsContext.Provider>
   )
+}
+
+/**
+ * Only the stable actions: a caller that just opens the sheet does not
+ * re-render when the draft changes.
+ */
+export function useEventSheetActions(): Actions {
+  const actions = useContext(ActionsContext)
+  if (!actions) {
+    throw new Error(
+      "useEventSheetActions must be used inside <EventSheetProvider>"
+    )
+  }
+  return actions
 }
 
 export function useEventSheet() {

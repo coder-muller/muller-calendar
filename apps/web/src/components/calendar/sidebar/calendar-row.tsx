@@ -103,7 +103,7 @@ export function CalendarRow({
     )
   }
 
-  function save() {
+  async function save() {
     if (finished.current) return
     finished.current = true
     const next = draft.trim()
@@ -111,20 +111,22 @@ export function CalendarRow({
     if (next === "" || next === name) return
 
     setShown((current) => ({ ...current, name: next }))
-    update.mutate(
-      { id: calendar.id, name: next },
-      {
-        onError: (error) =>
-          toast.error(
-            apiErrorMessage(
-              error,
-              "Não foi possível renomear o calendário. Tente novamente."
-            )
-          ),
-        onSettled: () =>
-          setShown((current) => ({ ...current, name: undefined })),
-      }
-    )
+    // mutateAsync + finally: per-call callbacks of `mutate` are dropped when
+    // the same hook mutates again (a colour pick during the rename).
+    try {
+      await update.mutateAsync({ id: calendar.id, name: next })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível renomear o calendário. Tente novamente."
+        )
+      )
+    } finally {
+      setShown((current) =>
+        current.name === next ? { ...current, name: undefined } : current
+      )
+    }
   }
 
   function cancel() {
@@ -135,7 +137,7 @@ export function CalendarRow({
   function onInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter") {
       event.preventDefault()
-      save()
+      void save()
     } else if (event.key === "Escape") {
       event.preventDefault()
       // The drawer on a phone would close too.
@@ -144,23 +146,20 @@ export function CalendarRow({
     }
   }
 
-  function pickColor(next: CalendarColor) {
+  async function pickColor(next: CalendarColor) {
     if (next === color) return
     setShown((current) => ({ ...current, color: next }))
-    update.mutate(
-      { id: calendar.id, color: next },
-      {
-        onError: (error) =>
-          toast.error(
-            apiErrorMessage(
-              error,
-              "Não foi possível mudar a cor. Tente novamente."
-            )
-          ),
-        onSettled: () =>
-          setShown((current) => ({ ...current, color: undefined })),
-      }
-    )
+    try {
+      await update.mutateAsync({ id: calendar.id, color: next })
+    } catch (error) {
+      toast.error(
+        apiErrorMessage(error, "Não foi possível mudar a cor. Tente novamente.")
+      )
+    } finally {
+      setShown((current) =>
+        current.color === next ? { ...current, color: undefined } : current
+      )
+    }
   }
 
   return (
@@ -179,18 +178,8 @@ export function CalendarRow({
           checked={!calendar.hidden}
           aria-label={`Mostrar ${name}`}
           onCheckedChange={(checked) =>
-            setHidden.mutate(
-              { id: calendar.id, hidden: !checked },
-              {
-                onError: (error) =>
-                  toast.error(
-                    apiErrorMessage(
-                      error,
-                      "Não foi possível mostrar ou ocultar o calendário. Tente novamente."
-                    )
-                  ),
-              }
-            )
+            // Rollback and the error toast live in the hook.
+            setHidden.mutate({ id: calendar.id, hidden: !checked })
           }
           className={cn(
             "size-[18px] rounded-[5px] bg-transparent transition-[background-color,border-color,box-shadow] duration-150 dark:bg-transparent",
@@ -208,7 +197,7 @@ export function CalendarRow({
             enterKeyHint="done"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onInputKeyDown}
-            onBlur={save}
+            onBlur={() => void save()}
             className="h-8 min-w-0 flex-1 rounded-md bg-background px-1.5 text-sm ring-1 ring-ring/60 outline-none focus-visible:ring-2"
           />
         ) : (
@@ -272,7 +261,7 @@ export function CalendarRow({
                           closeOnClick={false}
                           aria-label={`${optionStyle.label}${current ? " (atual)" : ""}`}
                           title={optionStyle.label}
-                          onClick={() => pickColor(option)}
+                          onClick={() => void pickColor(option)}
                           className="size-9 justify-center rounded-full p-0 md:size-8"
                         >
                           <span
