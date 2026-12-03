@@ -138,6 +138,7 @@ export function RepeatField({
                     <Fragment key={preset.key}>
                       <DropdownMenuRadioItem
                         value={preset.key}
+                        closeOnClick
                         className="pointer-coarse:min-h-11"
                       >
                         {preset.label}
@@ -148,6 +149,7 @@ export function RepeatField({
                   <DropdownMenuSeparator />
                   <DropdownMenuRadioItem
                     value={CUSTOM}
+                    closeOnClick
                     className="pointer-coarse:min-h-11"
                   >
                     Personalizar…
