@@ -20,6 +20,7 @@ import { PasswordChecklist } from "@/components/auth/password-checklist"
 import { SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
+import { SettingsSection } from "@/components/spaces/settings-section"
 import { useChangePassword } from "@/lib/account/mutations"
 import { apiErrorMessage, isApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
@@ -28,34 +29,27 @@ export function PasswordSection() {
   const [open, setOpen] = useState(false)
 
   return (
-    <section
-      aria-labelledby="account-password-title"
-      className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:flex-row sm:items-center sm:justify-between sm:p-6"
+    <SettingsSection
+      heading="Segurança"
+      title="Senha"
+      description="Pelo menos 8 caracteres, com uma letra maiúscula e um número."
+      footer={
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 shrink-0 rounded-lg sm:h-8 sm:px-3"
+          onClick={() => setOpen(true)}
+        >
+          Alterar senha
+        </Button>
+      }
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="account-password-title" className="text-base font-medium">
-          Senha
-        </h2>
-        <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          Troque a senha de vez em quando e use uma que só você conheça.
-        </p>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="h-11 shrink-0 rounded-lg sm:h-9"
-        onClick={() => setOpen(true)}
-      >
-        Alterar senha
-      </Button>
-
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <PasswordForm close={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
-    </section>
+    </SettingsSection>
   )
 }
 
@@ -174,7 +168,7 @@ function PasswordForm({ close }: { close: () => void }) {
           type="button"
           variant="outline"
           size="lg"
-          className="h-11 rounded-lg sm:h-10"
+          className="h-11 rounded-lg sm:h-8 sm:px-3"
           disabled={isSubmitting}
           onClick={close}
         >

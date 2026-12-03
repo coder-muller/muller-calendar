@@ -41,10 +41,17 @@ export function SpaceSettingsPage() {
   return (
     <LazyMotion features={domAnimation} strict>
       <PageContainer>
-        <PageHeader title="Configurações do espaço" />
+        <PageHeader
+          title="Geral"
+          description={
+            current
+              ? `Como o ${current.space.name} aparece para quem faz parte dele.`
+              : undefined
+          }
+        />
 
         {current ? (
-          <div className="grid gap-6">
+          <div className="grid gap-10">
             <GeneralSection
               space={current.space}
               canEdit={

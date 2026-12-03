@@ -2,6 +2,7 @@ import type { ComponentType } from "react"
 import { Link, Outlet, useLocation } from "@tanstack/react-router"
 import {
   IconAdjustmentsHorizontal,
+  IconArrowLeft,
   IconMail,
   IconShieldCheck,
   IconUser,
@@ -105,8 +106,17 @@ export function SettingsLayout() {
         aria-label="Configurações"
         className="shrink-0 border-b md:sticky md:top-14 md:h-[calc(100svh-3.5rem)] md:w-60 md:border-r md:border-b-0"
       >
-        {/* Desktop: grouped list. */}
+        {/* Desktop: the way back first, then the grouped list. */}
         <nav className="hidden flex-col gap-6 px-3 py-6 md:flex">
+          {/* The brand in the header also goes home, but not everyone reads
+              a logo as a link: this says it in words. */}
+          <Link
+            to="/app"
+            className="-mb-1 flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-[background-color,color] duration-150 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <IconArrowLeft aria-hidden className="size-4 shrink-0" />
+            Voltar ao app
+          </Link>
           {groups.map((group) => (
             <div key={group.label} className="flex flex-col gap-0.5">
               <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">
@@ -140,6 +150,13 @@ export function SettingsLayout() {
 
         {/* Phone: one scrolling row of tabs. */}
         <nav className="flex [scrollbar-width:none] gap-1 overflow-x-auto px-3 py-2 md:hidden">
+          <Link
+            to="/app"
+            aria-label="Voltar ao app"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <IconArrowLeft aria-hidden className="size-4" />
+          </Link>
           {groups
             .flatMap((group) => group.entries)
             .map((entry) => {
@@ -166,9 +183,10 @@ export function SettingsLayout() {
 
       <div
         key={pathname}
-        // The page column (PageContainer, 768px) centers in the space beside
-        // the aside, so wide screens keep it balanced instead of flush left.
-        className="min-w-0 flex-1 animate-quiet-fade px-4 py-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] md:px-10 md:py-10"
+        // Every settings page gets the same column: 672px, centered in the
+        // space beside the aside, 40px between its groups. Set here once so
+        // the pages cannot drift apart.
+        className="min-w-0 flex-1 animate-quiet-fade px-4 py-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] *:max-w-2xl *:gap-10 md:px-10 md:py-10"
       >
         <Outlet />
       </div>

@@ -4,8 +4,8 @@ import { cn } from "@workspace/ui/lib/utils"
 
 /**
  * The top of a screen: the page's one `h1`, a short line saying what the page
- * is for, and its primary action on the trailing side. On a phone the action
- * drops below, full width of its content, so it stays a 44px target.
+ * is for, and its primary action on the trailing side, centred on the
+ * text. On a phone the action drops below and spans the full width.
  */
 export function PageHeader({
   title,
@@ -21,7 +21,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
+        "flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6",
         className
       )}
     >
@@ -36,7 +36,7 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:*:grow">
           {actions}
         </div>
       ) : null}

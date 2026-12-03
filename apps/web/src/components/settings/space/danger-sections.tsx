@@ -26,14 +26,15 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
     <>
       <SettingsSection
         tone="danger"
-        title="Zona de perigo"
-        description="Excluir o espaço remove, para todos os membros, os dados, os convites e os cargos dele. Isso não pode ser desfeito."
+        heading="Zona de perigo"
+        title="Excluir espaço"
+        description="Remove o espaço, os membros, os convites e os cargos. Não dá para desfazer."
         footer={
           <Button
             type="button"
             variant="destructive"
             size="lg"
-            className="h-11 rounded-lg sm:h-10"
+            className="h-11 rounded-lg sm:h-8 sm:px-3"
             onClick={() => setOpen(true)}
           >
             Excluir espaço
@@ -85,6 +86,7 @@ export function LeaveSection({ spaceName }: { spaceName: string }) {
   return (
     <>
       <SettingsSection
+        heading="Zona de perigo"
         title="Sair do espaço"
         description="Você perde o acesso a este espaço. Para voltar, alguém precisa convidar você de novo."
         footer={
@@ -92,7 +94,7 @@ export function LeaveSection({ spaceName }: { spaceName: string }) {
             type="button"
             variant="outline"
             size="lg"
-            className="h-11 rounded-lg text-destructive hover:text-destructive sm:h-10"
+            className="h-11 rounded-lg text-destructive hover:text-destructive sm:h-8 sm:px-3"
             onClick={() => {
               setError(null)
               setOpen(true)
@@ -126,7 +128,7 @@ export function LeaveSection({ spaceName }: { spaceName: string }) {
               type="button"
               variant="outline"
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 rounded-lg sm:h-8 sm:px-3"
               disabled={leave.isPending}
               onClick={() => setOpen(false)}
             >
@@ -136,7 +138,7 @@ export function LeaveSection({ spaceName }: { spaceName: string }) {
               type="button"
               variant="destructive"
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 rounded-lg sm:h-8 sm:px-3"
               disabled={leave.isPending}
               aria-busy={leave.isPending || undefined}
               onClick={() => void confirm()}

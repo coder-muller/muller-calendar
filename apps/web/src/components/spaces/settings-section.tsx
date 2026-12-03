@@ -3,12 +3,16 @@ import { useId, type ReactNode } from "react"
 import { cn } from "@workspace/ui/lib/utils"
 
 /**
- * One block of a settings screen: a title and what it controls, then the
- * controls. The footer holds the section's save action, on the trailing
- * side. `tone="danger"` is for irreversible actions only; it tints the
- * hairline, never the whole card.
+ * One setting of a settings screen, Linear-style: a small group heading
+ * above, then a card whose first row reads left to right (what it is and
+ * what it does, then its control on the trailing side). Anything more
+ * (a list, a form) hangs below that row, behind a hairline.
+ *
+ * `tone="danger"` is for irreversible actions only: it tints the card's
+ * hairline, never its fill; the action itself carries the red.
  */
 export function SettingsSection({
+  heading,
   title,
   description,
   footer,
@@ -16,53 +20,54 @@ export function SettingsSection({
   className,
   children,
 }: {
+  /** The group label above the card, e.g. "Zona de perigo". */
+  heading?: ReactNode
   title: ReactNode
   description?: ReactNode
+  /** The row's control(s), on the trailing side. */
   footer?: ReactNode
   tone?: "default" | "danger"
   className?: string
   children?: ReactNode
 }) {
   const titleId = useId()
+  const Title = heading ? "h3" : "h2"
 
   return (
     <section
       aria-labelledby={titleId}
-      className={cn(
-        "overflow-hidden rounded-xl border bg-card text-card-foreground",
-        tone === "danger" && "border-destructive/30",
-        className
-      )}
+      className={cn("flex flex-col", className)}
     >
-      <div className="flex flex-col gap-1 p-4 sm:p-6">
-        <h2
-          id={titleId}
-          className={cn(
-            "text-base font-medium",
-            tone === "danger" && "text-destructive"
-          )}
-        >
-          {title}
-        </h2>
-        {description ? (
-          <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      {children ? (
-        <div className="px-4 pb-4 sm:px-6 sm:pb-6">{children}</div>
+      {heading ? (
+        <h2 className="mb-2.5 px-0.5 text-sm font-medium">{heading}</h2>
       ) : null}
-      {footer ? (
-        <div
-          className={cn(
-            "flex flex-wrap items-center justify-end gap-3 border-t bg-muted/40 px-4 py-3 sm:px-6",
-            tone === "danger" && "border-destructive/30"
-          )}
-        >
-          {footer}
+      <div
+        className={cn(
+          "overflow-hidden rounded-xl border bg-card text-card-foreground",
+          tone === "danger" && "border-destructive/25"
+        )}
+      >
+        <div className="flex min-h-17 flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
+          <div className="min-w-0 flex-1">
+            <Title id={titleId} className="text-sm font-medium">
+              {title}
+            </Title>
+            {description ? (
+              <p className="mt-0.5 max-w-prose text-[13px] text-pretty text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          {footer ? (
+            // On a phone the controls fill the card's width instead of
+            // sitting small on the leading edge.
+            <div className="flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:*:grow sm:justify-end">
+              {footer}
+            </div>
+          ) : null}
         </div>
-      ) : null}
+        {children ? <div className="border-t">{children}</div> : null}
+      </div>
     </section>
   )
 }

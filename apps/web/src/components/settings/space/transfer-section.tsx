@@ -66,8 +66,9 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
   return (
     <>
       <SettingsSection
+        heading="Propriedade"
         title="Transferir propriedade"
-        description="Passe o espaço para outro membro. Só quem tem a propriedade pode excluir o espaço, e você não pode sair dele sem antes transferi-la."
+        description="Passe o espaço para outro membro. Você escolhe se continua nele e com qual cargo."
         footer={
           <>
             {membersQuery.isError ? (
@@ -97,7 +98,7 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
               type="button"
               variant="outline"
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 rounded-lg sm:h-8 sm:px-3"
               disabled={!canTransfer}
               aria-describedby={canTransfer ? undefined : "transfer-hint"}
               onClick={openDialog}

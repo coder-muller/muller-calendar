@@ -164,8 +164,9 @@ export function DangerSection() {
   return (
     <SettingsSection
       tone="danger"
-      title="Zona de perigo"
-      description="Excluir a conta apaga seu perfil, suas sessões e seu acesso a todos os espaços. Não dá para desfazer."
+      heading="Zona de perigo"
+      title="Excluir conta"
+      description="Apaga seu perfil e seu acesso a todos os espaços. Para os espaços que são seus, você escolhe transferir ou excluir."
       footer={
         <>
           {owned.isError ? (
@@ -341,7 +342,7 @@ function PlanDialog({
             type="button"
             variant="outline"
             size="lg"
-            className="h-11 rounded-lg sm:h-10"
+            className="h-11 rounded-lg sm:h-8 sm:px-3"
             onClick={() => onOpenChange(false)}
           >
             Cancelar
@@ -349,7 +350,7 @@ function PlanDialog({
           <Button
             type="button"
             size="lg"
-            className="h-11 rounded-lg sm:h-10"
+            className="h-11 rounded-lg sm:h-8 sm:px-3"
             disabled={!complete}
             onClick={onContinue}
           >

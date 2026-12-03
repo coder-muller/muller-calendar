@@ -58,38 +58,30 @@ export function SessionsSection() {
   }
 
   return (
-    <section
-      aria-labelledby="account-sessions-title"
-      className="overflow-hidden rounded-xl border bg-card text-card-foreground"
-    >
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-6">
-        <div className="flex flex-col gap-1">
-          <h2
-            id="account-sessions-title"
-            ref={headingRef}
-            tabIndex={-1}
-            className="text-base font-medium outline-none"
-          >
-            Sessões
-          </h2>
-          <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            Onde sua conta está aberta. Encerre as que não reconhece.
-          </p>
-        </div>
+    <section aria-labelledby="account-sessions-title" className="flex flex-col">
+      {/* Same group heading as the other sections; the bulk action sits on
+          its trailing side, quiet, since ending one session is the common case. */}
+      <div className="mb-2.5 flex items-center justify-between gap-3 px-0.5">
+        <h2
+          id="account-sessions-title"
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm font-medium outline-none"
+        >
+          Sessões
+        </h2>
         {others.length > 0 ? (
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            className="h-11 shrink-0 rounded-lg sm:h-9"
+            className="rounded-sm text-[13px] text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:py-3"
             onClick={() => setConfirmOpen(true)}
           >
-            Encerrar outras sessões
-          </Button>
+            Encerrar as outras
+          </button>
         ) : null}
       </div>
 
-      <div className="border-t">
+      <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
         {sessions.isPending ? (
           <SessionsSkeleton />
         ) : sessions.isError ? (
@@ -128,7 +120,7 @@ export function SessionsSection() {
           <AlertDialogFooter>
             <AlertDialogCancel
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 rounded-lg sm:h-8 sm:px-3"
               disabled={revokeOthers.isPending}
             >
               Cancelar
@@ -137,7 +129,7 @@ export function SessionsSection() {
               type="button"
               variant="destructive"
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 rounded-lg sm:h-8 sm:px-3"
               disabled={revokeOthers.isPending}
               aria-busy={revokeOthers.isPending || undefined}
               onClick={() => void endOthers()}
@@ -160,7 +152,7 @@ function SessionsSkeleton() {
       {[0, 1].map((index) => (
         <div
           key={index}
-          className="flex items-center gap-4 border-b p-4 last:border-b-0 sm:px-6"
+          className="flex min-h-16 items-center gap-3 border-b px-4 py-3 last:border-b-0 sm:px-5 md:gap-3.5"
         >
           <Skeleton className="size-9 rounded-lg" />
           <div className="flex flex-1 flex-col gap-2">
@@ -236,7 +228,7 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
                 transition: { duration: 0.16, ease: EASE_OUT_STRONG },
               }}
               transition={{ duration: 0.2, ease: EASE_OUT_STRONG }}
-              className="flex items-center gap-4 border-b bg-card p-4 last:border-b-0 sm:px-6"
+              className="flex min-h-16 items-center gap-3 border-b bg-card px-4 py-3 last:border-b-0 sm:px-5 md:gap-3.5"
             >
               <span
                 aria-hidden
@@ -251,23 +243,16 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
                     <Badge variant="secondary">Este dispositivo</Badge>
                   ) : null}
                 </div>
-                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                {/* A phone keeps one line: when it was last used. */}
+                <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-muted-foreground tabular-nums">
                   {session.ipAddress ? (
-                    <span className="font-mono tabular-nums">
-                      {session.ipAddress}
-                    </span>
+                    <span className="max-sm:hidden">{session.ipAddress}</span>
                   ) : null}
-                  <span>
-                    Iniciada em{" "}
-                    <span className="font-mono tabular-nums">
-                      {formatDateTime(session.createdAt)}
-                    </span>
+                  <span className="whitespace-nowrap max-sm:hidden">
+                    Iniciada em {formatDateTime(session.createdAt)}
                   </span>
                   <span>
-                    Última atividade{" "}
-                    <span className="font-mono tabular-nums">
-                      {formatDateTime(session.updatedAt)}
-                    </span>
+                    Última atividade {formatDateTime(session.updatedAt)}
                   </span>
                 </p>
               </div>
@@ -277,7 +262,7 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
                   variant="ghost"
                   size="sm"
                   data-revoke={session.token}
-                  className="h-9 shrink-0 rounded-lg max-sm:h-11"
+                  className="h-9 shrink-0 rounded-lg text-muted-foreground hover:text-foreground max-sm:h-11"
                   disabled={ending}
                   aria-busy={ending || undefined}
                   aria-label={`Encerrar sessão: ${device.label}`}

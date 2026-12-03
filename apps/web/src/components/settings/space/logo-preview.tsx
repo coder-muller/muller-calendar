@@ -1,5 +1,7 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 
+import { cn } from "@workspace/ui/lib/utils"
+
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
@@ -13,15 +15,20 @@ export function LogoPreview({
   name,
   logo,
   drawKey,
+  size = "xl",
 }: {
   name: string
   logo: string | null
   drawKey: number
+  /** "lg" sits in a settings row; "xl" leads a form. */
+  size?: "lg" | "xl"
 }) {
   const reduce = useReducedMotion() ?? false
 
   return (
-    <div className="relative size-14 shrink-0">
+    <div
+      className={cn("relative shrink-0", size === "xl" ? "size-14" : "size-10")}
+    >
       <AnimatePresence initial={false}>
         <m.div
           key={drawKey}
@@ -34,7 +41,7 @@ export function LogoPreview({
             ease: EASE_OUT_STRONG,
           }}
         >
-          <SpaceLogo name={name} logo={logo} size="xl" />
+          <SpaceLogo name={name} logo={logo} size={size} />
         </m.div>
       </AnimatePresence>
     </div>
