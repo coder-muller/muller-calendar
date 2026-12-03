@@ -65,7 +65,12 @@ export function DateField({
           {rest}
         </span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto gap-0 p-3">
+      {/* A fixed width: the month's table fills its box, so `w-auto` would
+          stretch it to the whole viewport. 288px is the sidebar's month. */}
+      <PopoverContent
+        align="end"
+        className="w-72 max-w-[calc(100vw-1.5rem)] gap-0 rounded-xl p-2"
+      >
         <MiniMonth
           month={month}
           onMonthChange={setMonth}
