@@ -20,14 +20,23 @@ export function rememberCalendar(calendarId: string) {
 }
 
 /**
+ * The calendars an event can be put in: the holidays calendar is generated
+ * and read-only, so it is never a target (picker, memory or default).
+ */
+export function writableCalendars(calendars: readonly Calendar[]): Calendar[] {
+  return calendars.filter((calendar) => calendar.kind !== "holidays")
+}
+
+/**
  * Where a new event goes: the one asked for, else the last one used, else the
  * first shared calendar, else whatever there is. Ids that no longer exist (a
  * deleted calendar) are skipped.
  */
 export function defaultCalendarId(
-  calendars: readonly Calendar[],
+  all: readonly Calendar[],
   requested?: string
 ): string {
+  const calendars = writableCalendars(all)
   const exists = (id: string | null | undefined): id is string =>
     id != null && calendars.some((calendar) => calendar.id === id)
 

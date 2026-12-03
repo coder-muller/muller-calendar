@@ -8,6 +8,10 @@ import {
   LeaveSection,
 } from "@/components/settings/space/danger-sections"
 import { GeneralSection } from "@/components/settings/space/general-section"
+import {
+  HolidaysSection,
+  HolidaysSkeleton,
+} from "@/components/settings/space/holidays-section"
 import { TransferSection } from "@/components/settings/space/transfer-section"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
@@ -30,6 +34,7 @@ function SpaceSettingsSkeleton() {
         </div>
         <div className="h-[57px] border-t bg-muted/40" />
       </div>
+      <HolidaysSkeleton />
     </div>
   )
 }
@@ -37,6 +42,10 @@ function SpaceSettingsSkeleton() {
 export function SpaceSettingsPage() {
   const query = useCurrentSpace()
   const current = query.data
+  const canEdit =
+    current !== undefined &&
+    (current.me.isOwner ||
+      (current.me.permissions.organization?.includes("update") ?? false))
 
   return (
     <LazyMotion features={domAnimation} strict>
@@ -52,14 +61,10 @@ export function SpaceSettingsPage() {
 
         {current ? (
           <div className="grid gap-10">
-            <GeneralSection
-              space={current.space}
-              canEdit={
-                current.me.isOwner ||
-                (current.me.permissions.organization?.includes("update") ??
-                  false)
-              }
-            />
+            <GeneralSection space={current.space} canEdit={canEdit} />
+            <div id="feriados" className="scroll-mt-24">
+              <HolidaysSection canEdit={canEdit} />
+            </div>
             {current.me.isOwner ? (
               <>
                 <div id="transfer" className="scroll-mt-24">
