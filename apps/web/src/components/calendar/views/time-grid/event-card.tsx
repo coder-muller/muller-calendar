@@ -106,7 +106,9 @@ export function EventCardBody({
           className={cn(
             "min-w-0 flex-1",
             minutes >= TWO_LINES_MINUTES && !oneLine
-              ? cn("line-clamp-2", !narrow && "break-words")
+              ? // Hyphenate (pt-BR, from <html lang>) instead of cutting a
+                // word anywhere: "Road-map", never "Roadma p".
+                "line-clamp-2 hyphens-auto"
               : "truncate"
           )}
         >
