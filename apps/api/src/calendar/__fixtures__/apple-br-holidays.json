@@ -1,0 +1,516 @@
+{
+  "source": "https://calendars.icloud.com/holidays/br_pt.ics",
+  "fetchedAt": "2026-12-03",
+  "events": [
+    {
+      "date": "2025-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-03-04",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-03-05",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-04-18",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-04-20",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-05-11",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-06-19",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-08-10",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2025-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-02-17",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-02-18",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-04-03",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-04-05",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-05-10",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-06-04",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-08-09",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2026-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-02-09",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-02-10",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-03-26",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-03-28",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-05-09",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-05-27",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-08-08",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2027-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-02-29",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-03-01",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-04-14",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-04-16",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-05-14",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-06-15",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-08-13",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2028-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-02-13",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-02-14",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-03-30",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-04-01",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-05-13",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-05-31",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-08-12",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2029-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-01-01",
+      "name": "Ano Novo",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-03-05",
+      "name": "Carnaval",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-03-06",
+      "name": "Quarta-Feira de Cinzas",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-04-19",
+      "name": "Sexta-Feira Santa",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-04-21",
+      "name": "Páscoa",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-04-21",
+      "name": "Tiradentes",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-05-01",
+      "name": "Dia do Trabalho",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-05-12",
+      "name": "Dia das Mães",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-06-12",
+      "name": "Dia dos Namorados",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-06-20",
+      "name": "Corpus Christi",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-08-11",
+      "name": "Dia dos Pais",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-09-07",
+      "name": "Independência do Brasil",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-10-12",
+      "name": "Nossa Senhora Aparecida",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-11-02",
+      "name": "Finados",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-11-15",
+      "name": "Proclamação da República",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-11-20",
+      "name": "Dia da Consciência Negra",
+      "type": "holiday"
+    },
+    {
+      "date": "2030-12-25",
+      "name": "Natal",
+      "type": "holiday"
+    }
+  ]
+}
