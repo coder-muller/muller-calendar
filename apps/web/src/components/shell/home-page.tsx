@@ -1,5 +1,6 @@
 import { IconCalendar } from "@tabler/icons-react"
 
+import { EmptyState } from "@/components/spaces/empty-state"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { useCurrentSpace } from "@/lib/spaces/queries"
@@ -21,16 +22,12 @@ export function HomePage() {
             data ? `A agenda do ${data.space.name} aparece aqui.` : undefined
           }
         />
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-16 text-center">
-          <IconCalendar aria-hidden className="size-6 text-muted-foreground" />
-          <p className="text-sm font-medium">
-            A agenda do espaço chega em breve
-          </p>
-          <p className="max-w-sm text-sm text-pretty text-muted-foreground">
-            Por enquanto, convide as pessoas e organize os cargos nas
-            configurações do espaço.
-          </p>
-        </div>
+        <EmptyState
+          icon={IconCalendar}
+          title="A agenda do espaço chega em breve"
+          description="Por enquanto, convide as pessoas e organize os cargos nas configurações do espaço."
+          className="py-16"
+        />
       </PageContainer>
     </div>
   )

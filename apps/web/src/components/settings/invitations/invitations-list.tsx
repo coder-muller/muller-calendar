@@ -7,6 +7,7 @@ import { toast } from "@/lib/toast"
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
+import { EmptyState } from "@/components/spaces/empty-state"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
@@ -110,18 +111,18 @@ export function InvitationsList() {
 
   if (frozen.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 py-6 text-center">
-        <IconMailOpened aria-hidden className="size-6 text-muted-foreground" />
-        <p className="text-sm font-medium">Nenhum convite por enquanto</p>
-        <p className="max-w-xs text-sm text-pretty text-muted-foreground">
-          Quando alguém convidar você para um espaço, o convite aparece aqui.
-        </p>
-      </div>
+      <EmptyState
+        icon={IconMailOpened}
+        title="Nenhum convite por enquanto"
+        description="Quando alguém convidar você para um espaço, o convite aparece aqui."
+      />
     )
   }
 
   return (
-    <ul className="flex flex-col gap-2">
+    // One card of rows, like the rest of the settings, so the invitations
+    // stand off the page instead of sitting on it.
+    <ul className="divide-y overflow-hidden rounded-xl border bg-card text-card-foreground">
       {frozen.map((invitation) => {
         const outcome = outcomes[invitation.id]
         const isBusy = busy === invitation.id
@@ -129,7 +130,7 @@ export function InvitationsList() {
         return (
           <li
             key={invitation.id}
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border p-3"
+            className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-4 py-4 sm:px-5"
           >
             <SpaceLogo
               name={invitation.space.name}

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { IconChevronRight, IconPlus } from "@tabler/icons-react"
+import { IconChevronRight, IconPlus, IconShieldPlus } from "@tabler/icons-react"
 import {
   AnimatePresence,
   LazyMotion,
@@ -20,6 +20,7 @@ import {
   memberCountLabel,
   summarizePermissions,
 } from "@/components/settings/roles/role-summary"
+import { EmptyState } from "@/components/spaces/empty-state"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
@@ -147,22 +148,23 @@ export function RolesPage() {
               selectedKey={open ? selectionKey(selection) : null}
               onSelect={openRole}
               empty={
-                <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-4 sm:p-6">
-                  <p className="text-sm text-pretty text-muted-foreground">
-                    Crie cargos para dar acesso sob medida.
-                  </p>
-                  {canCreate ? (
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      className="h-11 rounded-lg sm:h-9"
-                      onClick={openCreate}
-                    >
-                      <IconPlus aria-hidden data-icon="inline-start" />
-                      Novo cargo
-                    </Button>
-                  ) : null}
-                </div>
+                <EmptyState
+                  icon={IconShieldPlus}
+                  title="Nenhum cargo personalizado"
+                  description="Crie cargos para dar a cada pessoa só o acesso de que ela precisa."
+                  action={
+                    canCreate ? (
+                      <Button
+                        variant="outline"
+                        className="h-11 rounded-lg sm:h-8 sm:px-3"
+                        onClick={openCreate}
+                      >
+                        <IconPlus aria-hidden data-icon="inline-start" />
+                        Novo cargo
+                      </Button>
+                    ) : undefined
+                  }
+                />
               }
             />
           </div>
