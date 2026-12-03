@@ -11,11 +11,13 @@ import { jsonBody } from "../http/validate"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 import { assertCanGrant, requirePermission, type SpaceEnv } from "./context"
 import {
+  INVITE_EMAILS_PER_USER_WINDOW,
   INVITE_WINDOW_SECONDS,
   inviteLimitRetryAfter,
   isValidEmail,
   normalizeEmails,
   remainingInviteEmails,
+  remainingUserInviteEmails,
   resendBlock,
   type InviteStatus,
 } from "./invitations"
@@ -35,12 +37,17 @@ type InviteResult = {
 }
 
 const spaceBucket = (organizationId: string) => `invite-space:${organizationId}`
+const userBucket = (userId: string) => `invite-user:${userId}`
 const invitationBucket = (invitationId: string) => `invite:${invitationId}`
 const windowStart = (now: Date) =>
   new Date(now.getTime() - INVITE_WINDOW_SECONDS * 1000)
 
 function limitError(
-  blocked: { code: "COOLDOWN" | "INVITE_LIMIT"; retryAfter: number },
+  blocked: {
+    code: "COOLDOWN" | "INVITE_LIMIT"
+    retryAfter: number
+    scope?: "space" | "user"
+  },
   extra: Record<string, unknown> = {}
 ) {
   return new ApiError(
@@ -48,7 +55,9 @@ function limitError(
     blocked.code,
     blocked.code === "COOLDOWN"
       ? "Wait before sending this invitation again"
-      : "This space reached its daily invitation email limit",
+      : blocked.scope === "user"
+        ? "You reached your daily invitation email limit"
+        : "This space reached its daily invitation email limit",
     { retryAfter: blocked.retryAfter, ...extra }
   )
 }
@@ -68,6 +77,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     }
 
     const db = getDb()
+    const userId = c.var.user.id
     const roles = await loadRoles(db, space.organizationId)
     const target = roles.get(role)
     if (!target) throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
@@ -120,32 +130,61 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     // concurrent batches cannot jointly exceed it. Emails that never leave
     // give their slot back below.
     const now = new Date()
-    const reserved =
-      toInvite.length === 0
-        ? []
-        : await db.transaction(async (tx) => {
-            await lockBucket(tx, spaceBucket(space.organizationId))
-            const sent = await sendTimes(
-              tx,
-              spaceBucket(space.organizationId),
-              windowStart(now)
-            )
-            const retryAfter = inviteLimitRetryAfter(sent, now, toInvite.length)
-            if (retryAfter > 0) {
-              throw limitError(
-                { code: "INVITE_LIMIT", retryAfter },
-                { remaining: remainingInviteEmails(sent, now) }
-              )
-            }
-            return recordSends(
-              tx,
-              spaceBucket(space.organizationId),
-              now,
-              toInvite.length
-            )
-          })
+    // The sender's own daily budget (across all their spaces) is reserved in
+    // the same transaction. Locks are always taken space first, then user.
+    const reserved = { space: [] as string[], user: [] as string[] }
+    if (toInvite.length > 0) {
+      await db.transaction(async (tx) => {
+        await lockBucket(tx, spaceBucket(space.organizationId))
+        await lockBucket(tx, userBucket(userId))
+        const [sent, userSent] = await Promise.all([
+          sendTimes(tx, spaceBucket(space.organizationId), windowStart(now)),
+          sendTimes(tx, userBucket(userId), windowStart(now)),
+        ])
+        const remaining = Math.min(
+          remainingInviteEmails(sent, now),
+          remainingUserInviteEmails(userSent, now)
+        )
+        const spaceRetry = inviteLimitRetryAfter(sent, now, toInvite.length)
+        if (spaceRetry > 0) {
+          throw limitError(
+            { code: "INVITE_LIMIT", retryAfter: spaceRetry, scope: "space" },
+            { remaining }
+          )
+        }
+        const userRetry = inviteLimitRetryAfter(
+          userSent,
+          now,
+          toInvite.length,
+          INVITE_EMAILS_PER_USER_WINDOW
+        )
+        if (userRetry > 0) {
+          throw limitError(
+            { code: "INVITE_LIMIT", retryAfter: userRetry, scope: "user" },
+            { remaining }
+          )
+        }
+        reserved.space = await recordSends(
+          tx,
+          spaceBucket(space.organizationId),
+          now,
+          toInvite.length
+        )
+        reserved.user = await recordSends(
+          tx,
+          userBucket(userId),
+          now,
+          toInvite.length
+        )
+      })
+    }
     const reservedByEmail = new Map(
-      toInvite.map((email, index) => [email, reserved[index]])
+      toInvite.map((email, index) => [
+        email,
+        [reserved.space[index], reserved.user[index]].filter(
+          (id): id is string => id !== undefined
+        ),
+      ])
     )
 
     const results: InviteResult[] = []
@@ -182,9 +221,9 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
             new Date()
           )
         } else if (slot) {
-          // Nothing was sent for this address: the slot goes back.
+          // Nothing was sent for this address: its slots go back.
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
-          await refundSends(db, [slot])
+          await refundSends(db, slot)
         }
       }
     }
@@ -214,19 +253,23 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     const now = new Date()
     const reserved = await db.transaction(async (tx) => {
       await lockBucket(tx, spaceBucket(space.organizationId))
-      const [invitationSent, spaceSent] = await Promise.all([
+      await lockBucket(tx, userBucket(c.var.user.id))
+      const [invitationSent, spaceSent, userSent] = await Promise.all([
         sendTimes(tx, invitationBucket(invitation.id), windowStart(now)),
         sendTimes(tx, spaceBucket(space.organizationId), windowStart(now)),
+        sendTimes(tx, userBucket(c.var.user.id), windowStart(now)),
       ])
       const blocked = resendBlock({
         now,
         invitationSentAt: invitationSent,
         spaceSentAt: spaceSent,
+        userSentAt: userSent,
       })
       if (blocked) throw limitError(blocked)
 
       return [
         ...(await recordSends(tx, spaceBucket(space.organizationId), now)),
+        ...(await recordSends(tx, userBucket(c.var.user.id), now)),
         ...(await recordSends(tx, invitationBucket(invitation.id), now)),
       ]
     })

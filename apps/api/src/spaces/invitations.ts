@@ -27,6 +27,11 @@ export type InviteStatus =
 const INVITE_RESEND_COOLDOWN_SECONDS = 60
 /** Invitation emails (first sends and resends) one space can send per day. */
 export const INVITE_EMAILS_PER_WINDOW = 100
+/**
+ * Invitation emails one person can send per day across all their spaces, so
+ * owning many spaces does not multiply the per-space cap.
+ */
+export const INVITE_EMAILS_PER_USER_WINDOW = 200
 export const INVITE_WINDOW_SECONDS = 24 * 60 * 60
 
 function secondsFrom(now: Date, target: number) {
@@ -45,14 +50,22 @@ export function remainingInviteEmails(sentAt: readonly Date[], now: Date) {
   return Math.max(0, INVITE_EMAILS_PER_WINDOW - inWindow(sentAt, now).length)
 }
 
-/** Seconds until `needed` more emails fit in the space's daily cap; 0 if they fit. */
+export function remainingUserInviteEmails(sentAt: readonly Date[], now: Date) {
+  return Math.max(
+    0,
+    INVITE_EMAILS_PER_USER_WINDOW - inWindow(sentAt, now).length
+  )
+}
+
+/** Seconds until `needed` more emails fit in a daily cap; 0 if they fit. */
 export function inviteLimitRetryAfter(
   sentAt: readonly Date[],
   now: Date,
-  needed = 1
+  needed = 1,
+  limit = INVITE_EMAILS_PER_WINDOW
 ) {
   const times = inWindow(sentAt, now)
-  const toFree = times.length + needed - INVITE_EMAILS_PER_WINDOW
+  const toFree = times.length + needed - limit
   if (toFree <= 0) return 0
   const frees = times[Math.min(toFree, times.length) - 1] ?? now.getTime()
   return secondsFrom(now, frees + INVITE_WINDOW_SECONDS * 1000)
@@ -60,21 +73,23 @@ export function inviteLimitRetryAfter(
 
 export type ResendBlock =
   | { code: "COOLDOWN"; retryAfter: number }
-  | { code: "INVITE_LIMIT"; retryAfter: number }
+  | { code: "INVITE_LIMIT"; retryAfter: number; scope: "space" | "user" }
 
 /**
  * Whether one invitation may be emailed again: not within a minute of its
- * last email, and not past the space's daily cap. The cooldown is judged
+ * last email, and not past the space's or the sender's daily cap. The cooldown is judged
  * first because it is the one the person can act on right away.
  */
 export function resendBlock({
   now,
   invitationSentAt,
   spaceSentAt,
+  userSentAt = [],
 }: {
   now: Date
   invitationSentAt: readonly Date[]
   spaceSentAt: readonly Date[]
+  userSentAt?: readonly Date[]
 }): ResendBlock | null {
   const last = Math.max(0, ...invitationSentAt.map((date) => date.getTime()))
   if (last > 0) {
@@ -83,8 +98,19 @@ export function resendBlock({
       return { code: "COOLDOWN", retryAfter: secondsFrom(now, cooldownEnd) }
     }
   }
-  const retryAfter = inviteLimitRetryAfter(spaceSentAt, now)
-  return retryAfter > 0 ? { code: "INVITE_LIMIT", retryAfter } : null
+  const spaceRetry = inviteLimitRetryAfter(spaceSentAt, now)
+  if (spaceRetry > 0) {
+    return { code: "INVITE_LIMIT", retryAfter: spaceRetry, scope: "space" }
+  }
+  const userRetry = inviteLimitRetryAfter(
+    userSentAt,
+    now,
+    1,
+    INVITE_EMAILS_PER_USER_WINDOW
+  )
+  return userRetry > 0
+    ? { code: "INVITE_LIMIT", retryAfter: userRetry, scope: "user" }
+    : null
 }
 
 /**

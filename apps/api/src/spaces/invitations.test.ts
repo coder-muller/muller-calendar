@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  INVITE_EMAILS_PER_USER_WINDOW,
   INVITE_EMAILS_PER_WINDOW,
+  remainingUserInviteEmails,
   inviteLimitRetryAfter,
   isValidEmail,
   maskEmail,
@@ -35,12 +37,36 @@ describe("resend limits", () => {
     // The oldest of them (3600 + 99 seconds ago) frees a slot 24h after it.
     expect(
       resendBlock({ now, invitationSentAt: [], spaceSentAt: full })
-    ).toEqual({ code: "INVITE_LIMIT", retryAfter: 86_400 - 3699 })
+    ).toEqual({
+      code: "INVITE_LIMIT",
+      retryAfter: 86_400 - 3699,
+      scope: "space",
+    })
     expect(
       resendBlock({ now, invitationSentAt: [], spaceSentAt: full.slice(1) })
     ).toBeNull()
     expect(remainingInviteEmails(full, now)).toBe(0)
     expect(remainingInviteEmails(full.slice(10), now)).toBe(10)
+  })
+
+  test("caps the sender at 200 emails per 24 hours across spaces", () => {
+    const full = Array.from({ length: INVITE_EMAILS_PER_USER_WINDOW }, (_, i) =>
+      ago(3600 + i)
+    )
+    expect(
+      resendBlock({
+        now,
+        invitationSentAt: [],
+        spaceSentAt: [],
+        userSentAt: full,
+      })
+    ).toEqual({
+      code: "INVITE_LIMIT",
+      retryAfter: 86_400 - 3799,
+      scope: "user",
+    })
+    expect(remainingUserInviteEmails(full, now)).toBe(0)
+    expect(remainingUserInviteEmails(full.slice(10), now)).toBe(10)
   })
 
   test("emails older than a day stop counting", () => {
