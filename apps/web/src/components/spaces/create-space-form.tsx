@@ -4,8 +4,6 @@ import { useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 import { IconDice5 } from "@tabler/icons-react"
 
-import { Button } from "@workspace/ui/components/button"
-
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { FormError, TextField } from "@/components/auth/text-field"
@@ -47,7 +45,7 @@ export function CreateSpaceForm({
   })
   const { errors, isSubmitting } = form.formState
 
-  // Off in a dialog: its own focus handling already lands on the name field.
+  // Off in a dialog: it sends its initial focus to the name field itself.
   useFocusFirstField(
     () => {
       if (autoFocus) form.setFocus("name")
@@ -78,36 +76,38 @@ export function CreateSpaceForm({
       noValidate
       className="flex flex-col gap-6"
     >
-      <div className="flex items-center gap-4">
-        <SpaceLogo name={name || "Espaço"} logo={logo} size="xl" />
-        <div className="flex min-w-0 flex-col items-start gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="max-md:h-11"
-            disabled={isSubmitting}
-            onClick={() => setLogo(randomSpaceLogo())}
+      {/* Logo and name read as one object: the mark sits beside the field it
+          belongs to, and pressing it draws another (the dice says so). */}
+      <div className="flex items-start gap-3">
+        <button
+          type="button"
+          aria-label="Sortear outro logo"
+          disabled={isSubmitting}
+          onClick={() => setLogo(randomSpaceLogo())}
+          className="group/logo relative mt-5 shrink-0 rounded-[10px] transition-transform duration-150 ease-out-strong outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-60"
+        >
+          <SpaceLogo name={name || "Espaço"} logo={logo} size="lg" />
+          <span
+            aria-hidden
+            className="absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-xs transition-colors duration-150 group-hover/logo:text-foreground"
           >
-            <IconDice5 aria-hidden />
-            Sortear logo
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Você pode trocar o logo depois.
-          </p>
+            <IconDice5 className="size-3" />
+          </span>
+        </button>
+        <div className="min-w-0 flex-1">
+          <TextField
+            id="space-name"
+            label="Nome"
+            placeholder="Família Silva"
+            autoComplete="off"
+            maxLength={SPACE_NAME_MAX}
+            disabled={isSubmitting}
+            error={errors.name}
+            description="Toque no logo para sortear outro. Dá para mudar os dois depois."
+            {...form.register("name")}
+          />
         </div>
       </div>
-
-      <TextField
-        id="space-name"
-        label="Nome do espaço"
-        placeholder="Família Silva"
-        autoComplete="off"
-        maxLength={SPACE_NAME_MAX}
-        disabled={isSubmitting}
-        error={errors.name}
-        {...form.register("name")}
-      />
 
       <div className="flex flex-col gap-3">
         <FormError error={errors.root} />

@@ -23,12 +23,19 @@ export function CreateSpaceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        className="gap-6 sm:max-w-md"
+        // The logo button comes first in the form, but the name is what you
+        // type first; a touch screen keeps the default (no keyboard pop-up).
+        initialFocus={(type) =>
+          type === "touch" ? null : document.getElementById("space-name")
+        }
+      >
         <DialogHeader>
           <DialogTitle className="text-base">Criar espaço</DialogTitle>
           <DialogDescription>
-            Um espaço reúne as pessoas e a agenda de um grupo, como uma família
-            ou uma equipe.
+            Reúna as pessoas e a agenda de um grupo, como uma família ou uma
+            equipe.
           </DialogDescription>
         </DialogHeader>
         <CreateSpaceForm
