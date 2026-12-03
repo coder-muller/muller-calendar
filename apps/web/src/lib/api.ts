@@ -188,7 +188,9 @@ const API_MESSAGES: Record<string, string> = {
   PLAN_INCOMPLETE: "Escolha o que fazer com cada espaço que é seu.",
   CALENDAR_LAST_SHARED:
     "Mantenha ao menos um calendário compartilhado com o espaço.",
-  CALENDAR_LIMIT: "O espaço atingiu o limite de calendários.",
+  CALENDAR_LIMIT: "O espaço atingiu o limite de calendários compartilhados.",
+  PRIVATE_CALENDAR_LIMIT:
+    "Você atingiu o limite de calendários só seus. Exclua um para criar outro.",
   RANGE_TOO_LARGE: "O período pedido é longo demais.",
   INVALID_TIME: "Confira as datas e horários do evento.",
   EVENT_TOO_LONG: "O evento é longo demais.",

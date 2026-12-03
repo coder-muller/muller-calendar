@@ -14,7 +14,13 @@ import {
   canEditCalendar,
   type Viewer,
 } from "./access"
-import { calendarColumns, findVisibleCalendar, visibleTo } from "./queries"
+import { insertDefaultCalendar } from "./db"
+import {
+  audienceOf,
+  calendarColumns,
+  findVisibleCalendar,
+  visibleTo,
+} from "./queries"
 import {
   CALENDAR_COLORS,
   CALENDAR_NAME_MAX,
@@ -24,6 +30,7 @@ import {
   isCalendarColor,
   isCalendarVisibility,
   MAXIMUM_CALENDARS_PER_SPACE,
+  MAXIMUM_PRIVATE_CALENDARS_PER_USER,
 } from "./shared"
 
 const nameField = z
@@ -99,28 +106,59 @@ async function countShared(
   return row?.count ?? 0
 }
 
+/** Creates the default shared calendar unless one exists, race-free. */
+async function ensureDefaultCalendar(organizationId: string, userId: string) {
+  await getDb().transaction(async (tx) => {
+    await lockSpace(tx, organizationId)
+    if ((await countShared(tx, organizationId)) === 0) {
+      await insertDefaultCalendar(tx, organizationId, userId)
+    }
+  })
+}
+
+/** Serializes calendar creations in one space (the org row is the mutex). */
+async function lockSpace(
+  tx: Pick<ReturnType<typeof getDb>, "select">,
+  organizationId: string
+) {
+  await tx
+    .select({ id: organizations.id })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .for("update")
+}
+
 export const calendarsRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
     const db = getDb()
 
-    const rows = await db
-      .select({
-        ...calendarColumns,
-        createdAt: calendars.createdAt,
-        hidden: calendarPreferences.hidden,
-      })
-      .from(calendars)
-      .leftJoin(
-        calendarPreferences,
-        and(
-          eq(calendarPreferences.calendarId, calendars.id),
-          eq(calendarPreferences.userId, viewer.userId)
+    const selectRows = () =>
+      db
+        .select({
+          ...calendarColumns,
+          createdAt: calendars.createdAt,
+          hidden: calendarPreferences.hidden,
+        })
+        .from(calendars)
+        .leftJoin(
+          calendarPreferences,
+          and(
+            eq(calendarPreferences.calendarId, calendars.id),
+            eq(calendarPreferences.userId, viewer.userId)
+          )
         )
-      )
-      .where(visibleTo(organizationId, viewer.userId))
-      .orderBy(asc(calendars.createdAt), asc(calendars.id))
+        .where(visibleTo(organizationId, viewer.userId))
+        .orderBy(asc(calendars.createdAt), asc(calendars.id))
+
+    let rows = await selectRows()
+    // A space always keeps one shared calendar; if the creation hook failed
+    // (or this ran mid-deploy), repair it before answering.
+    if (!rows.some((row) => row.visibility === "space")) {
+      await ensureDefaultCalendar(organizationId, viewer.userId)
+      rows = await selectRows()
+    }
 
     const shared = rows.filter((row) => row.visibility === "space")
     const mine = rows.filter((row) => row.visibility !== "space")
@@ -142,17 +180,31 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     }
 
     const created = await getDb().transaction(async (tx) => {
-      // Serializes creations in one space so the cap cannot be overshot.
-      await tx
-        .select({ id: organizations.id })
-        .from(organizations)
-        .where(eq(organizations.id, organizationId))
-        .for("update")
-      const [total] = await tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(calendars)
-        .where(eq(calendars.organizationId, organizationId))
-      if ((total?.count ?? 0) >= MAXIMUM_CALENDARS_PER_SPACE) {
+      // Serializes creations in one space so the caps cannot be overshot.
+      await lockSpace(tx, organizationId)
+      if (body.visibility === "private") {
+        // Per owner: one person cannot fill the space with private calendars.
+        const [owned] = await tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(calendars)
+          .where(
+            and(
+              eq(calendars.organizationId, organizationId),
+              eq(calendars.visibility, "private"),
+              eq(calendars.ownerId, viewer.userId)
+            )
+          )
+        if ((owned?.count ?? 0) >= MAXIMUM_PRIVATE_CALENDARS_PER_USER) {
+          throw new ApiError(
+            409,
+            "PRIVATE_CALENDAR_LIMIT",
+            "Private calendar limit reached"
+          )
+        }
+      } else if (
+        // Shared only: counting private ones would leak that they exist.
+        (await countShared(tx, organizationId)) >= MAXIMUM_CALENDARS_PER_SPACE
+      ) {
         throw new ApiError(409, "CALENDAR_LIMIT", "Calendar limit reached")
       }
 
@@ -172,7 +224,12 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       return { row, sharedCount: await countShared(tx, organizationId) }
     })
 
-    void publishFromRequest(c, organizationId, ["calendars"])
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["calendars"],
+      audienceOf(created.row)
+    )
     return c.json({
       calendar: toDto(created.row, viewer, false, created.sharedCount),
     })
@@ -214,7 +271,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           eq(calendarPreferences.userId, viewer.userId)
         )
       )
-    void publishFromRequest(c, organizationId, ["calendars"])
+    void publishFromRequest(c, organizationId, ["calendars"], audienceOf(row))
     return c.json({
       calendar: toDto(
         row,
@@ -243,8 +300,13 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         target: [calendarPreferences.calendarId, calendarPreferences.userId],
         set: { hidden },
       })
-    // Personal, but the person's other tabs and devices need to hear it.
-    void publishFromRequest(c, c.var.space.organizationId, ["calendars"])
+    // Personal: only the person's own tabs and devices need to hear it.
+    void publishFromRequest(
+      c,
+      c.var.space.organizationId,
+      ["calendars"],
+      "actor"
+    )
     return c.json({ ok: true })
   })
 
@@ -252,7 +314,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
 
-    await getDb().transaction(async (tx) => {
+    const deleted = await getDb().transaction(async (tx) => {
       const calendar = await findVisibleCalendar(
         tx,
         organizationId,
@@ -288,9 +350,15 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         }
       }
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
+      return calendar
     })
 
     // Its events go with it.
-    void publishFromRequest(c, organizationId, ["calendars", "events"])
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["calendars", "events"],
+      audienceOf(deleted)
+    )
     return c.json({ ok: true })
   })

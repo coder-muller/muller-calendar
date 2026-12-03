@@ -9,6 +9,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core"
 
+import { CALENDAR_COLORS, CALENDAR_VISIBILITIES } from "../../calendar/shared"
 import { organizations, users } from "./auth"
 
 /**
@@ -48,6 +49,20 @@ export const calendars = pgTable(
     check(
       "calendars_owner_matches_visibility",
       sql`(${table.visibility} = 'private') = (${table.ownerId} is not null)`
+    ),
+    check(
+      "calendars_visibility_known",
+      sql`${table.visibility} in (${sql.join(
+        CALENDAR_VISIBILITIES.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      "calendars_color_known",
+      sql`${table.color} in (${sql.join(
+        CALENDAR_COLORS.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
     ),
   ]
 )

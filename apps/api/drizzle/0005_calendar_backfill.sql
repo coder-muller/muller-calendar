@@ -9,7 +9,10 @@ WHERE NOT EXISTS (
 -- Administrators keep holding the whole catalog: add the calendar and event actions.
 UPDATE "organization_roles"
 SET "permission" = (
-	coalesce("permission"::jsonb, '{}'::jsonb)
+	CASE WHEN jsonb_typeof("permission"::jsonb) = 'object'
+		THEN "permission"::jsonb
+		ELSE '{}'::jsonb
+	END
 	|| '{"calendar":["create","update","delete"],"event":["update","delete"]}'::jsonb
 )::text,
 "updated_at" = now()

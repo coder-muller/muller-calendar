@@ -43,6 +43,13 @@
       "when": 1796301265704,
       "tag": "0005_calendar_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796305734194,
+      "tag": "0006_calendar_constraints",
+      "breakpoints": true
     }
   ]
 }

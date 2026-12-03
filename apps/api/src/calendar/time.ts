@@ -3,6 +3,20 @@ import { z } from "zod"
 import { MAXIMUM_EVENT_DAYS } from "./shared"
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+/** 0001-01-01T00:00:00Z: the earliest instant an event or query may use. */
+const MIN_INSTANT_MS = -62_135_596_800_000
+/** 9999-12-31T23:59:59.999Z: the latest start. */
+const MAX_INSTANT_MS = 253_402_300_799_999
+/**
+ * 10000-01-01T00:00:00Z: ends are exclusive, so an event (or an all-day event
+ * on 9999-12-31) may end exactly here.
+ */
+const MAX_END_MS = MAX_INSTANT_MS + 1
+
+function clampInstant(ms: number) {
+  return Math.min(Math.max(ms, MIN_INSTANT_MS), MAX_END_MS)
+}
 const ISO_INSTANT = z.iso.datetime({ offset: true })
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -64,7 +78,11 @@ export function resolveEventTimes(input: EventTimesInput): EventTimesResult {
     !endsAt ||
     Number.isNaN(startsAt.getTime()) ||
     Number.isNaN(endsAt.getTime()) ||
-    endsAt.getTime() <= startsAt.getTime()
+    endsAt.getTime() <= startsAt.getTime() ||
+    // Years outside 0001..9999 (a "+01:00" offset can pull 0001 into 0000).
+    startsAt.getTime() < MIN_INSTANT_MS ||
+    startsAt.getTime() > MAX_INSTANT_MS ||
+    endsAt.getTime() > MAX_END_MS
   ) {
     return { ok: false, reason: "INVALID_TIME" }
   }
@@ -96,12 +114,14 @@ export function serializeEventTimes(event: { allDay: boolean } & StoredTimes): {
 /**
  * The window of stored rows that can overlap `from..to` on screen, padded by
  * a day each side: an all-day row is pinned to UTC midnights, which can sit a
- * day away from the viewer's local days. The client filters precisely.
+ * day away from the viewer's local days. The client filters precisely. The
+ * result is clamped to the supported years, so no out-of-range date ever
+ * reaches the database.
  */
 export function paddedRange(from: Date, to: Date): StoredTimes {
   return {
-    startsAt: new Date(from.getTime() - DAY_MS),
-    endsAt: new Date(to.getTime() + DAY_MS),
+    startsAt: new Date(clampInstant(from.getTime() - DAY_MS)),
+    endsAt: new Date(clampInstant(to.getTime() + DAY_MS)),
   }
 }
 

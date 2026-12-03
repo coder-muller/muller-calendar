@@ -10,12 +10,18 @@ import type { SpaceEnv } from "../spaces/context"
 import { publishFromRequest } from "../realtime/publish"
 import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
 import { sanitizeLinks } from "./links"
-import { calendarColumns, findVisibleCalendar, visibleTo } from "./queries"
+import {
+  audienceOf,
+  calendarColumns,
+  findVisibleCalendar,
+  visibleTo,
+} from "./queries"
 import {
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
   EVENT_TITLE_MAX,
   MAXIMUM_EVENT_LINKS,
+  MAXIMUM_EVENTS_PER_QUERY,
   MAXIMUM_EVENTS_RANGE_DAYS,
 } from "./shared"
 import {
@@ -183,6 +189,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         )
       )
       .orderBy(asc(events.startsAt), asc(events.id))
+      // A hard ceiling instead of pagination (for now): the earliest win.
+      .limit(MAXIMUM_EVENTS_PER_QUERY)
 
     return c.json({
       events: rows.map(({ event, calendar, authorName }) =>
@@ -224,7 +232,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       .returning(eventColumns)
     if (!row) throw new Error("Event was not created")
 
-    void publishFromRequest(c, organizationId, ["events"])
+    void publishFromRequest(c, organizationId, ["events"], audienceOf(calendar))
 
     return c.json({
       event: toDto(
@@ -274,7 +282,12 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     // Deleted between the read and the update.
     if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
 
-    void publishFromRequest(c, organizationId, ["events"])
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["events"],
+      audienceOf(current.calendar, target)
+    )
     return c.json({
       event: toDto(row, await findAuthor(row.createdBy), target, viewer),
     })
@@ -289,6 +302,11 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
     }
     await getDb().delete(events).where(eq(events.id, current.event.id))
-    void publishFromRequest(c, organizationId, ["events"])
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["events"],
+      audienceOf(current.calendar)
+    )
     return c.json({ ok: true })
   })

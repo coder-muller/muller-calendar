@@ -15,6 +15,18 @@ export const calendarColumns = {
   createdBy: calendars.createdBy,
 }
 
+/**
+ * Who hears about a change to a calendar (or its events): nobody but the
+ * owner may even learn that a private one changed.
+ */
+export function audienceOf(...calendarsTouched: { visibility: string }[]) {
+  // A change touching a shared calendar (a move into or out of one) changed
+  // what the whole space sees.
+  return calendarsTouched.every((row) => row.visibility === "private")
+    ? ("actor" as const)
+    : ("space" as const)
+}
+
 /** Rows the viewer may see: every shared one plus their own private ones. */
 export function visibleTo(organizationId: string, userId: string) {
   return and(
