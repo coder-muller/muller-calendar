@@ -35,8 +35,16 @@ export function useUpdateHolidaySettings() {
   const queryClient = useQueryClient()
   const spaceId = useActiveSpaceId()
   const key = queryKeys.holidays(spaceId)
+  const mutationKey = ["holidays", "update", spaceId] as const
+  // The current mutation counts itself while its callbacks run, so 1 means
+  // that no newer one is queued behind it.
+  const isLatest = () => queryClient.isMutating({ mutationKey }) <= 1
 
   return useMutation({
+    mutationKey,
+    // One at a time per space, in click order; `onMutate` still runs at once,
+    // so the optimistic state never waits for the network.
+    scope: { id: `holidays-${spaceId}` },
     mutationFn: (input: HolidaySettings): Promise<HolidaySettings> =>
       unwrap(
         api.api.spaces.holidays.$put({ json: input }, spaceRequest(spaceId))
@@ -47,8 +55,13 @@ export function useUpdateHolidaySettings() {
       queryClient.setQueryData<HolidaySettings>(key, input)
       return { previous }
     },
+    onSuccess: (saved) => {
+      if (isLatest()) queryClient.setQueryData<HolidaySettings>(key, saved)
+    },
     onError: (error, _input, context) => {
-      if (context?.previous) {
+      // A newer toggle already built on top of this one: putting `previous`
+      // back would undo it, and it settles the cache by itself.
+      if (isLatest() && context?.previous) {
         queryClient.setQueryData<HolidaySettings>(key, context.previous)
       }
       toast.error(
@@ -58,13 +71,17 @@ export function useUpdateHolidaySettings() {
         )
       )
     },
-    onSettled: () =>
-      Promise.all([
+    onSettled: async () => {
+      // Refetching while a newer toggle is in flight would bring back a
+      // state older than what the person sees.
+      if (!isLatest()) return
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: key }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.calendars(spaceId),
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.events(spaceId) }),
-      ]),
+      ])
+    },
   })
 }

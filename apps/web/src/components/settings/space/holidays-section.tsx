@@ -32,7 +32,10 @@ import { EASE_OUT_STRONG } from "@/lib/motion"
 
 /** How many upcoming dates the preview lists: enough to see each category. */
 const PREVIEW_COUNT = 4
+// Two lines of text plus padding: the longest names ("Dia Nacional de Zumbi e
+// da Consciência Negra") wrap on a phone, and the list keeps room for that.
 const PREVIEW_ROW_HEIGHT = "2.25rem"
+const PREVIEW_ROW_RESERVED = "3rem"
 
 const dateFormat = new Intl.DateTimeFormat("pt-BR", {
   weekday: "short",
@@ -83,7 +86,9 @@ function Preview({ categories }: { categories: readonly HolidayCategory[] }) {
         aria-label="Próximas datas dos feriados escolhidos"
         // Always the height of a full list, so choosing fewer categories
         // never pulls what is below upward.
-        style={{ minHeight: `calc(${PREVIEW_COUNT} * ${PREVIEW_ROW_HEIGHT})` }}
+        style={{
+          minHeight: `calc(${PREVIEW_COUNT} * ${PREVIEW_ROW_RESERVED})`,
+        }}
         className="relative mt-1.5 flex flex-col"
       >
         <AnimatePresence initial={false} mode="popLayout" custom={false}>
@@ -124,14 +129,14 @@ function PreviewRow({
       initial="hidden"
       animate="show"
       exit="exit"
-      style={{ height: PREVIEW_ROW_HEIGHT }}
-      className="flex items-center gap-3 text-sm"
+      style={{ minHeight: PREVIEW_ROW_HEIGHT }}
+      className="flex items-center gap-3 py-1 text-sm"
     >
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
       <span className="w-28 shrink-0 text-muted-foreground tabular-nums">
         {today ? "Hoje" : formatHolidayDate(holiday.date)}
       </span>
-      <span className="min-w-0 flex-1 truncate" title={holiday.name}>
+      <span className="line-clamp-2 min-w-0 flex-1 text-pretty">
         {holiday.name}
       </span>
     </m.li>
@@ -156,6 +161,8 @@ function CategoryRow({
 }) {
   const info = HOLIDAY_CATEGORY_INFO[category]
   const checkboxId = useId()
+  const titleId = useId()
+  const descriptionId = useId()
 
   return (
     <label
@@ -171,13 +178,23 @@ function CategoryRow({
         id={checkboxId}
         checked={checked}
         disabled={disabled || locked}
-        aria-describedby={locked && !disabled ? describedBy : undefined}
+        aria-labelledby={titleId}
+        aria-describedby={
+          locked && !disabled
+            ? `${descriptionId} ${describedBy}`
+            : descriptionId
+        }
         onCheckedChange={(next) => onChange(next)}
         className="mt-0.5 size-[18px] rounded-[5px]"
       />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{info.label}</span>
-        <span className="mt-0.5 block text-[13px] text-pretty text-muted-foreground">
+        <span id={titleId} className="block text-sm font-medium">
+          {info.label}
+        </span>
+        <span
+          id={descriptionId}
+          className="mt-0.5 block text-[13px] text-pretty text-muted-foreground"
+        >
           {info.description}
         </span>
       </span>
@@ -188,7 +205,8 @@ function CategoryRow({
 /** Same silhouette as the loaded section, so nothing jumps when it arrives. */
 export function HolidaysSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Carregando" className="flex flex-col">
+    <output aria-busy="true" className="flex flex-col">
+      <span className="sr-only">Carregando</span>
       <Skeleton className="mb-2.5 h-5 w-16" />
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="flex min-h-17 items-center gap-3 px-4 py-4 sm:gap-6 sm:px-5">
@@ -199,7 +217,7 @@ export function HolidaysSkeleton() {
           <Skeleton className="h-[18px] w-8 rounded-full" />
         </div>
       </div>
-    </div>
+    </output>
   )
 }
 
