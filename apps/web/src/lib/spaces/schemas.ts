@@ -20,7 +20,7 @@ export const spaceNameSchema = z
   .max(SPACE_NAME_MAX, `O nome deve ter no máximo ${SPACE_NAME_MAX} caracteres`)
   .transform((value) => value.replace(/\s+/g, " "))
 
-/** Empty is allowed (no logo); anything else must be an http(s) address. */
+/** Empty is allowed (no logo); anything else must be an https address, as the server requires. */
 export const spaceLogoSchema = z
   .string()
   .trim()
@@ -28,11 +28,11 @@ export const spaceLogoSchema = z
     if (value === "") return true
     try {
       const { protocol } = new URL(value)
-      return protocol === "https:" || protocol === "http:"
+      return protocol === "https:"
     } catch {
       return false
     }
-  }, "Informe um endereço de logo válido, começando com https://")
+  }, "Use um endereço que comece com https://")
 
 export const roleLabelSchema = z
   .string("Informe o nome do cargo")
