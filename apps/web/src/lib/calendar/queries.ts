@@ -47,7 +47,7 @@ export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
 }
 
 /** The previous window stays on screen while the next one loads. */
-export function useEvents(range: EventsRange) {
+function useEvents(range: EventsRange) {
   const spaceId = useActiveSpaceId()
 
   return useQuery({
