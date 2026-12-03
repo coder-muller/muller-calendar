@@ -79,15 +79,32 @@ export function useUpdateName() {
   })
 }
 
-/** Step 1 of an e-mail change: sends a code to the NEW address. */
+/** Step 1 of an e-mail change: sends a code to the CURRENT address. */
+export function useSendCurrentEmailCode() {
+  return useMutation({
+    mutationFn: (input: { email: string }) =>
+      unwrapAuth(
+        authClient.emailOtp.sendVerificationOtp({
+          email: input.email,
+          type: "email-verification",
+        })
+      ),
+  })
+}
+
+/**
+ * Step 2: checks the code from the current address (`otp`, spent on success)
+ * and sends a code to the NEW one. A wrong or expired `otp` fails with
+ * `INVALID_OTP`.
+ */
 export function useRequestEmailChange() {
   return useMutation({
-    mutationFn: (input: { newEmail: string }) =>
+    mutationFn: (input: { newEmail: string; otp: string }) =>
       unwrapAuth(authClient.emailOtp.requestEmailChange(input)),
   })
 }
 
-/** Step 2: the code from the new address completes the change. */
+/** Step 3: the code from the new address completes the change. */
 export function useChangeEmail() {
   const refresh = useRefreshUser()
 
