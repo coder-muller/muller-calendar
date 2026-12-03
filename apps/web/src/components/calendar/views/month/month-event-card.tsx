@@ -1,10 +1,12 @@
+import { useDraggable } from "@dnd-kit/core"
 import { IconLock, IconVideo } from "@tabler/icons-react"
 import { cn } from "@workspace/ui/lib/utils"
 import type { CSSProperties } from "react"
 
-import { formatTime } from "@/lib/calendar/dates"
 import { calendarColorStyle } from "@/lib/calendar/colors"
+import { formatTime, toDateKey } from "@/lib/calendar/dates"
 
+import { useMonthDrag } from "./month-drag"
 import { itemTooltip } from "./month-items"
 import type { MonthItem } from "./month-items"
 
@@ -12,85 +14,29 @@ const CARD_BASE =
   "pointer-events-auto relative flex h-[22px] min-w-0 items-center rounded-md bg-card text-left text-xs leading-none text-foreground"
 
 const CARD_INTERACTIVE =
-  "shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition-[translate,scale,box-shadow] duration-150 ease-[var(--ease-out-strong)] outline-none hover:-translate-y-px hover:shadow-[0_3px_8px_rgb(0_0_0/0.1)] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/60 dark:shadow-none dark:hover:shadow-[0_3px_8px_rgb(0_0_0/0.4)]"
+  "shadow-[0_1px_2px_rgb(0_0_0/0.06)] transition-[translate,scale,box-shadow,opacity] duration-150 ease-[var(--ease-out-strong)] outline-none hover:-translate-y-px hover:shadow-[0_3px_8px_rgb(0_0_0/0.1)] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring/60 dark:shadow-none dark:hover:shadow-[0_3px_8px_rgb(0_0_0/0.4)]"
 
-/**
- * One event in a month cell. A bar (all-day or multi-day) carries a small
- * colour tick and may span cells with flattened ends; a chip (a timed event
- * on one day) is a dot, the title and the start time in mono.
- */
-export function MonthEventCard({
-  item,
-  day,
-  bar,
-  continuesBefore,
-  continuesAfter,
-  active,
-  style,
-  onOpen,
-}: {
+type CardShape = {
   item: MonthItem
-  /** The first day the card covers, for its tooltip. */
-  day: Date
   bar: boolean
   continuesBefore: boolean
   continuesAfter: boolean
-  active: boolean
-  /** Grid placement. */
-  style: CSSProperties
-  onOpen: (item: MonthItem) => void
-}) {
-  const color = calendarColorStyle(item.color)
-  const showTime = !bar && !continuesBefore
+}
 
-  const corners = cn(
+function cornersOf({ continuesBefore, continuesAfter }: CardShape) {
+  return cn(
     continuesBefore && "rounded-l-none",
     continuesAfter && "rounded-r-none"
   )
-  const margins = cn(
-    continuesBefore ? "-ml-px" : "ml-0.5",
-    continuesAfter ? "-mr-px" : "mr-0.5"
-  )
+}
 
-  if (item.ghost) {
-    return (
-      <div
-        aria-hidden
-        style={style}
-        className={cn(
-          "pointer-events-none relative flex h-[22px] min-w-0 animate-pop-in items-center gap-1.5 rounded-md border border-dashed border-foreground/30 px-1.5 text-xs leading-none text-foreground/70",
-          color.soft,
-          corners,
-          margins
-        )}
-      >
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
-        {!bar && !item.allDay ? (
-          <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-70">
-            {formatTime(item.start)}
-          </span>
-        ) : null}
-      </div>
-    )
-  }
+/** The inside of a card: tick or dot, title, icons, start time. */
+function CardFace({ item, bar, continuesBefore }: CardShape) {
+  const color = calendarColorStyle(item.color)
+  const showTime = !bar && !continuesBefore
 
   return (
-    <button
-      type="button"
-      title={itemTooltip(item, day)}
-      onClick={() => onOpen(item)}
-      style={style}
-      className={cn(
-        CARD_BASE,
-        CARD_INTERACTIVE,
-        active
-          ? cn("ring-2", color.ring)
-          : "ring-1 ring-foreground/[0.06] dark:ring-foreground/10",
-        bar ? "gap-1.5 pr-1.5 pl-2.5" : "gap-1.5 px-1.5",
-        corners,
-        margins
-      )}
-    >
+    <>
       {bar ? (
         <span
           aria-hidden
@@ -123,6 +69,155 @@ export function MonthEventCard({
           {formatTime(item.start)}
         </span>
       ) : null}
+    </>
+  )
+}
+
+/** The lifted copy under the finger: same face, deeper shadow, fills the overlay. */
+function OverlayCard(shape: CardShape) {
+  const color = calendarColorStyle(shape.item.color)
+  return (
+    <div
+      className={cn(
+        CARD_BASE,
+        "size-full cursor-grabbing gap-1.5 shadow-[0_16px_32px_-8px_rgb(0_0_0/0.32),0_4px_10px_rgb(0_0_0/0.12)] ring-2 dark:shadow-[0_16px_32px_-8px_rgb(0_0_0/0.7)]",
+        color.ring,
+        shape.bar ? "pr-1.5 pl-2.5" : "px-1.5",
+        cornersOf(shape)
+      )}
+    >
+      <CardFace {...shape} />
+    </div>
+  )
+}
+
+/**
+ * One event in a month cell. A bar (all-day or multi-day) carries a small
+ * colour tick and may span cells with flattened ends; a chip (a timed event
+ * on one day) is a dot, the title and the start time in mono. Editable events
+ * can be dragged to another day.
+ */
+export function MonthEventCard({
+  item,
+  day,
+  bar,
+  continuesBefore,
+  continuesAfter,
+  active,
+  style,
+  onOpen,
+}: {
+  item: MonthItem
+  /** The first day the card covers, for its tooltip. */
+  day: Date
+  bar: boolean
+  continuesBefore: boolean
+  continuesAfter: boolean
+  active: boolean
+  /** Grid placement. */
+  style: CSSProperties
+  onOpen: (item: MonthItem) => void
+}) {
+  const shape = { item, bar, continuesBefore, continuesAfter }
+  const margins = cn(
+    continuesBefore ? "-ml-px" : "ml-0.5",
+    continuesAfter ? "-mr-px" : "mr-0.5"
+  )
+
+  if (item.ghost) {
+    const color = calendarColorStyle(item.color)
+    return (
+      <div
+        aria-hidden
+        style={style}
+        className={cn(
+          "pointer-events-none relative flex h-[22px] min-w-0 animate-pop-in items-center gap-1.5 rounded-md border border-dashed border-foreground/30 px-1.5 text-xs leading-none text-foreground/70",
+          color.soft,
+          cornersOf(shape),
+          margins
+        )}
+      >
+        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        {!bar && !item.allDay ? (
+          <span className="shrink-0 font-mono text-[10px] tabular-nums opacity-70">
+            {formatTime(item.start)}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
+
+  return (
+    <DraggableCard
+      shape={shape}
+      day={day}
+      active={active}
+      style={style}
+      margins={margins}
+      onOpen={onOpen}
+    />
+  )
+}
+
+function DraggableCard({
+  shape,
+  day,
+  active,
+  style,
+  margins,
+  onOpen,
+}: {
+  shape: CardShape
+  day: Date
+  active: boolean
+  style: CSSProperties
+  margins: string
+  onOpen: (item: MonthItem) => void
+}) {
+  const { item, bar } = shape
+  const color = calendarColorStyle(item.color)
+  const { activeItemId, recentlyDragged } = useMonthDrag()
+  const canDrag = item.event?.canEdit === true
+
+  // A bar split over several weeks has one segment per week: the id is per
+  // segment, the dimming is per event.
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `${item.id}@${toDateKey(day)}`,
+    disabled: !canDrag,
+    data: { item, from: null, overlay: <OverlayCard {...shape} /> },
+  })
+  const placeholder = activeItemId === item.id
+
+  return (
+    <button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      type="button"
+      title={itemTooltip(item, day)}
+      data-drag={isDragging ? "" : undefined}
+      onClick={() => {
+        if (activeItemId !== null || recentlyDragged()) {
+          return
+        }
+        onOpen(item)
+      }}
+      style={style}
+      className={cn(
+        CARD_BASE,
+        CARD_INTERACTIVE,
+        active
+          ? cn("ring-2", color.ring)
+          : "ring-1 ring-foreground/[0.06] dark:ring-foreground/10",
+        bar ? "gap-1.5 pr-1.5 pl-2.5" : "gap-1.5 px-1.5",
+        canDrag && "cursor-grab",
+        // The source stays behind as a faint placeholder while it is carried.
+        placeholder && "opacity-35 shadow-none hover:translate-y-0",
+        cornersOf(shape),
+        margins
+      )}
+    >
+      <CardFace {...shape} />
     </button>
   )
 }

@@ -1,4 +1,5 @@
 import { IconChevronRight, IconLock, IconVideo } from "@tabler/icons-react"
+import { useDraggable, useDroppable } from "@dnd-kit/core"
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { cn } from "@workspace/ui/lib/utils"
@@ -16,6 +17,7 @@ import {
 
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
 import { useToday } from "../use-today"
+import { useMonthDrag } from "./month-drag"
 import { formatAgendaTimes, itemsForDay } from "./month-items"
 import type { MonthItem } from "./month-items"
 
@@ -174,11 +176,16 @@ function DayCell({
   items: MonthItem[]
   onSelect: (day: Date) => void
 }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `day:${toDateKey(day)}`,
+    data: { day },
+  })
   const dots = items.slice(0, MAX_DOTS)
   const more = items.length > MAX_DOTS
 
   return (
     <button
+      ref={setNodeRef}
       type="button"
       onClick={() => onSelect(day)}
       aria-label={`${formatDayLong(day)}${items.length > 0 ? `, ${items.length} ${items.length === 1 ? "evento" : "eventos"}` : ""}`}
@@ -188,7 +195,9 @@ function DayCell({
     >
       <span
         className={cn(
-          "flex size-8 items-center justify-center rounded-full font-mono text-sm leading-none tabular-nums transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] group-focus-visible:ring-2 group-focus-visible:ring-ring/60 group-active:scale-[0.9]",
+          "flex size-8 items-center justify-center rounded-full font-mono text-sm leading-none tabular-nums transition-[background-color,color,scale,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-focus-visible:ring-2 group-focus-visible:ring-ring/60 group-active:scale-[0.9]",
+          isOver &&
+            "scale-[1.18] bg-muted ring-2 ring-foreground/30 motion-reduce:scale-100",
           isSelected
             ? "bg-primary font-medium text-primary-foreground"
             : isToday
@@ -221,6 +230,10 @@ function DayCell({
   )
 }
 
+const ROW_BASE =
+  "flex min-h-14 w-full min-w-0 items-stretch gap-3 rounded-xl px-2 py-2 text-left select-none"
+
+/** Long-press an event and carry it onto a day of the grid above. */
 function AgendaRow({
   item,
   day,
@@ -232,18 +245,58 @@ function AgendaRow({
   active: boolean
   onOpen: () => void
 }) {
+  const { activeItemId, recentlyDragged } = useMonthDrag()
+  const canDrag = item.event?.canEdit === true
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `agenda:${item.id}`,
+    disabled: !canDrag,
+    data: {
+      item,
+      from: day,
+      overlay: (
+        <div
+          className={cn(
+            ROW_BASE,
+            "size-full bg-card shadow-[0_16px_32px_-8px_rgb(0_0_0/0.32),0_4px_10px_rgb(0_0_0/0.12)] ring-1 ring-foreground/10 dark:shadow-[0_16px_32px_-8px_rgb(0_0_0/0.7)]"
+          )}
+        >
+          <AgendaRowBody item={item} day={day} />
+        </div>
+      ),
+    },
+  })
+
+  return (
+    <button
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      type="button"
+      data-drag={isDragging ? "" : undefined}
+      onClick={() => {
+        if (activeItemId !== null || recentlyDragged()) {
+          return
+        }
+        onOpen()
+      }}
+      className={cn(
+        ROW_BASE,
+        "transition-[background-color,scale,opacity] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.99] active:bg-muted",
+        active && "bg-muted",
+        activeItemId === item.id && "opacity-35"
+      )}
+    >
+      <AgendaRowBody item={item} day={day} />
+    </button>
+  )
+}
+
+function AgendaRowBody({ item, day }: { item: MonthItem; day: Date }) {
   const color = calendarColorStyle(item.color)
   const times = formatAgendaTimes(item, day)
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={cn(
-        "flex min-h-14 w-full min-w-0 items-stretch gap-3 rounded-xl px-2 py-2 text-left transition-[background-color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.99] active:bg-muted",
-        active && "bg-muted"
-      )}
-    >
+    <>
       <span
         className={cn(
           "flex w-14 shrink-0 flex-col justify-center",
@@ -279,7 +332,7 @@ function AgendaRow({
           <IconVideo aria-label="Com videochamada" className="size-4" />
         ) : null}
       </span>
-    </button>
+    </>
   )
 }
 

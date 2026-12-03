@@ -1,3 +1,4 @@
+import { useDroppable } from "@dnd-kit/core"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { cn } from "@workspace/ui/lib/utils"
 import { memo, useMemo } from "react"
@@ -95,19 +96,12 @@ export const MonthWeekRow = memo(function MonthWeekRow({
     <div className="relative min-h-[104px] flex-1 basis-0 bg-border">
       <div className="absolute inset-0 grid grid-cols-7 gap-px">
         {days.map((day) => (
-          <div key={toDateKey(day)} className="relative">
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`Novo evento em ${formatDayLong(day)}`}
-              onClick={() => onCreateAllDay(day)}
-              className={cn(
-                CELL_BASE,
-                isSameMonth(day, anchor) ? CELL_IN_MONTH : CELL_OUT_MONTH,
-                isWeekend(day) && "bg-hatch"
-              )}
-            />
-          </div>
+          <DayCellSurface
+            key={toDateKey(day)}
+            day={day}
+            inMonth={isSameMonth(day, anchor)}
+            onCreateAllDay={onCreateAllDay}
+          />
         ))}
       </div>
 
@@ -189,6 +183,50 @@ export const MonthWeekRow = memo(function MonthWeekRow({
     </div>
   )
 })
+
+/**
+ * The background of one day: the click target for a new all-day event, and
+ * the drop target for a dragged event. The highlight springs in (a hair of
+ * overshoot) instead of toggling.
+ */
+function DayCellSurface({
+  day,
+  inMonth,
+  onCreateAllDay,
+}: {
+  day: Date
+  inMonth: boolean
+  onCreateAllDay: (day: Date) => void
+}) {
+  const key = toDateKey(day)
+  const { setNodeRef, isOver } = useDroppable({
+    id: `day:${key}`,
+    data: { day },
+  })
+
+  return (
+    <div ref={setNodeRef} data-day={key} className="relative">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`Novo evento em ${formatDayLong(day)}`}
+        onClick={() => onCreateAllDay(day)}
+        className={cn(
+          CELL_BASE,
+          inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
+          isWeekend(day) && "bg-hatch"
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-0 bg-foreground/[0.06] ring-2 ring-foreground/25 transition-[opacity,scale] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] ring-inset motion-reduce:scale-100 motion-reduce:transition-opacity",
+          isOver ? "scale-100 opacity-100" : "scale-[0.94] opacity-0"
+        )}
+      />
+    </div>
+  )
+}
 
 function DayNumber({
   day,

@@ -3,6 +3,7 @@ import { useMemo } from "react"
 
 import type { VisibleEvent } from "@/lib/calendar/types"
 
+import { MonthDnd } from "./month-drag"
 import { toMonthItem } from "./month-items"
 import { MonthDesktop } from "./month-desktop"
 import { MonthMobile } from "./month-mobile"
@@ -28,21 +29,27 @@ export function MonthView({
   const isMobile = useIsMobile()
   const items = useMemo(() => events.map(toMonthItem), [events])
 
-  return isMobile ? (
-    <MonthMobile
-      days={days}
-      anchor={anchor}
-      items={items}
-      loading={loading}
-      onOpenDay={onOpenDay}
-    />
-  ) : (
-    <MonthDesktop
-      days={days}
-      anchor={anchor}
-      items={items}
-      loading={loading}
-      onOpenDay={onOpenDay}
-    />
+  return (
+    <MonthDnd items={items}>
+      {(shifted) =>
+        isMobile ? (
+          <MonthMobile
+            days={days}
+            anchor={anchor}
+            items={shifted}
+            loading={loading}
+            onOpenDay={onOpenDay}
+          />
+        ) : (
+          <MonthDesktop
+            days={days}
+            anchor={anchor}
+            items={shifted}
+            loading={loading}
+            onOpenDay={onOpenDay}
+          />
+        )
+      }
+    </MonthDnd>
   )
 }
