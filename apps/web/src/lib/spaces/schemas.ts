@@ -20,8 +20,8 @@ export const spaceNameSchema = z
   .max(SPACE_NAME_MAX, `O nome deve ter no máximo ${SPACE_NAME_MAX} caracteres`)
   .transform((value) => value.replace(/\s+/g, " "))
 
-/** Empty is allowed (no logo); anything else must be an https address, as the server requires. */
-export const spaceLogoSchema = z
+/** Empty is allowed (no image); anything else must be an https address, as the server requires. */
+export const imageUrlSchema = z
   .string()
   .trim()
   .refine((value) => {

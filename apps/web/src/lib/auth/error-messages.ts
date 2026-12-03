@@ -6,6 +6,7 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: "Já existe uma conta com este e-mail",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Já existe uma conta com este e-mail",
   INVALID_OTP: "Código inválido ou expirado. Peça um novo código.",
+  INVALID_IMAGE: "Use um endereço de imagem que comece com https://",
   INVALID_EMAIL: "Informe um e-mail válido",
   PASSWORD_TOO_SHORT: `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres`,
   PASSWORD_TOO_WEAK: "A senha deve ter uma letra maiúscula e um número",
