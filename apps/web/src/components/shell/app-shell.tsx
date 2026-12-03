@@ -1,44 +1,28 @@
-import { Outlet, useLocation } from "@tanstack/react-router"
+import { Outlet } from "@tanstack/react-router"
 
-import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
-
-import { AppSidebar } from "@/components/shell/app-sidebar"
-import { ShellHeader } from "@/components/shell/shell-header"
+import { AppHeader } from "@/components/shell/app-header"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { useSpaceRecovery } from "@/lib/spaces/use-space-recovery"
 
-/** The sidebar remembers its state in a cookie it writes but never reads. */
-function readSidebarOpen() {
-  return !document.cookie
-    .split("; ")
-    .some((cookie) => cookie === "sidebar_state=false")
-}
-
 /**
- * The signed-in frame: sidebar, header, content. Navigation does not animate
- * the frame; only the content fades in (150ms, opacity, no slide), once per
- * route change or space switch, by keying it on both. Entries on the page
- * itself (lists, dialogs) are the screens' own business.
+ * The signed-in frame: one header across the top, the page below. The frame
+ * never animates; the page fades in once (150ms, opacity only) when the space
+ * changes, by keying on it. Settings keep their aside still and fade only
+ * their own content (see SettingsLayout).
  */
 export function AppShell() {
-  const pathname = useLocation({ select: (location) => location.pathname })
   const spaceId = useActiveSpaceId()
   useSpaceRecovery()
 
   return (
-    <SidebarProvider defaultOpen={readSidebarOpen()}>
-      <AppSidebar />
-      <SidebarInset className="min-w-0">
-        <ShellHeader />
-        <div
-          key={`${spaceId ?? "none"}:${pathname}`}
-          className="flex-1 animate-quiet-fade"
-        >
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] md:px-8 md:py-10">
-            <Outlet />
-          </div>
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <div className="flex min-h-svh flex-col bg-background">
+      <AppHeader />
+      <main
+        key={spaceId ?? "none"}
+        className="flex min-w-0 flex-1 animate-quiet-fade flex-col"
+      >
+        <Outlet />
+      </main>
+    </div>
   )
 }

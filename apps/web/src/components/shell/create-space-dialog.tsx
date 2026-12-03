@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
-import { useSidebar } from "@workspace/ui/components/sidebar"
 
 import { CreateSpaceForm } from "@/components/spaces/create-space-form"
 
@@ -21,7 +20,6 @@ export function CreateSpaceDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const navigate = useNavigate()
-  const { setOpenMobile } = useSidebar()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -39,7 +37,6 @@ export function CreateSpaceDialog({
             onOpenChange(false)
             toast.success("Espaço criado")
             await navigate({ to: "/app" })
-            setOpenMobile(false)
           }}
         />
       </DialogContent>

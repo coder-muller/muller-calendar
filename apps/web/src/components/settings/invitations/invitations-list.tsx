@@ -5,13 +5,6 @@ import { IconMailOpened } from "@tabler/icons-react"
 import { toast } from "@/lib/toast"
 
 import { Button } from "@workspace/ui/components/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@workspace/ui/components/dialog"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { SpaceLogo } from "@/components/spaces/space-logo"
@@ -30,33 +23,11 @@ const DAY = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" })
 type Outcome = "accepted" | "rejected"
 
 /**
- * My invitations, answered in place. The list is frozen when the dialog
- * opens, so an answered row stays where it is (turning into "Você entrou" with
- * an "Abrir espaço" button) instead of jumping out from under the pointer.
+ * My invitations, answered in place. The list is frozen when the page opens,
+ * so an answered row stays where it is (turning into "Você entrou" with an
+ * "Abrir espaço" button) instead of jumping out from under the pointer.
  */
-export function InvitationsInbox({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="text-base">Convites</DialogTitle>
-          <DialogDescription>
-            Convites para entrar em um espaço. Eles expiram em 7 dias.
-          </DialogDescription>
-        </DialogHeader>
-        <InboxBody onClose={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function InboxBody({ onClose }: { onClose: () => void }) {
+export function InvitationsList() {
   const query = useMyInvitations()
   const [frozen, setFrozen] = useState<MyInvitation[] | null>(
     () => query.data ?? null
@@ -104,7 +75,6 @@ function InboxBody({ onClose }: { onClose: () => void }) {
     try {
       await open.mutateAsync({ spaceId: invitation.space.id })
       await navigate({ to: "/app" })
-      onClose()
     } catch (error) {
       toast.error(
         apiErrorMessage(
@@ -151,7 +121,7 @@ function InboxBody({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <ul className="flex max-h-[min(24rem,60svh)] flex-col gap-2 overflow-y-auto">
+    <ul className="flex flex-col gap-2">
       {frozen.map((invitation) => {
         const outcome = outcomes[invitation.id]
         const isBusy = busy === invitation.id
