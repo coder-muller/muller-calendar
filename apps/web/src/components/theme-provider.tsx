@@ -178,7 +178,15 @@ export function ThemeProvider({
         return
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      // Alt/Option+D only: a bare "D" belongs to the calendar (day view).
+      // `code`, not `key`: Option+D types "∂" on a Mac keyboard.
+      if (
+        !event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.code !== "KeyD"
+      ) {
         return
       }
 
@@ -186,9 +194,7 @@ export function ThemeProvider({
         return
       }
 
-      if (event.key.toLowerCase() !== "d") {
-        return
-      }
+      event.preventDefault()
 
       setThemeState((currentTheme) => {
         const nextTheme =
