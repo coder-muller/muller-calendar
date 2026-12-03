@@ -63,7 +63,14 @@ function ProfileBody({
       toast.success("Foto removida", {
         action: {
           label: "Desfazer",
-          onClick: () => void saveImage(previous).catch(() => undefined),
+          onClick: () =>
+            void saveImage(previous).catch((undo: unknown) =>
+              toast.error(
+                undo instanceof Error
+                  ? undo.message
+                  : "Não foi possível salvar."
+              )
+            ),
         },
       })
     } catch (failure) {

@@ -38,7 +38,7 @@ export function ImageAddress({
     }
     setPending(true)
     try {
-      await onSave(parsed.data ?? "")
+      await onSave(parsed.data)
       setOpen(false)
     } catch (failure) {
       setError(
