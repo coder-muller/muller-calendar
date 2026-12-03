@@ -222,6 +222,27 @@
   }
 }
 
+/*
+ * App density. Fields and buttons are sized h-11 (44px) so every one is a
+ * comfortable touch target. Inside the signed-in app (`data-density` on
+ * <html>), a desktop pointer does not need that: the same controls settle at
+ * 36px with 14px text, like the rest of the interface. Touch keeps 44px.
+ * Unlayered on purpose, so it wins over the utilities that set the height.
+ */
+@media (pointer: fine) and (min-width: 48rem) {
+  :root[data-density="compact"] [class~="h-11"] {
+    height: 2.25rem;
+  }
+  /* A 14px corner on a 36px field reads as a pill; keep the 10px base. */
+  :root[data-density="compact"] [class~="h-11"][class~="rounded-xl"] {
+    border-radius: var(--radius);
+  }
+  :root[data-density="compact"]
+    :is(input, textarea):is([class~="text-base"], [class*="max-md:text-base"]) {
+    font-size: 0.875rem;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
