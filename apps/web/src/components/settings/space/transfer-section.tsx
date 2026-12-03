@@ -119,7 +119,11 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
       {choice ? (
         <ConfirmWithCodeDialog
           open={confirmOpen}
-          onOpenChange={setConfirmOpen}
+          onOpenChange={(next) => {
+            setConfirmOpen(next)
+            // Unmounts the dialog, so the next transfer starts from scratch.
+            if (!next) setChoice(null)
+          }}
           action="transfer-ownership"
           title={`Transferir ${spaceName} para ${choice.member.name}?`}
           description={

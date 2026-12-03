@@ -214,6 +214,9 @@ function ConfirmBody({
         code,
         ...(confirmName ? { confirmName: name.trim() } : {}),
       })
+      // Reset before closing: the dialog's state outlives it when the caller
+      // keeps it mounted, and a stuck `pending` would lock the next opening.
+      setPending(false)
       close()
     } catch (failure) {
       const wrongCode = isApiError(failure) && failure.code === "INVALID_CODE"
