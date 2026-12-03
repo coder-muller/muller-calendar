@@ -106,7 +106,7 @@ export function CalendarCreateForm({
     <form
       onSubmit={submit}
       aria-label="Novo calendário"
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3 shadow-xs"
+      className="flex flex-col gap-4 rounded-lg border bg-card p-3.5 shadow-xs"
     >
       <Input
         ref={inputRef}
@@ -121,21 +121,24 @@ export function CalendarCreateForm({
         className="h-11 rounded-lg"
       />
       <ColorSwatches value={color} onChange={setColor} />
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col">
         <SegmentedControl
           value={visibility}
           options={options}
           onChange={setVisibility}
           aria-label="Quem vê este calendário"
-          className="h-10 w-full md:h-9"
+          className="h-11 w-full"
         />
-        <p className="px-0.5 text-xs text-muted-foreground">
+        <p
+          key={visibility}
+          className="mt-2 animate-quiet-fade px-0.5 text-xs text-pretty text-muted-foreground"
+        >
           {visibility === "space"
             ? "Todo mundo no espaço vê este calendário."
             : "Só você vê este calendário e os eventos dele."}
         </p>
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 pt-1">
         <Button
           type="button"
           variant="ghost"
