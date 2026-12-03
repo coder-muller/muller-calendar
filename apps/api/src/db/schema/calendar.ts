@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm"
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -10,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core"
 
+import type { RecurrenceRule } from "../../calendar/recurrence"
 import {
   CALENDAR_COLORS,
   CALENDAR_KINDS,
@@ -117,6 +120,11 @@ export const calendarPreferences = pgTable(
 /**
  * All-day events are stored as UTC midnight of the first day up to UTC
  * midnight of the day after the last one (end exclusive), like timed events.
+ *
+ * A recurring series is one row (the "master": its first occurrence plus
+ * `recurrence`). One edited occurrence is an "override" row: a full event
+ * with `seriesId` and `originalStart` (the occurrence it replaces) and no
+ * rule of its own. `exdates` are the original starts cancelled on the master.
  */
 export const events = pgTable(
   "events",
@@ -141,6 +149,20 @@ export const events = pgTable(
     createdBy: text("created_by").references(() => users.id, {
       onDelete: "set null",
     }),
+    /** Null for a single event or an override. */
+    recurrence: jsonb("recurrence").$type<RecurrenceRule>(),
+    /** IANA zone whose wall clock a timed series keeps; null for all-day. */
+    timeZone: text("time_zone"),
+    /** When the last occurrence ends; null with a rule = never ends. */
+    recurrenceEndsAt: timestamp("recurrence_ends_at", { withTimezone: true }),
+    exdates: timestamp("exdates", { withTimezone: true })
+      .array()
+      .notNull()
+      .default(sql`'{}'::timestamptz[]`),
+    seriesId: text("series_id").references((): AnyPgColumn => events.id, {
+      onDelete: "cascade",
+    }),
+    originalStart: timestamp("original_start", { withTimezone: true }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -155,6 +177,27 @@ export const events = pgTable(
       table.endsAt
     ),
     index("events_calendarId_idx").on(table.calendarId),
+    // Masters of a window; most rows are not series. Its prefix also serves
+    // lookups by `seriesId` through the unique index below.
+    index("events_organizationId_startsAt_series_idx")
+      .on(table.organizationId, table.startsAt)
+      .where(sql`${table.recurrence} is not null`),
+    uniqueIndex("events_seriesId_originalStart_unique").on(
+      table.seriesId,
+      table.originalStart
+    ),
     check("events_ends_after_start", sql`${table.endsAt} > ${table.startsAt}`),
+    check(
+      "events_override_pair",
+      sql`(${table.seriesId} is null) = (${table.originalStart} is null)`
+    ),
+    check(
+      "events_override_has_no_rule",
+      sql`${table.seriesId} is null or ${table.recurrence} is null`
+    ),
+    check(
+      "events_timed_series_has_zone",
+      sql`${table.recurrence} is null or ${table.allDay} or ${table.timeZone} is not null`
+    ),
   ]
 )

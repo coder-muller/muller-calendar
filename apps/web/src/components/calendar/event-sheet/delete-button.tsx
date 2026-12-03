@@ -10,14 +10,17 @@ const CONFIRM_WINDOW_MS = 3000
  * "Excluir" that asks once, in place: the first press turns the button into
  * "Confirmar exclusão" for three seconds (a thin line runs down the time that
  * is left); the second press deletes. No second modal for a reversible act:
- * the toast offers "Desfazer" afterwards.
+ * the toast offers "Desfazer" afterwards. With `confirmInPlace` off (a series,
+ * whose scope dialog is the confirmation) the first press deletes.
  */
 export function DeleteButton({
   onConfirm,
   pending,
+  confirmInPlace = true,
 }: {
   onConfirm: () => void
   pending: boolean
+  confirmInPlace?: boolean
 }) {
   const [armed, setArmed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -54,6 +57,10 @@ export function DeleteButton({
       disabled={pending}
       aria-busy={pending || undefined}
       onClick={() => {
+        if (!confirmInPlace) {
+          onConfirm()
+          return
+        }
         if (!armed) {
           setArmed(true)
           timer.current = setTimeout(disarm, CONFIRM_WINDOW_MS)

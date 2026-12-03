@@ -23,7 +23,6 @@ import { m, useReducedMotion } from "motion/react"
 import { createContext, useContext, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 
-import { apiErrorMessage } from "@/lib/api"
 import {
   addDays,
   addMinutes,
@@ -32,10 +31,9 @@ import {
   parseDateKey,
   startOfDay,
 } from "@/lib/calendar/dates"
-import { useUpdateEvent } from "@/lib/calendar/mutations"
-import { toast } from "@/lib/toast"
 
 import { LongPressTouchSensor } from "../time-grid/dnd-sensors"
+import { useMoveEvent } from "../use-move-event"
 import type { MonthItem } from "./month-items"
 
 /** What every draggable carries: the item, where it is grabbed, its overlay. */
@@ -313,7 +311,7 @@ export function MonthDnd({
   children: (items: MonthItem[]) => ReactNode
 }) {
   const reduced = useReducedMotion() ?? false
-  const update = useUpdateEvent()
+  const moveEvent = useMoveEvent("Não foi possível mover o evento.")
   const [moves, setMoves] = useState<ReadonlyMap<string, Move>>(new Map())
   const [active, setActive] = useState<MonthDragData | null>(null)
   const fromDay = useRef<Date | null>(null)
@@ -389,30 +387,16 @@ export function MonthDnd({
       new Map(previous).set(event.id, { start, end, token: mine })
     )
 
-    update
-      .mutateAsync({
-        id: event.id,
-        calendarId: event.calendarId,
-        title: event.title,
-        description: event.description ?? "",
-        allDay: event.allDay,
-        links: event.links,
-        start,
-        end,
+    void moveEvent(event, start, end).finally(() => {
+      setMoves((previous) => {
+        if (previous.get(event.id)?.token !== mine) {
+          return previous
+        }
+        const next = new Map(previous)
+        next.delete(event.id)
+        return next
       })
-      .catch((error: unknown) => {
-        toast.error(apiErrorMessage(error, "Não foi possível mover o evento."))
-      })
-      .finally(() => {
-        setMoves((previous) => {
-          if (previous.get(event.id)?.token !== mine) {
-            return previous
-          }
-          const next = new Map(previous)
-          next.delete(event.id)
-          return next
-        })
-      })
+    })
   }
 
   const handleCancel = () => {

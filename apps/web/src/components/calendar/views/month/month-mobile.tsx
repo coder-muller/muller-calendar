@@ -16,6 +16,7 @@ import {
 } from "@/lib/calendar/dates"
 
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
+import { RepeatGlyph } from "../repeat-glyph"
 import { useToday } from "../use-today"
 import { useMonthDrag } from "./month-drag"
 import { formatAgendaTimes, itemsForDay } from "./month-items"
@@ -332,6 +333,7 @@ function AgendaRowBody({ item, day }: { item: MonthItem; day: Date }) {
         {item.hasVideo ? (
           <IconVideo aria-label="Com videochamada" className="size-4" />
         ) : null}
+        {item.repeats ? <RepeatGlyph className="size-4" /> : null}
       </span>
     </>
   )

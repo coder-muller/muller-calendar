@@ -137,7 +137,7 @@ function BlockButton({
       data-event-id={event.id}
       data-active={active || undefined}
       data-dragging={dnd?.isDragging || undefined}
-      aria-label={`${title}, ${formatTime(event.start)} a ${formatTime(event.end)}, ${event.calendar.name}`}
+      aria-label={`${title}, ${formatTime(event.start)} a ${formatTime(event.end)}, ${event.calendar.name}${event.series ? ", repete" : ""}`}
       onClick={() => onOpen(event)}
       className={cn(
         "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none [-webkit-touch-callout:none]",

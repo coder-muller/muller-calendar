@@ -8,6 +8,7 @@
     "./auth-constants": "./src/auth/constants.ts",
     "./spaces-shared": "./src/spaces/shared.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
+    "./calendar-recurrence": "./src/calendar/recurrence.ts",
     "./holidays": "./src/calendar/holidays.ts"
   },
   "scripts": {

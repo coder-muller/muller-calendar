@@ -23,6 +23,8 @@ export type MonthItem = {
   calendarName: string
   isPrivate: boolean
   hasVideo: boolean
+  /** An occurrence of a repeating event. */
+  repeats: boolean
   /** The unsaved event the sheet is creating: drawn as a dashed ghost. */
   ghost: boolean
   /** Null for the ghost. */
@@ -42,6 +44,7 @@ export function toMonthItem(event: VisibleEvent): MonthItem {
     calendarName: event.calendar.name,
     isPrivate: event.calendar.visibility === "private",
     hasVideo: primaryMeetingLink(event.links) !== undefined,
+    repeats: event.series !== null,
     ghost: false,
     event,
   }
@@ -76,6 +79,7 @@ export function toGhostItem(
     calendarName: "",
     isPrivate: false,
     hasVideo: false,
+    repeats: false,
     ghost: true,
     event: null,
   }

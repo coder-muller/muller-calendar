@@ -66,7 +66,7 @@ export function CalendarPicker({
             id={id}
             aria-label="Calendário"
             aria-invalid={error ? true : undefined}
-            className="h-11 w-full rounded-lg px-3 text-sm"
+            className="h-11 w-full rounded-lg px-3 text-sm *:data-[slot=select-value]:gap-2"
             {...SWIPE_IGNORE}
           >
             <SelectValue placeholder="Escolha um calendário">
@@ -93,7 +93,9 @@ export function CalendarPicker({
               <SelectItem
                 key={calendar.id}
                 value={calendar.id}
-                className="max-md:min-h-11"
+                // Dot and name line up with the trigger above (its 12px padding
+                // plus a 1px border).
+                className="pl-3.25 max-md:min-h-11"
               >
                 <Dot calendar={calendar} />
                 <span className="truncate">{calendar.name}</span>

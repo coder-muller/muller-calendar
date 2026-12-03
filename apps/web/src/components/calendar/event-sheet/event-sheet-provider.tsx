@@ -36,8 +36,9 @@ import {
 import { EventSheetFrame } from "@/components/calendar/event-sheet/event-sheet-frame"
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
 import { useCalendars } from "@/lib/calendar/queries"
-import { useCreateEvent } from "@/lib/calendar/mutations"
-import type { EventInput, VisibleEvent } from "@/lib/calendar/types"
+import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
+import { useCreateEvent, useUpdateEvent } from "@/lib/calendar/mutations"
+import type { VisibleEvent } from "@/lib/calendar/types"
 import { apiErrorMessage } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
@@ -107,7 +108,8 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
 
 export function EventSheetProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars()
-  const create = useCreateEvent()
+  const { mutateAsync: createEvent } = useCreateEvent()
+  const { mutateAsync: updateEvent } = useUpdateEvent()
 
   const [open, setOpen] = useState(false)
   const [content, setContent] = useState<Content | null>(null)
@@ -142,6 +144,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         calendarId,
         schedule: draft,
         links: [],
+        recurrence: null,
       },
     }))
     // The ghost shows up with the sheet, before the form has mounted.
@@ -171,6 +174,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
                 allDay: event.allDay,
               },
               links: event.links,
+              recurrence: event.series?.rule ?? null,
             },
           }
         : { mode: "read", key, swap, event }
@@ -214,25 +218,36 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
     dirtyRef.current = false
   }, [])
 
-  // "Desfazer" on the deletion toast: the same event, created again.
-  const restoring = useRef(new WeakSet<EventInput>())
+  // "Desfazer" on the deletion toast: a single event is created again, an
+  // occurrence is put back (an edit of just that date, which also clears its
+  // exception).
+  const restoring = useRef(new WeakSet<DeleteUndo>())
   const restore = useCallback(
-    async (input: EventInput) => {
-      // Each deletion owns one input object: a second "Desfazer" for it
-      // while the first is still creating the event is ignored.
-      if (restoring.current.has(input)) return
-      restoring.current.add(input)
+    async (undo: DeleteUndo) => {
+      // Each deletion owns one undo object: a second "Desfazer" for it
+      // while the first is still running is ignored.
+      if (restoring.current.has(undo)) return
+      restoring.current.add(undo)
       try {
-        await create.mutateAsync(input)
+        if (undo.kind === "create") await createEvent(undo.input)
+        else {
+          await updateEvent({
+            ...undo.input,
+            id: undo.id,
+            eventId: undo.eventId,
+            scope: "this",
+            occurrence: undo.occurrence,
+          })
+        }
         toast.success("Evento restaurado")
       } catch (error) {
-        restoring.current.delete(input)
+        restoring.current.delete(undo)
         toast.error(
           apiErrorMessage(error, "Não foi possível restaurar o evento.")
         )
       }
     },
-    [create]
+    [createEvent, updateEvent]
   )
 
   const writable = useMemo(

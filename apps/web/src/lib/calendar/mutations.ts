@@ -1,7 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { sameRule } from "api/calendar-recurrence"
 import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
+import { useCallback } from "react"
 
 import { api, apiErrorMessage, unwrap } from "@/lib/api"
+import { addDays } from "@/lib/calendar/dates"
 import { spaceRequest } from "@/lib/calendar/queries"
 import {
   parseEvent,
@@ -9,6 +12,7 @@ import {
   type Calendar,
   type CalendarEvent,
   type EventInput,
+  type SeriesScope,
 } from "@/lib/calendar/types"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -129,16 +133,18 @@ export function useSetCalendarHidden() {
   })
 }
 
+const MS_PER_DAY = 86_400_000
+
 /** What an optimistic edit changed, to undo exactly that and nothing else. */
-type EventUndo =
-  | { kind: "update"; id: string; previous: CalendarEvent }
-  | {
-      kind: "delete"
-      id: string
-      /** Every cached window that held the event, and where. */
-      slots: { key: readonly unknown[]; index: number; event: CalendarEvent }[]
-    }
-  | { kind: "none" }
+type EventUndo = {
+  /** The event as it was, in each cached window that held it. */
+  changed: { key: readonly unknown[]; previous: CalendarEvent }[]
+  /** Every removed event, where it was in its window. */
+  removed: { key: readonly unknown[]; index: number; event: CalendarEvent }[]
+}
+
+/** `undefined` leaves the event alone, `null` removes it. */
+type Transform = (event: CalendarEvent) => CalendarEvent | null | undefined
 
 /** Shared by the event mutations: optimistic edit of every cached window. */
 function useEventsCache() {
@@ -151,50 +157,56 @@ function useEventsCache() {
   }
 
   return {
-    async update(
-      id: string,
-      edit: (event: CalendarEvent) => CalendarEvent
-    ): Promise<EventUndo> {
-      await queryClient.cancelQueries({ queryKey: prefix })
-      let previous: CalendarEvent | undefined
+    cancel: () => queryClient.cancelQueries({ queryKey: prefix }),
+    find(id: string): CalendarEvent | undefined {
       for (const [, events] of windows()) {
-        previous ??= events?.find((event) => event.id === id)
+        const found = events?.find((event) => event.id === id)
+        if (found) return found
       }
-      queryClient.setQueriesData<CalendarEvent[]>(
-        { queryKey: prefix },
-        (events) =>
-          events?.map((event) => (event.id === id ? edit(event) : event))
-      )
-      return previous ? { kind: "update", id, previous } : { kind: "none" }
+      return undefined
     },
-    async remove(id: string): Promise<EventUndo> {
-      await queryClient.cancelQueries({ queryKey: prefix })
-      const slots: Extract<EventUndo, { kind: "delete" }>["slots"] = []
+    /**
+     * Runs `transform` over every cached event. When the cache already holds
+     * a preview of an event, `restore` is what that event goes back to on
+     * rollback instead of the preview.
+     */
+    apply(transform: Transform, restore?: CalendarEvent): EventUndo {
+      const undo: EventUndo = { changed: [], removed: [] }
       for (const [key, events] of windows()) {
-        const index = events?.findIndex((event) => event.id === id) ?? -1
-        const event = events?.[index]
-        if (event) slots.push({ key, index, event })
+        if (!events) continue
+        const next: CalendarEvent[] = []
+        let touched = false
+        events.forEach((event, index) => {
+          const result = transform(event)
+          if (result === undefined) {
+            next.push(event)
+            return
+          }
+          touched = true
+          if (result === null) {
+            undo.removed.push({ key, index, event })
+            return
+          }
+          undo.changed.push({
+            key,
+            previous: restore?.id === event.id ? restore : event,
+          })
+          next.push(result)
+        })
+        if (touched) queryClient.setQueryData<CalendarEvent[]>(key, next)
       }
-      queryClient.setQueriesData<CalendarEvent[]>(
-        { queryKey: prefix },
-        (events) => events?.filter((event) => event.id !== id)
-      )
-      return { kind: "delete", id, slots }
+      return undo
     },
-    /** Puts back only the event that failed, in the windows that had it. */
+    /** Puts back only what the failed edit changed, in the windows that had it. */
     rollback(undo: EventUndo | undefined) {
-      if (!undo || undo.kind === "none") return
-      if (undo.kind === "update") {
-        queryClient.setQueriesData<CalendarEvent[]>(
-          { queryKey: prefix },
-          (events) =>
-            events?.map((event) =>
-              event.id === undo.id ? undo.previous : event
-            )
+      if (!undo) return
+      for (const { key, previous } of undo.changed) {
+        queryClient.setQueryData<CalendarEvent[]>(key, (events) =>
+          events?.map((event) => (event.id === previous.id ? previous : event))
         )
-        return
       }
-      for (const { key, index, event } of undo.slots) {
+      // Ascending index per window, so each splice lands where it was.
+      for (const { key, index, event } of undo.removed) {
         queryClient.setQueryData<CalendarEvent[]>(key, (events) => {
           if (!events || events.some((other) => other.id === event.id)) {
             return events
@@ -207,6 +219,49 @@ function useEventsCache() {
     },
     settle: () => queryClient.invalidateQueries({ queryKey: prefix }),
   }
+}
+
+/**
+ * Moves one cached occurrence at once (to hold a dropped position while the
+ * scope is being asked). `restore` puts it back exactly as it was.
+ */
+export function usePreviewEvent() {
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
+
+  return useCallback(
+    (id: string, change: { start: Date; end: Date }) => {
+      const prefix = queryKeys.events(spaceId)
+      // A refetch in flight would draw the old position over the preview.
+      void queryClient.cancelQueries({ queryKey: prefix })
+
+      const held: { key: readonly unknown[]; previous: CalendarEvent }[] = []
+      for (const [key, events] of queryClient.getQueriesData<CalendarEvent[]>({
+        queryKey: prefix,
+      })) {
+        const previous = events?.find((event) => event.id === id)
+        if (!previous) continue
+        held.push({ key, previous })
+        queryClient.setQueryData<CalendarEvent[]>(key, (current) =>
+          current?.map((event) =>
+            event.id === id ? { ...event, ...change } : event
+          )
+        )
+      }
+
+      return {
+        original: held[0]?.previous,
+        restore() {
+          for (const { key, previous } of held) {
+            queryClient.setQueryData<CalendarEvent[]>(key, (current) =>
+              current?.map((event) => (event.id === id ? previous : event))
+            )
+          }
+        },
+      }
+    },
+    [queryClient, spaceId]
+  )
 }
 
 export function useCreateEvent() {
@@ -229,30 +284,134 @@ export function useCreateEvent() {
   })
 }
 
+/** Whether an edit changed nothing but when the event happens. */
+function onlyTimesChanged(before: CalendarEvent, input: EventInput): boolean {
+  return (
+    before.calendarId === input.calendarId &&
+    before.title === input.title &&
+    before.description === (input.description.trim() || null) &&
+    before.allDay === input.allDay &&
+    before.links.length === input.links.length &&
+    before.links.every((link, index) => link === input.links[index]) &&
+    sameRule(before.series?.rule ?? null, input.recurrence)
+  )
+}
+
+/**
+ * How far an edit moves a series: every occurrence it reaches shifts by the
+ * same delta and takes the new duration. All-day events move by whole local
+ * days, so a DST change never leaves them off midnight.
+ */
+function shifter(before: CalendarEvent, input: EventInput) {
+  if (input.allDay) {
+    const days = Math.round(
+      (input.start.getTime() - before.start.getTime()) / MS_PER_DAY
+    )
+    const length = Math.round(
+      (input.end.getTime() - input.start.getTime()) / MS_PER_DAY
+    )
+    return (event: CalendarEvent): CalendarEvent => {
+      const start = addDays(event.start, days)
+      return { ...event, start, end: addDays(start, length) }
+    }
+  }
+  const delta = input.start.getTime() - before.start.getTime()
+  const length = input.end.getTime() - input.start.getTime()
+  return (event: CalendarEvent): CalendarEvent => {
+    const start = new Date(event.start.getTime() + delta)
+    return { ...event, start, end: new Date(start.getTime() + length) }
+  }
+}
+
+/** Whether `event` is an occurrence the scope reaches besides the edited one. */
+function inScope(
+  event: CalendarEvent,
+  eventId: string,
+  scope: SeriesScope | undefined,
+  occurrence: Date | undefined
+): boolean {
+  if (event.series?.id !== eventId) return false
+  if (scope === "all") return true
+  return (
+    scope === "following" &&
+    occurrence !== undefined &&
+    event.series.occurrence.getTime() >= occurrence.getTime()
+  )
+}
+
+/**
+ * `id` is the occurrence's key (what the cache is searched by), `eventId` what
+ * the API addresses. For a series, `scope` and `occurrence` are required.
+ * `rollbackTo` is the event to restore on failure when the caller already
+ * moved it with `usePreviewEvent`.
+ */
+export type UpdateEventVariables = EventInput & {
+  id: string
+  eventId: string
+  scope?: SeriesScope
+  occurrence?: Date
+  rollbackTo?: CalendarEvent
+}
+
+function splitUpdate(variables: UpdateEventVariables) {
+  const { id, eventId, scope, occurrence, rollbackTo, ...input } = variables
+  return { id, eventId, scope, occurrence, rollbackTo, input }
+}
+
 export function useUpdateEvent() {
   const cache = useEventsCache()
   const spaceId = useActiveSpaceId()
 
   return useMutation({
-    mutationFn: async (input: EventInput & { id: string }) => {
-      const { id, ...rest } = input
+    mutationFn: async (variables: UpdateEventVariables) => {
+      const { eventId, scope, occurrence, input } = splitUpdate(variables)
       return parseEvent(
         (
           await unwrap(
             api.api.spaces.events[":id"].$put(
-              { param: { id }, json: serializeEventInput(rest) },
+              {
+                param: { id: eventId },
+                json: {
+                  ...serializeEventInput(input),
+                  scope,
+                  occurrence: occurrence?.toISOString(),
+                },
+              },
               spaceRequest(spaceId)
             )
           )
         ).event
       )
     },
-    onMutate: ({ id, description, ...fields }) =>
-      cache.update(id, (event) => ({
-        ...event,
-        ...fields,
-        description: description.trim() || null,
-      })),
+    onMutate: async (variables) => {
+      const { id, eventId, scope, occurrence, rollbackTo, input } =
+        splitUpdate(variables)
+      await cache.cancel()
+      const before = rollbackTo ?? cache.find(id)
+      const fields = {
+        calendarId: input.calendarId,
+        title: input.title,
+        description: input.description.trim() || null,
+        allDay: input.allDay,
+        links: input.links,
+        start: input.start,
+        end: input.end,
+      }
+      // Siblings move only when nothing but the time changed: any other
+      // edit reaches them through the refetch on settle.
+      const shift =
+        before && scope && scope !== "this" && onlyTimesChanged(before, input)
+          ? shifter(before, input)
+          : null
+
+      return cache.apply((event) => {
+        if (event.id === id) return { ...event, ...fields }
+        if (shift && inScope(event, eventId, scope, occurrence)) {
+          return shift(event)
+        }
+        return undefined
+      }, rollbackTo)
+    },
     onError: (_error, _input, undo) => cache.rollback(undo),
     onSettled: () => cache.settle(),
   })
@@ -263,14 +422,31 @@ export function useDeleteEvent() {
   const spaceId = useActiveSpaceId()
 
   return useMutation({
-    mutationFn: (input: { id: string }) =>
+    mutationFn: (input: {
+      id: string
+      eventId: string
+      scope?: SeriesScope
+      occurrence?: Date
+    }) =>
       unwrap(
         api.api.spaces.events[":id"].$delete(
-          { param: { id: input.id } },
+          {
+            param: { id: input.eventId },
+            query: {
+              scope: input.scope,
+              occurrence: input.occurrence?.toISOString(),
+            },
+          },
           spaceRequest(spaceId)
         )
       ),
-    onMutate: ({ id }) => cache.remove(id),
+    onMutate: async ({ id, eventId, scope, occurrence }) => {
+      await cache.cancel()
+      return cache.apply((event) => {
+        if (event.id === id) return null
+        return inScope(event, eventId, scope, occurrence) ? null : undefined
+      })
+    },
     onError: (_error, _input, undo) => cache.rollback(undo),
     onSettled: () => cache.settle(),
   })

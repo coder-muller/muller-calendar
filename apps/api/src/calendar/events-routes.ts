@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, lt } from "drizzle-orm"
+import { and, asc, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -7,10 +8,12 @@ import { calendars, events, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody, queryParams } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
+import type { Executor } from "../spaces/db"
 import { publishFromRequest } from "../realtime/publish"
 import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
+import { expandSeries, recurrenceRuleSchema } from "./recurrence"
 import {
   audienceOf,
   calendarColumns,
@@ -25,6 +28,23 @@ import {
   MAXIMUM_EVENTS_PER_QUERY,
   MAXIMUM_EVENTS_RANGE_DAYS,
 } from "./shared"
+import {
+  deleteSeries,
+  editSeries,
+  eventColumns,
+  isMaster,
+  overrideStarts,
+  requireScope,
+  type EventRow,
+} from "./series-db"
+import {
+  occurrenceKey,
+  resolveSeriesColumns,
+  SERIES_SCOPES,
+  seriesDto,
+  seriesInputOf,
+  type SeriesDto,
+} from "./series"
 import {
   checkRange,
   paddedRange,
@@ -55,44 +75,51 @@ const eventBody = z.object({
     .optional(),
 })
 
+const createBody = eventBody.extend({
+  recurrence: recurrenceRuleSchema.nullish(),
+  // IANA zone of a timed series, whose wall clock its occurrences keep.
+  timeZone: z.string().max(64).optional(),
+})
+
+const updateBody = createBody.extend({
+  scope: z.enum(SERIES_SCOPES).optional(),
+  // ISO instant: the `series.occurrence` token of the occurrence edited.
+  occurrence: z.iso.datetime({ offset: true }).optional(),
+})
+
+const deleteQuery = z.object({
+  scope: z.enum(SERIES_SCOPES).optional(),
+  occurrence: z.iso.datetime({ offset: true }).optional(),
+})
+
 type EventBody = z.output<typeof eventBody>
-
-type EventRow = {
-  id: string
-  calendarId: string
-  title: string
-  description: string | null
-  allDay: boolean
-  links: string[]
-  startsAt: Date
-  endsAt: Date
-  createdBy: string | null
-}
-
-const eventColumns = {
-  id: events.id,
-  calendarId: events.calendarId,
-  title: events.title,
-  description: events.description,
-  allDay: events.allDay,
-  links: events.links,
-  startsAt: events.startsAt,
-  endsAt: events.endsAt,
-  createdBy: events.createdBy,
-}
 
 function viewerOf(c: { var: SpaceEnv["Variables"] }): Viewer {
   return { userId: c.var.user.id, permissions: c.var.space.permissions }
 }
 
 function toDto(
-  row: EventRow,
+  row: Pick<
+    EventRow,
+    | "id"
+    | "calendarId"
+    | "title"
+    | "description"
+    | "allDay"
+    | "links"
+    | "startsAt"
+    | "endsAt"
+    | "createdBy"
+  >,
   author: { id: string; name: string } | null,
   calendar: Parameters<typeof canEditEvent>[0],
-  viewer: Viewer
+  viewer: Viewer,
+  series: SeriesDto | null
 ) {
   return {
-    id: row.id,
+    // Occurrences share their series' row, so their key carries the instant.
+    id: series ? occurrenceKey(series.id, new Date(series.occurrence)) : row.id,
+    eventId: series ? series.id : row.id,
     calendarId: row.calendarId,
     title: row.title,
     description: row.description,
@@ -102,6 +129,7 @@ function toDto(
     createdBy: author,
     canEdit: canEditEvent(calendar, row, viewer),
     canDelete: canDeleteEvent(calendar, row, viewer),
+    series,
   }
 }
 
@@ -187,6 +215,8 @@ async function holidayEvents(
         createdBy: null,
         canEdit: false,
         canDelete: false,
+        eventId: holiday.id,
+        series: null as SeriesDto | null,
       },
     }
   })
@@ -201,13 +231,19 @@ async function findAuthor(userId: string | null) {
   return row ?? null
 }
 
-/** An event of the space in a calendar the viewer sees, or 404. */
+/**
+ * An event or series of the space in a calendar the viewer sees, or 404.
+ * Override rows are only reachable through their series. `lock` holds the
+ * row until the transaction ends, so concurrent edits of a series queue.
+ */
 async function findEvent(
+  executor: Executor,
   organizationId: string,
   eventId: string,
-  viewer: Viewer
+  viewer: Viewer,
+  lock = false
 ) {
-  const [row] = await getDb()
+  const query = executor
     .select({
       event: eventColumns,
       calendar: calendarColumns,
@@ -218,12 +254,35 @@ async function findEvent(
       and(
         eq(events.organizationId, organizationId),
         eq(events.id, eventId),
+        isNull(events.seriesId),
         visibleTo(organizationId, viewer.userId)
       )
     )
     .limit(1)
+  const [row] = await (lock ? query.for("update", { of: events }) : query)
   if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
   return row
+}
+
+function parseOccurrence(value: string | undefined) {
+  return value === undefined ? undefined : new Date(value)
+}
+
+/** The series of a row that is a master (null for a single event). */
+function seriesOfRow(row: EventRow): SeriesDto | null {
+  return isMaster(row) ? seriesDto(row, row.startsAt, false) : null
+}
+
+function authorOf(event: EventRow, name: string | null) {
+  return event.createdBy && name !== null ? { id: event.createdBy, name } : null
+}
+
+function invalidTimeZone(): never {
+  throw new ApiError(
+    400,
+    "INVALID_TIME_ZONE",
+    "A timed series needs a time zone"
+  )
 }
 
 export const eventsRoutes = new Hono<SpaceEnv>()
@@ -241,21 +300,33 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       throw new ApiError(400, "RANGE_TOO_LARGE", "The range is too wide")
     }
     const padded = paddedRange(from, to)
+    const db = getDb()
+    const masters = alias(events, "masters")
 
-    const [rows, holidays] = await Promise.all([
-      getDb()
+    // Single events and overrides (an override carries its series' rule),
+    // and the generated holidays, fetched together.
+    const [singles, holidays] = await Promise.all([
+      db
         .select({
           event: eventColumns,
           calendar: calendarColumns,
           authorName: users.name,
+          master: {
+            id: masters.id,
+            recurrence: masters.recurrence,
+            timeZone: masters.timeZone,
+            startsAt: masters.startsAt,
+          },
         })
         .from(events)
         .innerJoin(calendars, eq(calendars.id, events.calendarId))
         .leftJoin(users, eq(users.id, events.createdBy))
+        .leftJoin(masters, eq(masters.id, events.seriesId))
         .where(
           and(
             eq(events.organizationId, organizationId),
             visibleTo(organizationId, viewer.userId),
+            isNull(events.recurrence),
             lt(events.startsAt, padded.endsAt),
             gt(events.endsAt, padded.startsAt)
           )
@@ -266,34 +337,108 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       holidayEvents(organizationId, padded),
     ])
 
-    // Holidays come on top of the cap (a handful per window); both lists are
-    // already by start, so the merge keeps the database order.
-    const stored = rows.map(({ event, calendar, authorName }) => ({
-      startsAt: event.startsAt,
-      id: event.id,
-      dto: toDto(
-        event,
-        event.createdBy && authorName !== null
-          ? { id: event.createdBy, name: authorName }
-          : null,
-        calendar,
-        viewer
-      ),
-    }))
-    const merged = [...stored, ...holidays].toSorted(
-      (a, b) =>
-        a.startsAt.getTime() - b.startsAt.getTime() ||
-        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    // Series that may have an occurrence in the window.
+    const seriesRows = await db
+      .select({
+        event: eventColumns,
+        calendar: calendarColumns,
+        authorName: users.name,
+      })
+      .from(events)
+      .innerJoin(calendars, eq(calendars.id, events.calendarId))
+      .leftJoin(users, eq(users.id, events.createdBy))
+      .where(
+        and(
+          eq(events.organizationId, organizationId),
+          visibleTo(organizationId, viewer.userId),
+          isNotNull(events.recurrence),
+          lt(events.startsAt, padded.endsAt),
+          or(
+            isNull(events.recurrenceEndsAt),
+            gt(events.recurrenceEndsAt, padded.startsAt)
+          )
+        )
+      )
+      .orderBy(asc(events.startsAt), asc(events.id))
+      .limit(MAXIMUM_EVENTS_PER_QUERY)
+
+    const overridden = await overrideStarts(
+      db,
+      seriesRows.map(({ event }) => event.id)
     )
 
-    return c.json({ events: merged.map((item) => item.dto) })
+    type Item = { sortStart: number; dto: ReturnType<typeof toDto> }
+    const items: Item[] = []
+    for (const { event, calendar, authorName, master } of singles) {
+      const series =
+        master?.recurrence && event.originalStart
+          ? seriesDto(
+              { ...master, recurrence: master.recurrence },
+              event.originalStart,
+              true
+            )
+          : null
+      items.push({
+        sortStart: event.startsAt.getTime(),
+        dto: toDto(
+          event,
+          authorOf(event, authorName),
+          calendar,
+          viewer,
+          series
+        ),
+      })
+    }
+    for (const { event, calendar, authorName } of seriesRows) {
+      if (!isMaster(event)) continue
+      const exclude = new Set(overridden.get(event.id))
+      for (const date of event.exdates) exclude.add(date.getTime())
+      const author = authorOf(event, authorName)
+      for (const occurrence of expandSeries(
+        seriesInputOf(event),
+        { from: padded.startsAt, to: padded.endsAt },
+        { exclude, limit: MAXIMUM_EVENTS_PER_QUERY }
+      )) {
+        items.push({
+          sortStart: occurrence.start.getTime(),
+          dto: toDto(
+            { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
+            author,
+            calendar,
+            viewer,
+            seriesDto(event, occurrence.occurrence, false)
+          ),
+        })
+      }
+    }
+
+    const byStart = (a: Item, b: Item) =>
+      a.sortStart - b.sortStart ||
+      (a.dto.id < b.dto.id ? -1 : a.dto.id > b.dto.id ? 1 : 0)
+    // The cap applies to stored and expanded events; holidays (a handful per
+    // window) come on top of it.
+    const capped = items.toSorted(byStart).slice(0, MAXIMUM_EVENTS_PER_QUERY)
+    const merged = [
+      ...capped,
+      ...holidays.map((holiday) => ({
+        sortStart: holiday.startsAt.getTime(),
+        dto: holiday.dto,
+      })),
+    ].toSorted(byStart)
+    return c.json({ events: merged.map(({ dto }) => dto) })
   })
 
-  .post("/", jsonBody(eventBody), async (c) => {
+  .post("/", jsonBody(createBody), async (c) => {
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
+    const columns = resolveSeriesColumns(
+      values,
+      body.recurrence ?? null,
+      body.timeZone
+    )
+    if (!columns.ok) return invalidTimeZone()
 
     // Anyone may add to a calendar they see; a private one is only theirs.
     const calendar = await findVisibleCalendar(
@@ -312,6 +457,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         calendarId: calendar.id,
         createdBy: viewer.userId,
         ...values,
+        recurrence: columns.recurrence,
+        timeZone: columns.timeZone,
+        recurrenceEndsAt: columns.recurrenceEndsAt,
       })
       .returning(eventColumns)
     if (!row) throw new Error("Event was not created")
@@ -323,75 +471,140 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         row,
         { id: c.var.user.id, name: c.var.user.name },
         calendar,
-        viewer
+        viewer,
+        seriesOfRow(row)
       ),
     })
   })
 
-  .put("/:id", jsonBody(eventBody), async (c) => {
+  .put("/:id", jsonBody(updateBody), async (c) => {
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
 
-    const current = await findEvent(organizationId, c.req.param("id"), viewer)
-    if (!canEditEvent(current.calendar, current.event, viewer)) {
-      throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-    }
+    // One transaction, with the row locked: a series edit touches several
+    // rows and must not interleave with another.
+    const done = await getDb().transaction(async (tx) => {
+      const found = await findEvent(
+        tx,
+        organizationId,
+        c.req.param("id"),
+        viewer,
+        true
+      )
+      if (!canEditEvent(found.calendar, found.event, viewer)) {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
 
-    const target =
-      body.calendarId === current.calendar.id
-        ? current.calendar
-        : await findVisibleCalendar(
-            getDb(),
-            organizationId,
-            body.calendarId,
-            viewer
-          )
-    assertWritable(target)
-    // Someone else's event must not be pulled into a private calendar, where
-    // its author could no longer see it.
-    if (
-      target.visibility === "private" &&
-      target.id !== current.calendar.id &&
-      current.event.createdBy !== viewer.userId
-    ) {
-      throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-    }
+      const chosen =
+        body.calendarId === found.calendar.id
+          ? found.calendar
+          : await findVisibleCalendar(
+              tx,
+              organizationId,
+              body.calendarId,
+              viewer
+            )
+      assertWritable(chosen)
+      // Someone else's event must not be pulled into a private calendar,
+      // where its author could no longer see it.
+      if (
+        chosen.visibility === "private" &&
+        chosen.id !== found.calendar.id &&
+        found.event.createdBy !== viewer.userId
+      ) {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
 
-    const [row] = await getDb()
-      .update(events)
-      .set({ calendarId: target.id, ...values })
-      .where(eq(events.id, current.event.id))
-      .returning(eventColumns)
-    // Deleted between the read and the update.
-    if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
+      if (isMaster(found.event)) {
+        const edited = await editSeries(tx, {
+          master: found.event,
+          calendarId: chosen.id,
+          values,
+          rule: body.recurrence,
+          timeZone: body.timeZone,
+          scope: requireScope(body.scope),
+          occurrence: parseOccurrence(body.occurrence),
+        })
+        return { found, chosen, edited }
+      }
+
+      // A single event; a rule turns it into a series.
+      const columns = resolveSeriesColumns(
+        values,
+        body.recurrence ?? null,
+        body.timeZone
+      )
+      if (!columns.ok) return invalidTimeZone()
+      const [row] = await tx
+        .update(events)
+        .set({
+          calendarId: chosen.id,
+          ...values,
+          recurrence: columns.recurrence,
+          timeZone: columns.timeZone,
+          recurrenceEndsAt: columns.recurrenceEndsAt,
+        })
+        .where(eq(events.id, found.event.id))
+        .returning(eventColumns)
+      if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
+      return {
+        found,
+        chosen,
+        edited: { row, series: seriesOfRow(row) },
+      }
+    })
 
     void publishFromRequest(
       c,
       organizationId,
       ["events"],
-      audienceOf(current.calendar, target)
+      audienceOf(done.found.calendar, done.chosen)
     )
     return c.json({
-      event: toDto(row, await findAuthor(row.createdBy), target, viewer),
+      event: toDto(
+        done.edited.row,
+        await findAuthor(done.edited.row.createdBy),
+        done.chosen,
+        viewer,
+        done.edited.series
+      ),
     })
   })
 
-  .delete("/:id", async (c) => {
+  .delete("/:id", queryParams(deleteQuery), async (c) => {
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
+    const query = c.req.valid("query")
 
-    const current = await findEvent(organizationId, c.req.param("id"), viewer)
-    if (!canDeleteEvent(current.calendar, current.event, viewer)) {
-      throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-    }
-    await getDb().delete(events).where(eq(events.id, current.event.id))
+    const deleted = await getDb().transaction(async (tx) => {
+      const found = await findEvent(
+        tx,
+        organizationId,
+        c.req.param("id"),
+        viewer,
+        true
+      )
+      if (!canDeleteEvent(found.calendar, found.event, viewer)) {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
+      if (isMaster(found.event)) {
+        await deleteSeries(tx, {
+          master: found.event,
+          scope: requireScope(query.scope),
+          occurrence: parseOccurrence(query.occurrence),
+        })
+      } else {
+        await tx.delete(events).where(eq(events.id, found.event.id))
+      }
+      return found
+    })
     void publishFromRequest(
       c,
       organizationId,
       ["events"],
-      audienceOf(current.calendar)
+      audienceOf(deleted.calendar)
     )
     return c.json({ ok: true })
   })

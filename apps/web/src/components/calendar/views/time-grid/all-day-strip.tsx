@@ -13,6 +13,7 @@ import { addDays, formatDayLong, isWeekend } from "@/lib/calendar/dates"
 import { layoutLanes, type LanePlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
+import { RepeatGlyph } from "../repeat-glyph"
 import { MAX_LANES } from "./geometry"
 
 export type AllDayDraft = {
@@ -242,7 +243,7 @@ const LaneBar = memo(function LaneBar({
       <button
         type="button"
         inert={folded}
-        aria-label={`${title}, ${event.calendar.name}`}
+        aria-label={`${title}, ${event.calendar.name}${event.series ? ", repete" : ""}`}
         onClick={() => onOpen(event)}
         className={cn(
           "pointer-events-auto relative mx-0.5 my-px flex min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-md bg-card px-1.5 text-left text-xs font-medium outline-none",
@@ -268,6 +269,7 @@ const LaneBar = memo(function LaneBar({
           />
         )}
         <span className="relative min-w-0 flex-1 truncate">{title}</span>
+        {event.series && <RepeatGlyph className="relative" />}
         {continuesAfter && (
           <IconChevronRight
             aria-hidden
