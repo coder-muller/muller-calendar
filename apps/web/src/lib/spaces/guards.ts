@@ -4,7 +4,7 @@ import { api, isApiError, unwrap } from "@/lib/api"
 import { queryClient } from "@/lib/query-client"
 import { queryKeys } from "@/lib/query-keys"
 import { can } from "@/lib/spaces/queries"
-import type { CurrentSpace } from "@/lib/spaces/types"
+import type { CurrentSpace, SpaceRoles } from "@/lib/spaces/types"
 
 /**
  * For route guards: sends a member without `ac:read` back to the app instead
@@ -14,6 +14,17 @@ import type { CurrentSpace } from "@/lib/spaces/types"
  * layer must not.
  */
 export async function requireRolesAccess(spaceId: string | null) {
+  // The roles screen needs this next; start it now, in parallel with the
+  // access check, instead of after the screen mounts. Same key and fetcher as
+  // `useSpaceRoles`, so the screen reads this very request. Never awaited:
+  // `prefetchQuery` does not throw, and the screen shows its own error state.
+  if (spaceId !== null) {
+    void queryClient.prefetchQuery({
+      queryKey: queryKeys.roles(spaceId),
+      queryFn: (): Promise<SpaceRoles> => unwrap(api.api.spaces.roles.$get()),
+    })
+  }
+
   let current: CurrentSpace
   try {
     current = await queryClient.ensureQueryData({
