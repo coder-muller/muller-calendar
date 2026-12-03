@@ -3,6 +3,8 @@ import { hc } from "hono/client"
 import type { AppType } from "api/client"
 
 import { NETWORK_ERROR } from "@/lib/auth/error-messages"
+import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
+import { realtimeOrigin } from "@/lib/realtime/origin"
 import {
   getBelievedSpaceId,
   notifySpaceChanged,
@@ -23,17 +25,19 @@ function pathOf(input: Parameters<typeof fetch>[0]): string {
   }
 }
 
-/** Adds `x-space-id` to every `/api/spaces/*` call. */
+/**
+ * Adds `x-space-id` (and this tab's realtime origin) to every `/api/spaces/*`
+ * call.
+ */
 const fetchWithSpace: typeof fetch = (input, init) => {
   const spaceId = getBelievedSpaceId()
-  if (!spaceId || !pathOf(input).startsWith("/api/spaces/")) {
-    return fetch(input, init)
-  }
+  if (!pathOf(input).startsWith("/api/spaces/")) return fetch(input, init)
 
   const headers = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined)
   )
-  headers.set(SPACE_HEADER, spaceId)
+  if (spaceId) headers.set(SPACE_HEADER, spaceId)
+  headers.set(REALTIME_ORIGIN_HEADER, realtimeOrigin)
   return fetch(input, { ...init, headers })
 }
 
