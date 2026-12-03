@@ -1,11 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import {
-  IconCheck,
-  IconPlus,
-  IconSelector,
-  IconSettings,
-} from "@tabler/icons-react"
+import { IconPlus, IconSelector, IconSettings } from "@tabler/icons-react"
 
 import {
   Command,
@@ -118,6 +113,7 @@ export function SpaceSwitcher() {
                       // The id keeps two spaces with one name apart.
                       value={`${space.name} ${space.id}`}
                       aria-current={active ? "true" : undefined}
+                      data-checked={active}
                       onSelect={() => void select(space.id)}
                       className={ROW}
                     >
@@ -129,6 +125,8 @@ export function SpaceSwitcher() {
                       <span className="min-w-0 flex-1 truncate">
                         {space.name}
                       </span>
+                      {/* The item's own check (on the trailing edge) marks
+                          the active space; the role sits just before it. */}
                       {active ? (
                         <>
                           {role ? (
@@ -136,10 +134,6 @@ export function SpaceSwitcher() {
                               {role}
                             </span>
                           ) : null}
-                          <IconCheck
-                            aria-hidden
-                            className="size-4 text-foreground"
-                          />
                           <span className="sr-only">(atual)</span>
                         </>
                       ) : null}
