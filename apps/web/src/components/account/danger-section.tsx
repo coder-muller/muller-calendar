@@ -167,34 +167,32 @@ export function DangerSection() {
       heading="Zona de perigo"
       title="Excluir conta"
       description="Apaga seu perfil e seu acesso a todos os espaços. Para os espaços que são seus, você escolhe transferir ou excluir."
+      note={
+        owned.isError ? (
+          <span role="alert">
+            Não foi possível verificar seus espaços.{" "}
+            <button
+              type="button"
+              className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              onClick={() => void owned.refetch()}
+            >
+              Tentar de novo
+            </button>
+          </span>
+        ) : null
+      }
       footer={
-        <>
-          {owned.isError ? (
-            <span className="mr-auto text-xs text-muted-foreground">
-              Não foi possível verificar seus espaços.{" "}
-              <button
-                type="button"
-                className="underline underline-offset-3 hover:text-foreground"
-                onClick={() => void owned.refetch()}
-              >
-                Tentar de novo
-              </button>
-            </span>
-          ) : null}
-          <Button
-            type="button"
-            variant="destructive"
-            size="lg"
-            className="h-11 rounded-lg sm:h-9"
-            disabled={blocked}
-            onClick={start}
-          >
-            {owned.isPending ? (
-              <Spinner role="presentation" aria-hidden />
-            ) : null}
-            Excluir conta
-          </Button>
-        </>
+        <Button
+          type="button"
+          variant="destructive"
+          size="lg"
+          className="h-11 rounded-lg sm:h-8 sm:px-3"
+          disabled={blocked}
+          onClick={start}
+        >
+          {owned.isPending ? <Spinner role="presentation" aria-hidden /> : null}
+          Excluir conta
+        </Button>
       }
     >
       <PlanDialog

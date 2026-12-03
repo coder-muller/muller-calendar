@@ -15,6 +15,7 @@ export function SettingsSection({
   heading,
   title,
   description,
+  note,
   footer,
   tone = "default",
   className,
@@ -24,6 +25,12 @@ export function SettingsSection({
   heading?: ReactNode
   title: ReactNode
   description?: ReactNode
+  /**
+   * A line about the control's state (why it is off, a failed load), under
+   * the description: never beside the control, where it would squeeze the
+   * title on a desktop.
+   */
+  note?: ReactNode
   /** The row's control(s), on the trailing side. */
   footer?: ReactNode
   tone?: "default" | "danger"
@@ -56,6 +63,11 @@ export function SettingsSection({
               <p className="mt-0.5 max-w-prose text-[13px] text-pretty text-muted-foreground">
                 {description}
               </p>
+            ) : null}
+            {note ? (
+              <div className="mt-2 text-[13px] text-pretty text-muted-foreground">
+                {note}
+              </div>
             ) : null}
           </div>
           {footer ? (

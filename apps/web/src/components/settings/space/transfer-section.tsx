@@ -69,43 +69,36 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
         heading="Propriedade"
         title="Transferir propriedade"
         description="Passe o espaço para outro membro. Você escolhe se continua nele e com qual cargo."
+        note={
+          membersQuery.isError ? (
+            <span id="transfer-hint" role="alert">
+              Não foi possível carregar os membros.{" "}
+              <button
+                type="button"
+                className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                onClick={() => void membersQuery.refetch()}
+              >
+                Tentar de novo
+              </button>
+            </span>
+          ) : !membersQuery.isPending && !canTransfer ? (
+            <span id="transfer-hint">
+              Convide alguém para o espaço antes de transferir.
+            </span>
+          ) : null
+        }
         footer={
-          <>
-            {membersQuery.isError ? (
-              <span
-                id="transfer-hint"
-                role="alert"
-                className="text-sm text-muted-foreground"
-              >
-                Não foi possível carregar os membros.{" "}
-                <button
-                  type="button"
-                  className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                  onClick={() => void membersQuery.refetch()}
-                >
-                  Tentar de novo
-                </button>
-              </span>
-            ) : !membersQuery.isPending && !canTransfer ? (
-              <span
-                id="transfer-hint"
-                className="text-sm text-muted-foreground"
-              >
-                Convide alguém para o espaço antes de transferir.
-              </span>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="h-11 rounded-lg sm:h-8 sm:px-3"
-              disabled={!canTransfer}
-              aria-describedby={canTransfer ? undefined : "transfer-hint"}
-              onClick={openDialog}
-            >
-              Transferir propriedade
-            </Button>
-          </>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="h-11 rounded-lg sm:h-8 sm:px-3"
+            disabled={!canTransfer}
+            aria-describedby={canTransfer ? undefined : "transfer-hint"}
+            onClick={openDialog}
+          >
+            Transferir propriedade
+          </Button>
         }
       />
 
