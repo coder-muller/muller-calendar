@@ -72,7 +72,7 @@ export function InvitePage({ invitationId }: { invitationId: string }) {
                   onRetry={() => void preview.refetch()}
                   joinedName={joined}
                   onJoined={setJoined}
-                  onOpenApp={() => void navigate({ to: "/app" })}
+                  onOpenApp={() => void navigate({ to: "/calendar" })}
                 />
               </div>
             </StepTransition>

@@ -1,5 +1,6 @@
 import { and, eq, or } from "drizzle-orm"
 
+import { deletePrivateCalendars } from "../calendar/db"
 import { members, organizationRoles, organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { findOldestSpaceId, repairActiveSpace, type Executor } from "./db"
@@ -91,6 +92,7 @@ export async function transferOwnership(
       .where(eq(members.id, current.id))
   } else {
     await tx.delete(members).where(eq(members.id, current.id))
+    await deletePrivateCalendars(tx, organizationId, currentUserId)
     await repairActiveSpace(tx, organizationId, currentUserId)
   }
 }
@@ -153,6 +155,7 @@ export async function leaveSpace(
   }
 
   await tx.delete(members).where(eq(members.id, membership.id))
+  await deletePrivateCalendars(tx, organizationId, userId)
   await repairActiveSpace(tx, organizationId, userId)
   return findOldestSpaceId(tx, userId)
 }

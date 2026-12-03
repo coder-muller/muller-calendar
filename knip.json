@@ -10,8 +10,6 @@
         "src/db/schema/auth.ts": ["exports"]
       }
     },
-    "packages/*": {
-      "ignoreDependencies": ["@tabler/icons-react"]
-    }
+    "packages/*": {}
   }
 }

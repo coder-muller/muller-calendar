@@ -135,7 +135,7 @@ function SettingsNav({ pathname }: { pathname: string }) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 className={`${ITEM} text-muted-foreground`}
-                render={<Link to="/app" onClick={close} />}
+                render={<Link to="/calendar" onClick={close} />}
               >
                 <IconArrowLeft aria-hidden />
                 <span>Voltar ao app</span>

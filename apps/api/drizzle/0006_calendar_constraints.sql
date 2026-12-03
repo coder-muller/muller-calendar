@@ -1,0 +1,2 @@
+ALTER TABLE "calendars" ADD CONSTRAINT "calendars_visibility_known" CHECK ("calendars"."visibility" in ('space', 'private'));--> statement-breakpoint
+ALTER TABLE "calendars" ADD CONSTRAINT "calendars_color_known" CHECK ("calendars"."color" in ('blue', 'teal', 'green', 'amber', 'orange', 'rose', 'lilac', 'stone'));

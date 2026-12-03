@@ -3,6 +3,8 @@ import { hc } from "hono/client"
 import type { AppType } from "api/client"
 
 import { NETWORK_ERROR } from "@/lib/auth/error-messages"
+import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
+import { realtimeOrigin } from "@/lib/realtime/origin"
 import {
   getBelievedSpaceId,
   notifySpaceChanged,
@@ -23,17 +25,20 @@ function pathOf(input: Parameters<typeof fetch>[0]): string {
   }
 }
 
-/** Adds `x-space-id` to every `/api/spaces/*` call. */
+/**
+ * Adds `x-space-id` (and this tab's realtime origin) to every `/api/spaces/*`
+ * call.
+ */
 const fetchWithSpace: typeof fetch = (input, init) => {
   const spaceId = getBelievedSpaceId()
-  if (!spaceId || !pathOf(input).startsWith("/api/spaces/")) {
-    return fetch(input, init)
-  }
+  if (!pathOf(input).startsWith("/api/spaces/")) return fetch(input, init)
 
   const headers = new Headers(
     init?.headers ?? (input instanceof Request ? input.headers : undefined)
   )
-  headers.set(SPACE_HEADER, spaceId)
+  // A call that names its space (query/mutation of that space) keeps it.
+  if (spaceId && !headers.has(SPACE_HEADER)) headers.set(SPACE_HEADER, spaceId)
+  headers.set(REALTIME_ORIGIN_HEADER, realtimeOrigin)
   return fetch(input, { ...init, headers })
 }
 
@@ -181,6 +186,16 @@ const API_MESSAGES: Record<string, string> = {
   COOLDOWN: "Aguarde um instante para pedir um novo código.",
   NAME_MISMATCH: "O nome digitado não confere com o do espaço.",
   PLAN_INCOMPLETE: "Escolha o que fazer com cada espaço que é seu.",
+  CALENDAR_LAST_SHARED:
+    "Mantenha ao menos um calendário compartilhado com o espaço.",
+  CALENDAR_LIMIT: "O espaço atingiu o limite de calendários compartilhados.",
+  PRIVATE_CALENDAR_LIMIT:
+    "Você atingiu o limite de calendários só seus. Exclua um para criar outro.",
+  RANGE_TOO_LARGE: "O período pedido é longo demais.",
+  INVALID_TIME: "Confira as datas e horários do evento.",
+  EVENT_TOO_LONG: "O evento é longo demais.",
+  INVALID_LINK: "Use links começando com http:// ou https://.",
+  TOO_MANY_LINKS: "Adicione no máximo 5 links.",
   NETWORK: NETWORK_ERROR,
 }
 

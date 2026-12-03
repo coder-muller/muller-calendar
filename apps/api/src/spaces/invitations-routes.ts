@@ -8,6 +8,7 @@ import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
+import { publishFromRequest } from "../realtime/publish"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 import { assertCanGrant, requirePermission, type SpaceEnv } from "./context"
 import {
@@ -228,6 +229,9 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       }
     }
 
+    if (results.some((result) => result.status === "invited")) {
+      void publishFromRequest(c, space.organizationId, ["space"])
+    }
     return c.json({ results })
   })
 
@@ -285,6 +289,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
           resend: true,
         },
       })
+      void publishFromRequest(c, space.organizationId, ["space"])
       return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
     } catch (error) {
       await refundSends(db, reserved)
@@ -315,6 +320,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       body: { invitationId: invitation.id },
     })
 
+    void publishFromRequest(c, space.organizationId, ["space"])
     return c.json({ ok: true })
   })
 

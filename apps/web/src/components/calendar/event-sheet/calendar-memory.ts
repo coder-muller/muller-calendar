@@ -1,0 +1,39 @@
+import type { Calendar } from "@/lib/calendar/types"
+
+const KEY = "calendar:last-event-calendar"
+
+/** The calendar the last event was created in, if storage allows reading it. */
+function readLastCalendar(): string | null {
+  try {
+    return window.localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+export function rememberCalendar(calendarId: string) {
+  try {
+    window.localStorage.setItem(KEY, calendarId)
+  } catch {
+    // Private mode or blocked storage: the default is only a convenience.
+  }
+}
+
+/**
+ * Where a new event goes: the one asked for, else the last one used, else the
+ * first shared calendar, else whatever there is. Ids that no longer exist (a
+ * deleted calendar) are skipped.
+ */
+export function defaultCalendarId(
+  calendars: readonly Calendar[],
+  requested?: string
+): string {
+  const exists = (id: string | null | undefined): id is string =>
+    id != null && calendars.some((calendar) => calendar.id === id)
+
+  if (exists(requested)) return requested
+  const last = readLastCalendar()
+  if (exists(last)) return last
+  const shared = calendars.find((calendar) => calendar.visibility === "space")
+  return (shared ?? calendars[0])?.id ?? ""
+}

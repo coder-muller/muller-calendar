@@ -41,7 +41,7 @@ export const Route = createFileRoute("/_authed")({
       (location.search as Record<string, unknown>).step === "invite"
 
     if (hasSpace && onboarding && !inviting) {
-      throw redirect({ to: "/app", replace: true })
+      throw redirect({ to: "/calendar", replace: true })
     }
 
     // A preload is not a visit: only a real navigation updates what the

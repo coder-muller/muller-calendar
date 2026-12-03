@@ -1,0 +1,216 @@
+import { flushSync } from "react-dom"
+import {
+  IconLayoutSidebar,
+  IconLayoutSidebarLeftExpand,
+  IconPlus,
+} from "@tabler/icons-react"
+
+import { Button } from "@workspace/ui/components/button"
+import { useSidebar } from "@workspace/ui/components/sidebar"
+import { cn } from "@workspace/ui/lib/utils"
+
+import {
+  SIDEBAR_COLLAPSE_ID,
+  SIDEBAR_EXPAND_ID,
+} from "@/components/calendar/sidebar/calendar-sidebar"
+import { useToday } from "@/components/calendar/use-calendar-nav"
+import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
+import {
+  formatToolbarRange,
+  formatToolbarTitle,
+  type CalendarView,
+} from "@/lib/calendar/dates"
+
+import { DateTile } from "./date-tile"
+import { PeriodNav } from "./period-nav"
+import { SegmentedControl, type SegmentOption } from "./segmented-control"
+import { ShortcutTooltip } from "./shortcut-tooltip"
+import { ToolbarTitle } from "./toolbar-title"
+import { useNewEvent } from "./use-new-event"
+
+/**
+ * Full names on a phone's second row and on a wide toolbar; three letters
+ * when a tablet's toolbar sits beside an open sidebar. The accessible name is
+ * always the full one.
+ */
+function viewOption(
+  value: CalendarView,
+  full: string,
+  short: string,
+  shortcut: string
+): SegmentOption<CalendarView> {
+  return {
+    value,
+    name: full,
+    shortcut,
+    label: (
+      <>
+        <span className="md:@max-3xl:hidden">{full}</span>
+        <span className="hidden md:@max-3xl:inline">{short}</span>
+      </>
+    ),
+  }
+}
+
+const VIEW_OPTIONS = [
+  viewOption("day", "Dia", "Dia", "D"),
+  viewOption("week", "Semana", "Sem", "S"),
+  viewOption("month", "Mês", "Mês", "M"),
+] as const
+
+/** On a phone the week is three days; the shortcut is still S / W. */
+const COMPACT_VIEW_OPTIONS = [
+  VIEW_OPTIONS[0],
+  viewOption("week", "3 dias", "3 dias", "S"),
+  VIEW_OPTIONS[2],
+] as const
+
+/**
+ * Phone: opens the drawer. Desktop: shows the sidebar again once it is
+ * collapsed (the collapse button lives in the sidebar). Its slot opens with
+ * the same curve and duration as the panel so the title never jumps, and the
+ * button itself fades in after the slot starts to open.
+ */
+function SidebarToggle() {
+  const { toggleSidebar, open, openMobile, isMobile } = useSidebar()
+
+  if (isMobile) {
+    return (
+      <ShortcutTooltip label="Barra lateral" shortcut="⌘B">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label="Abrir barra lateral"
+          aria-expanded={openMobile}
+          onClick={toggleSidebar}
+          className="h-11 w-11 shrink-0 rounded-lg px-0 text-muted-foreground hover:text-foreground"
+        >
+          <IconLayoutSidebar aria-hidden />
+        </Button>
+      </ShortcutTooltip>
+    )
+  }
+
+  return (
+    <div
+      inert={open}
+      className={cn(
+        "grid transition-[grid-template-columns,margin] ease-(--ease-drawer) motion-reduce:transition-none",
+        open
+          ? "mr-[-0.75rem] grid-cols-[0fr] duration-[280ms]"
+          : "mr-0 grid-cols-[1fr] duration-[220ms]"
+      )}
+    >
+      <div className="min-w-0 overflow-hidden">
+        <ShortcutTooltip label="Mostrar barra lateral" shortcut="⌘B">
+          <Button
+            id={SIDEBAR_EXPAND_ID}
+            type="button"
+            variant="ghost"
+            aria-label="Mostrar barra lateral"
+            aria-expanded={open}
+            tabIndex={open ? -1 : undefined}
+            onClick={() => {
+              flushSync(toggleSidebar)
+              document
+                .getElementById(SIDEBAR_COLLAPSE_ID)
+                ?.focus({ preventScroll: true })
+            }}
+            className={cn(
+              "h-11 w-9 shrink-0 rounded-lg px-0 text-muted-foreground transition-[opacity,scale,background-color,color] ease-(--ease-out-strong) hover:text-foreground motion-reduce:transition-none",
+              open
+                ? "scale-90 opacity-0 duration-100"
+                : "scale-100 opacity-100 delay-[60ms] duration-[160ms]"
+            )}
+          >
+            <IconLayoutSidebarLeftExpand aria-hidden />
+          </Button>
+        </ShortcutTooltip>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Ink, the page's one emphasis: a labelled button on a wide toolbar, a square
+ * icon when the toolbar is narrow.
+ */
+function NewEventButton({ onClick }: { onClick: () => void }) {
+  return (
+    <ShortcutTooltip label="Novo evento" shortcut="N">
+      <Button
+        type="button"
+        onClick={onClick}
+        className="h-11 shrink-0 gap-1.5 rounded-lg px-3.5 max-md:hidden md:@max-3xl:w-11 md:@max-3xl:px-0 md:@max-3xl:pointer-fine:w-9"
+      >
+        <IconPlus aria-hidden />
+        <span className="md:@max-3xl:sr-only">Novo evento</span>
+      </Button>
+    </ShortcutTooltip>
+  )
+}
+
+/**
+ * Phone only: a round ink "+" in the thumb's corner above the home indicator,
+ * out of the grid's way. It lives outside the toolbar's query container (which
+ * would otherwise become the containing block of a fixed element).
+ */
+function NewEventFab({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      aria-label="Novo evento"
+      onClick={onClick}
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full p-0 shadow-[0_8px_24px_-6px_rgb(0_0_0/0.35),0_2px_6px_rgb(0_0_0/0.15)] md:hidden [&_svg]:size-6"
+    >
+      <IconPlus aria-hidden />
+    </Button>
+  )
+}
+
+/**
+ * The row under the app header. One row on a desktop; on a phone two:
+ * sidebar toggle, title and ‹ Hoje › on the first, the view switch across the
+ * second. Which parts show is decided by the toolbar's own width (container
+ * queries), since an open sidebar takes 264px from the same screen.
+ */
+export function Toolbar({ nav }: { nav: CalendarNav }) {
+  const { view, anchor, direction, compact, setView, goToday, go } = nav
+  const today = useToday()
+  const newEvent = useNewEvent(view, anchor, compact)
+
+  return (
+    <>
+      <div className="@container shrink-0 border-b bg-background">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 md:flex-nowrap md:gap-3 md:px-4 md:py-3">
+          <SidebarToggle />
+          <DateTile today={today} onClick={goToday} />
+          <div className="min-w-0 flex-1 md:px-1">
+            <ToolbarTitle
+              title={formatToolbarTitle(view, anchor)}
+              range={formatToolbarRange(view, anchor, { compact })}
+              direction={direction}
+            />
+          </div>
+          <PeriodNav
+            view={view}
+            compact={compact}
+            onPrevious={() => go(-1)}
+            onToday={goToday}
+            onNext={() => go(1)}
+          />
+          <SegmentedControl
+            value={view}
+            options={compact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS}
+            onChange={setView}
+            aria-label="Visualização"
+            className="h-11 max-md:w-full max-md:basis-full"
+            itemClassName="min-w-12"
+          />
+          <NewEventButton onClick={newEvent} />
+        </div>
+      </div>
+      <NewEventFab onClick={newEvent} />
+    </>
+  )
+}

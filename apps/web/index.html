@@ -2,7 +2,25 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- cover: paint under the notch (content pads back with env()); resizes-content: the keyboard shrinks the layout viewport. Zoom stays on. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The header background (--card). ThemeProvider keeps these in sync when the theme is picked by hand. -->
+    <meta
+      name="theme-color"
+      data-scheme="light"
+      media="(prefers-color-scheme: light)"
+      content="#ffffff"
+    />
+    <meta
+      name="theme-color"
+      data-scheme="dark"
+      media="(prefers-color-scheme: dark)"
+      content="#101010"
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Müller Calendar</title>
   </head>

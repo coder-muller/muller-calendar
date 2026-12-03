@@ -4,11 +4,13 @@ import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
+import { deletePrivateCalendars, insertDefaultCalendar } from "../calendar/db"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
+import { publishChange } from "../realtime/publish"
 import {
   findOldestSpaceId,
   insertDefaultRoles,
@@ -327,8 +329,9 @@ function createAuth() {
           beforeCreateOrganization: async ({ organization: draft }) => ({
             data: { ...draft, logo: draft.logo || defaultSpaceLogo() },
           }),
-          afterCreateOrganization: async ({ organization: created }) => {
+          afterCreateOrganization: async ({ organization: created, user }) => {
             await insertDefaultRoles(getDb(), created.id)
+            await insertDefaultCalendar(getDb(), created.id, user.id)
           },
           /**
            * A second membership in the same space (an invitation accepted by
@@ -343,8 +346,24 @@ function createAuth() {
               })
             }
           },
-          /** Leaving or being removed must not leave a dangling active space. */
+          /**
+           * Leaving or being removed must not leave a dangling active space,
+           * nor the person's private calendars behind.
+           */
+          /**
+           * Renaming or changing the logo goes through better-auth's own
+           * route, and so does accepting an invitation: both announce
+           * themselves here. There is no tab origin to echo from a hook.
+           */
+          afterUpdateOrganization: async ({ organization: space }) => {
+            if (space)
+              await publishChange({ spaceId: space.id, topics: ["space"] })
+          },
+          afterAcceptInvitation: async ({ organization: space }) => {
+            await publishChange({ spaceId: space.id, topics: ["space"] })
+          },
           afterRemoveMember: async ({ organization: space, user }) => {
+            await deletePrivateCalendars(getDb(), space.id, user.id)
             await repairActiveSpace(getDb(), space.id, user.id)
           },
         },

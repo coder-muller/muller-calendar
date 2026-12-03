@@ -43,7 +43,7 @@ export function CreateSpaceDialog({
           onCreated={async () => {
             onOpenChange(false)
             toast.success("Espaço criado")
-            await navigate({ to: "/app" })
+            await navigate({ to: "/calendar" })
           }}
         />
       </DialogContent>

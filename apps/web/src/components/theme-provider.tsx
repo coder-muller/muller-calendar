@@ -34,12 +34,66 @@ function isTheme(value: string | null): value is Theme {
   return THEME_VALUES.has(value)
 }
 
+/** Storage can be blocked (privacy modes, embeds): never let it crash. */
+function readStoredTheme(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStoredTheme(key: string, value: Theme) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // The theme still changes for this session.
+  }
+}
+
+function isThemeStorage(area: Storage | null) {
+  try {
+    return area === localStorage
+  } catch {
+    return false
+  }
+}
+
 function getSystemTheme(): ResolvedTheme {
   if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {
     return "dark"
   }
 
   return "light"
+}
+
+/** The header background (`--card`) per theme, as sRGB for the browser chrome. */
+const THEME_COLORS: Record<ResolvedTheme, string> = {
+  light: "#ffffff",
+  dark: "#101010",
+}
+
+/**
+ * index.html ships one theme-color tag per OS scheme. A theme picked by hand
+ * can disagree with the OS, so then both tags answer for the chosen theme
+ * (media "all"); "system" gives each tag back its own scheme.
+ */
+function syncThemeColor(theme: Theme, resolvedTheme: ResolvedTheme) {
+  const tags = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"][data-scheme]'
+  )
+
+  for (const tag of tags) {
+    const scheme = tag.dataset.scheme === "dark" ? "dark" : "light"
+
+    if (theme === "system") {
+      tag.media = `(prefers-color-scheme: ${scheme})`
+      tag.content = THEME_COLORS[scheme]
+    } else {
+      tag.media = "all"
+      tag.content = THEME_COLORS[resolvedTheme]
+    }
+  }
 }
 
 function disableTransitionsTemporarily() {
@@ -88,7 +142,7 @@ export function ThemeProvider({
   ...props
 }: ThemeProviderProps) {
   const [theme, setThemeState] = React.useState<Theme>(() => {
-    const storedTheme = localStorage.getItem(storageKey)
+    const storedTheme = readStoredTheme(storageKey)
     if (isTheme(storedTheme)) {
       return storedTheme
     }
@@ -98,7 +152,7 @@ export function ThemeProvider({
 
   const setTheme = React.useCallback(
     (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme)
+      writeStoredTheme(storageKey, nextTheme)
       setThemeState(nextTheme)
     },
     [storageKey]
@@ -115,6 +169,7 @@ export function ThemeProvider({
 
       root.classList.remove("light", "dark")
       root.classList.add(resolvedTheme)
+      syncThemeColor(nextTheme, resolvedTheme)
 
       if (restoreTransitions) {
         restoreTransitions()
@@ -148,7 +203,15 @@ export function ThemeProvider({
         return
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      // Alt/Option+D only: a bare "D" belongs to the calendar (day view).
+      // `code`, not `key`: Option+D types "∂" on a Mac keyboard.
+      if (
+        !event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.code !== "KeyD"
+      ) {
         return
       }
 
@@ -156,9 +219,7 @@ export function ThemeProvider({
         return
       }
 
-      if (event.key.toLowerCase() !== "d") {
-        return
-      }
+      event.preventDefault()
 
       setThemeState((currentTheme) => {
         const nextTheme =
@@ -170,7 +231,7 @@ export function ThemeProvider({
                 ? "light"
                 : "dark"
 
-        localStorage.setItem(storageKey, nextTheme)
+        writeStoredTheme(storageKey, nextTheme)
         return nextTheme
       })
     }
@@ -184,7 +245,7 @@ export function ThemeProvider({
 
   React.useEffect(() => {
     const handleStorageChange = (event: StorageEvent) => {
-      if (event.storageArea !== localStorage) {
+      if (!isThemeStorage(event.storageArea)) {
         return
       }
 

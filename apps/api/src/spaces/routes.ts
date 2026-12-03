@@ -3,10 +3,14 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { consumeConfirmationCode } from "../account/confirmation-store"
+import { calendarsRoutes } from "../calendar/calendars-routes"
+import { eventsRoutes } from "../calendar/events-routes"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { requireSession } from "../http/session"
+import { realtimeRoutes } from "../realtime/routes"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { jsonBody } from "../http/validate"
 import { requireOwner, requireSpace, type SpaceEnv } from "./context"
 import { findOldestSpaceId } from "./db"
@@ -104,6 +108,8 @@ export const spacesRoutes = new Hono<SpaceEnv>()
       deleteSpaceAsOwner(tx, space.organizationId, c.var.user.id)
     )
 
+    // Everyone in the space, the owner included, loses it.
+    void publishRevoke({ spaceId: space.organizationId })
     return c.json({ nextSpaceId: await findOldestSpaceId(db, c.var.user.id) })
   })
 
@@ -114,6 +120,16 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     const nextSpaceId = await getDb().transaction((tx) =>
       leaveSpace(tx, space.organizationId, c.var.user.id)
     )
+    void publishRevoke({
+      spaceId: space.organizationId,
+      userId: c.var.user.id,
+    })
+    // Their private calendars are gone and the member list changed.
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
     return c.json({ nextSpaceId })
   })
 
@@ -165,12 +181,26 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     )
 
     const left = after.type === "leave"
+    if (left) {
+      void publishRevoke({
+        spaceId: space.organizationId,
+        userId: c.var.user.id,
+      })
+    }
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
     return c.json({
       left,
       nextSpaceId: left ? await findOldestSpaceId(db, c.var.user.id) : null,
     })
   })
 
+  .route("/realtime", realtimeRoutes)
   .route("/members", membersRoutes)
   .route("/invitations", invitationsRoutes)
   .route("/roles", rolesRoutes)
+  .route("/calendars", calendarsRoutes)
+  .route("/events", eventsRoutes)

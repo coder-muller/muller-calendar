@@ -1,0 +1,364 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import type { CalendarColor } from "api/calendar-shared"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@workspace/ui/components/alert-dialog"
+import { Spinner } from "@workspace/ui/components/spinner"
+
+import { defaultCalendarId } from "@/components/calendar/event-sheet/calendar-memory"
+import { EventDetails } from "@/components/calendar/event-sheet/event-details"
+import type { EventDraft } from "@/components/calendar/event-sheet/event-draft"
+import {
+  EVENT_TITLE_ID,
+  EventForm,
+  type FormInitial,
+} from "@/components/calendar/event-sheet/event-form"
+import { EventSheetFrame } from "@/components/calendar/event-sheet/event-sheet-frame"
+import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
+import { useCalendars } from "@/lib/calendar/queries"
+import { useCreateEvent } from "@/lib/calendar/mutations"
+import type { EventInput, VisibleEvent } from "@/lib/calendar/types"
+import { apiErrorMessage } from "@/lib/api"
+import { toast } from "@/lib/toast"
+
+export type { EventDraft }
+
+type Actions = {
+  openCreate: (draft?: Partial<EventDraft>) => void
+  openEvent: (event: VisibleEvent) => void
+}
+
+type Live = {
+  draft: EventDraft | null
+  activeEventId: string | null
+}
+
+type Content =
+  | { mode: "create"; key: number; swap: boolean; initial: FormInitial }
+  | {
+      mode: "edit"
+      key: number
+      swap: boolean
+      event: VisibleEvent
+      initial: FormInitial
+    }
+  | { mode: "read"; key: number; swap: boolean; event: VisibleEvent }
+
+/**
+ * Two contexts on purpose: the actions never change, so the page that only
+ * opens the sheet never re-renders because of it; the live part changes with
+ * the dates, times and calendar of the form (never with the title).
+ */
+const ActionsContext = createContext<Actions | null>(null)
+const LiveContext = createContext<Live | null>(null)
+const ColorContext = createContext<CalendarColor | null>(null)
+
+const HALF_HOUR_MS = 30 * 60_000
+
+/** The next half hour from now: 14:10 → 14:30, 14:30 → 15:00. */
+function nextHalfHour(now = new Date()): Date {
+  return new Date(Math.floor(now.getTime() / HALF_HOUR_MS + 1) * HALF_HOUR_MS)
+}
+
+/** `openCreate(partial)` merged over the defaults, always a valid range. */
+function resolveDraft(partial: Partial<EventDraft> = {}): EventDraft {
+  const allDay = partial.allDay ?? false
+  const start = allDay
+    ? startOfDay(partial.start ?? new Date())
+    : (partial.start ?? nextHalfHour())
+  const fallbackEnd = allDay ? addDays(start, 1) : addMinutes(start, 60)
+  const end =
+    partial.end && partial.end.getTime() > start.getTime()
+      ? partial.end
+      : fallbackEnd
+  return { start, end, allDay, calendarId: partial.calendarId }
+}
+
+function sameDraft(a: EventDraft | null, b: EventDraft | null) {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.allDay === b.allDay &&
+    a.calendarId === b.calendarId &&
+    a.start.getTime() === b.start.getTime() &&
+    a.end.getTime() === b.end.getTime()
+  )
+}
+
+export function EventSheetProvider({ children }: { children: ReactNode }) {
+  const calendars = useCalendars()
+  const create = useCreateEvent()
+
+  const [open, setOpen] = useState(false)
+  const [content, setContent] = useState<Content | null>(null)
+  const [live, setLive] = useState<Live>({ draft: null, activeEventId: null })
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const keepEditingRef = useRef<HTMLButtonElement>(null)
+
+  // Read inside the stable actions, so they never change identity.
+  const calendarsRef = useRef(calendars.data)
+  useEffect(() => {
+    calendarsRef.current = calendars.data
+  }, [calendars.data])
+  const keyRef = useRef(0)
+  // Whether the form has unsaved edits: a ref, because it changes on every
+  // keystroke and nothing on screen depends on it.
+  const dirtyRef = useRef(false)
+
+  const openCreate = useCallback((partial?: Partial<EventDraft>) => {
+    const draft = resolveDraft(partial)
+    const list = calendarsRef.current ?? []
+    const calendarId = defaultCalendarId(list, draft.calendarId)
+    dirtyRef.current = false
+    keyRef.current += 1
+    const key = keyRef.current
+    setContent((previous) => ({
+      mode: "create",
+      key,
+      swap: previous !== null,
+      initial: {
+        title: "",
+        description: "",
+        calendarId,
+        schedule: draft,
+        links: [],
+      },
+    }))
+    // The ghost shows up with the sheet, before the form has mounted.
+    setLive({ draft: { ...draft, calendarId }, activeEventId: null })
+    setOpen(true)
+  }, [])
+
+  const openEvent = useCallback((event: VisibleEvent) => {
+    dirtyRef.current = false
+    keyRef.current += 1
+    const key = keyRef.current
+    setContent((previous) => {
+      const swap = previous !== null
+      return event.canEdit
+        ? {
+            mode: "edit",
+            key,
+            swap,
+            event,
+            initial: {
+              title: event.title,
+              description: event.description ?? "",
+              calendarId: event.calendarId,
+              schedule: {
+                start: event.start,
+                end: event.end,
+                allDay: event.allDay,
+              },
+              links: event.links,
+            },
+          }
+        : { mode: "read", key, swap, event }
+    })
+    setLive({ draft: null, activeEventId: event.id })
+    setOpen(true)
+  }, [])
+
+  const actions = useMemo<Actions>(
+    () => ({ openCreate, openEvent }),
+    [openCreate, openEvent]
+  )
+
+  const setDraft = useCallback((draft: EventDraft) => {
+    setLive((current) =>
+      sameDraft(current.draft, draft) ? current : { ...current, draft }
+    )
+  }, [])
+
+  const setDirty = useCallback((dirty: boolean) => {
+    dirtyRef.current = dirty
+  }, [])
+
+  /** Closes for good reasons (saved, deleted, discarded): no questions. */
+  const close = useCallback(() => {
+    setDiscardOpen(false)
+    setOpen(false)
+  }, [])
+
+  /** Closes if nothing is lost, else asks. */
+  const requestClose = useCallback(() => {
+    if (dirtyRef.current) setDiscardOpen(true)
+    else close()
+  }, [close])
+
+  /** After the exit animation: only now is the content let go. */
+  const afterToggle = useCallback((next: boolean) => {
+    if (next) return
+    setContent(null)
+    setLive({ draft: null, activeEventId: null })
+    dirtyRef.current = false
+  }, [])
+
+  // "Desfazer" on the deletion toast: the same event, created again.
+  const restoring = useRef(new WeakSet<EventInput>())
+  const restore = useCallback(
+    async (input: EventInput) => {
+      // Each deletion owns one input object: a second "Desfazer" for it
+      // while the first is still creating the event is ignored.
+      if (restoring.current.has(input)) return
+      restoring.current.add(input)
+      try {
+        await create.mutateAsync(input)
+        toast.success("Evento restaurado")
+      } catch (error) {
+        restoring.current.delete(input)
+        toast.error(
+          apiErrorMessage(error, "Não foi possível restaurar o evento.")
+        )
+      }
+    },
+    [create]
+  )
+
+  const draftColor = useMemo<CalendarColor | null>(() => {
+    const id = live.draft?.calendarId
+    if (!id) return null
+    return calendars.data?.find((calendar) => calendar.id === id)?.color ?? null
+  }, [live.draft?.calendarId, calendars.data])
+
+  return (
+    <ActionsContext.Provider value={actions}>
+      <LiveContext.Provider value={live}>
+        <ColorContext.Provider value={draftColor}>
+          {children}
+        </ColorContext.Provider>
+      </LiveContext.Provider>
+
+      <EventSheetFrame
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) requestClose()
+        }}
+        onOpenChangeComplete={afterToggle}
+        initialFocus={(openType) => {
+          // A new event starts at the title. On a phone, an existing one
+          // does not raise the keyboard until asked to.
+          const wantsTitle =
+            content?.mode === "create" ||
+            (content?.mode === "edit" && openType !== "touch")
+          return (wantsTitle && document.getElementById(EVENT_TITLE_ID)) || true
+        }}
+      >
+        {content ? (
+          <div
+            key={content.key}
+            className={
+              content.swap
+                ? "flex min-h-0 flex-1 animate-quiet-fade flex-col"
+                : "flex min-h-0 flex-1 flex-col"
+            }
+          >
+            {content.mode === "read" ? (
+              <EventDetails
+                event={content.event}
+                onClose={close}
+                onRestore={restore}
+              />
+            ) : calendars.data ? (
+              <EventForm
+                mode={content.mode}
+                event={content.mode === "edit" ? content.event : undefined}
+                initial={content.initial}
+                calendars={calendars.data}
+                onDraftChange={setDraft}
+                onDirtyChange={setDirty}
+                onClose={close}
+                onRequestClose={requestClose}
+                onRestore={restore}
+              />
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-10">
+                <Spinner aria-hidden />
+              </div>
+            )}
+          </div>
+        ) : null}
+      </EventSheetFrame>
+
+      <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+        <AlertDialogContent size="sm" initialFocus={keepEditingRef}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Descartar alterações?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O que você mudou neste evento ainda não foi salvo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {/* Stacked, the main action first; focus starts on the safe one. */}
+          <AlertDialogFooter className="group-data-[size=sm]/alert-dialog-content:grid-cols-1">
+            <AlertDialogAction
+              variant="destructive"
+              size="lg"
+              className="h-11 w-full rounded-lg px-4 sm:h-10"
+              onClick={close}
+            >
+              Descartar
+            </AlertDialogAction>
+            <AlertDialogCancel
+              ref={keepEditingRef}
+              size="lg"
+              className="h-11 w-full rounded-lg px-4 sm:h-10"
+            >
+              Continuar editando
+            </AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </ActionsContext.Provider>
+  )
+}
+
+/**
+ * Only the stable actions: a caller that just opens the sheet does not
+ * re-render when the draft changes.
+ */
+export function useEventSheetActions(): Actions {
+  const actions = useContext(ActionsContext)
+  if (!actions) {
+    throw new Error(
+      "useEventSheetActions must be used inside <EventSheetProvider>"
+    )
+  }
+  return actions
+}
+
+export function useEventSheet() {
+  const actions = useContext(ActionsContext)
+  const live = useContext(LiveContext)
+  const draftColor = useContext(ColorContext)
+  if (!actions || !live) {
+    throw new Error("useEventSheet must be used inside <EventSheetProvider>")
+  }
+
+  return useMemo(
+    () => ({
+      openCreate: actions.openCreate,
+      openEvent: actions.openEvent,
+      draft: live.draft,
+      draftColor,
+      activeEventId: live.activeEventId,
+    }),
+    [actions, live, draftColor]
+  )
+}

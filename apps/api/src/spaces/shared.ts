@@ -19,6 +19,10 @@ export const statement = {
   invitation: ["create", "cancel"],
   // Roles: better-auth's dynamic access control checks this resource.
   ac: ["create", "read", "update", "delete"],
+  // Shared calendars; anyone may manage their own private ones.
+  calendar: ["create", "update", "delete"],
+  // Other people's events in shared calendars; the author always may.
+  event: ["update", "delete"],
 } as const
 
 export type PermissionResource = keyof typeof statement
@@ -29,6 +33,8 @@ export const PERMISSION_RESOURCES = [
   "member",
   "invitation",
   "ac",
+  "calendar",
+  "event",
 ] as const satisfies readonly PermissionResource[]
 
 export type PermissionAction<
@@ -48,6 +54,8 @@ export const ALL_PERMISSIONS: RolePermissions = {
   member: [...statement.member],
   invitation: [...statement.invitation],
   ac: [...statement.ac],
+  calendar: [...statement.calendar],
+  event: [...statement.event],
 }
 
 /** The only role fixed in code; every other role lives in `organization_roles`. */
@@ -75,6 +83,8 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
       member: ["update", "delete"],
       invitation: ["create", "cancel"],
       ac: ["create", "read", "update", "delete"],
+      calendar: ["create", "update", "delete"],
+      event: ["update", "delete"],
     },
   },
   {
@@ -165,6 +175,46 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         action: "delete",
         label: "Excluir cargos",
         description: "Excluir cargos que ninguém usa.",
+      },
+    ],
+  },
+  {
+    resource: "calendar",
+    label: "Calendários",
+    actions: [
+      {
+        action: "create",
+        label: "Criar calendários",
+        description: "Criar novos calendários compartilhados com o espaço.",
+      },
+      {
+        action: "update",
+        label: "Editar calendários",
+        description: "Alterar o nome e a cor dos calendários do espaço.",
+      },
+      {
+        action: "delete",
+        label: "Excluir calendários",
+        description:
+          "Excluir calendários do espaço, com todos os eventos deles.",
+      },
+    ],
+  },
+  {
+    resource: "event",
+    label: "Eventos de outros",
+    actions: [
+      {
+        action: "update",
+        label: "Editar eventos de outros",
+        description:
+          "Editar eventos criados por outras pessoas nos calendários do espaço.",
+      },
+      {
+        action: "delete",
+        label: "Excluir eventos de outros",
+        description:
+          "Excluir eventos criados por outras pessoas nos calendários do espaço.",
       },
     ],
   },

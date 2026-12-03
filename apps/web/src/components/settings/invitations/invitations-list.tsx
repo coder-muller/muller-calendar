@@ -75,7 +75,7 @@ export function InvitationsList() {
     setBusy(invitation.id)
     try {
       await open.mutateAsync({ spaceId: invitation.space.id })
-      await navigate({ to: "/app" })
+      await navigate({ to: "/calendar" })
     } catch (error) {
       toast.error(
         apiErrorMessage(

@@ -1,0 +1,86 @@
+import { useCallback, useState } from "react"
+import type { CSSProperties } from "react"
+import { LazyMotion, domAnimation } from "motion/react"
+
+import { SidebarProvider } from "@workspace/ui/components/sidebar"
+import { TooltipProvider } from "@workspace/ui/components/tooltip"
+import { cn } from "@workspace/ui/lib/utils"
+
+import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
+import { Toolbar } from "@/components/calendar/toolbar/toolbar"
+import { useNewEvent } from "@/components/calendar/toolbar/use-new-event"
+import { EventSheetProvider } from "@/components/calendar/event-sheet/event-sheet-provider"
+import { CalendarViews } from "@/components/calendar/views/calendar-views"
+import { useCalendarNav } from "@/components/calendar/use-calendar-nav"
+import { useCalendarShortcuts } from "@/components/calendar/use-calendar-shortcuts"
+
+/** The 264px aside, a little wider than settings' for the mini month. */
+const SIDEBAR_STYLE: CSSProperties & Record<"--sidebar-width", string> = {
+  "--sidebar-width": "16.5rem",
+}
+
+/**
+ * Exactly what is left under the sticky 56px app header (and the notch):
+ * the page never scrolls, the grid scrolls inside. `dvh` follows a phone's
+ * URL bar, so the toolbar and the grid always end at the real bottom edge.
+ */
+const PAGE_HEIGHT = "h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]"
+
+/** The provider's own cookie (`sidebar_state`), which it writes but never reads. */
+function readSidebarOpen(): boolean {
+  const saved = /(?:^|;\s*)sidebar_state=(true|false)/.exec(document.cookie)
+  // Nothing saved yet: open where there is room beside the grid.
+  return saved ? saved[1] === "true" : window.innerWidth >= 1024
+}
+
+/** Everything that needs the sheet's context lives under its provider. */
+function CalendarLayout() {
+  const nav = useCalendarNav()
+  const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
+  useCalendarShortcuts(nav, newEvent)
+  const { goToDate } = nav
+  const openDay = useCallback((day: Date) => goToDate(day, "day"), [goToDate])
+
+  return (
+    <>
+      <CalendarSidebar nav={nav} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Toolbar nav={nav} />
+        <CalendarViews
+          view={nav.view}
+          anchor={nav.anchor}
+          direction={nav.direction}
+          onNavigate={nav.go}
+          onOpenDay={openDay}
+        />
+      </div>
+    </>
+  )
+}
+
+/**
+ * The space's home: a toolbar, a collapsible sidebar (mini month and
+ * calendars) and the day, week or month grid, with the event sheet over
+ * them. Where you are (view and day) is in the URL; the sidebar's open state
+ * is remembered in a cookie on a desktop, and on a phone it is a drawer.
+ */
+export function CalendarPage() {
+  // Read once: afterwards the provider owns the state.
+  const [defaultOpen] = useState(readSidebarOpen)
+
+  return (
+    <LazyMotion features={domAnimation} strict>
+      <TooltipProvider delay={500}>
+        <EventSheetProvider>
+          <SidebarProvider
+            defaultOpen={defaultOpen}
+            style={SIDEBAR_STYLE}
+            className={cn("min-h-0 overflow-hidden", PAGE_HEIGHT)}
+          >
+            <CalendarLayout />
+          </SidebarProvider>
+        </EventSheetProvider>
+      </TooltipProvider>
+    </LazyMotion>
+  )
+}

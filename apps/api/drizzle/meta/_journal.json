@@ -29,6 +29,27 @@
       "when": 1796261394896,
       "tag": "0003_indexes_and_role_uniqueness",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796301265394,
+      "tag": "0004_calendars",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796301265704,
+      "tag": "0005_calendar_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796305734194,
+      "tag": "0006_calendar_constraints",
+      "breakpoints": true
     }
   ]
 }
