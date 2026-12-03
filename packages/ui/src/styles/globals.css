@@ -60,8 +60,10 @@
   --color-event-teal: var(--event-teal);
   --color-event-green: var(--event-green);
   --color-event-amber: var(--event-amber);
+  --color-event-orange: var(--event-orange);
   --color-event-rose: var(--event-rose);
   --color-event-lilac: var(--event-lilac);
+  --color-event-stone: var(--event-stone);
 }
 
 /*
@@ -86,6 +88,33 @@
   --animate-entrance-footer: quiet-fade 180ms var(--ease-out-strong) 120ms
     backwards;
   --animate-entrance-reduced: quiet-fade 150ms var(--ease-out-strong) backwards;
+
+  /* Calendar: a period change slides the grid in from the side it came from;
+     a popover or ghost block pops in from slightly smaller. */
+  --animate-slide-in-next: slide-in-next 220ms var(--ease-out-strong) backwards;
+  --animate-slide-in-prev: slide-in-prev 220ms var(--ease-out-strong) backwards;
+  --animate-pop-in: pop-in 160ms var(--ease-out-strong) backwards;
+
+  @keyframes slide-in-next {
+    from {
+      opacity: 0;
+      transform: translateX(calc(16px * var(--motion-scale, 1)));
+    }
+  }
+
+  @keyframes slide-in-prev {
+    from {
+      opacity: 0;
+      transform: translateX(calc(-16px * var(--motion-scale, 1)));
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(calc(1 - 0.04 * var(--motion-scale, 1)));
+    }
+  }
 
   @keyframes rise {
     from {
@@ -171,8 +200,10 @@
   --event-teal: oklch(0.74 0.07 200);
   --event-green: oklch(0.74 0.07 150);
   --event-amber: oklch(0.74 0.08 80);
+  --event-orange: oklch(0.74 0.08 50);
   --event-rose: oklch(0.74 0.07 15);
   --event-lilac: oklch(0.74 0.07 300);
+  --event-stone: oklch(0.74 0.02 70);
 }
 
 .dark {
@@ -212,8 +243,10 @@
   --event-teal: oklch(0.76 0.065 200);
   --event-green: oklch(0.76 0.065 150);
   --event-amber: oklch(0.76 0.075 80);
+  --event-orange: oklch(0.76 0.075 50);
   --event-rose: oklch(0.76 0.065 15);
   --event-lilac: oklch(0.76 0.065 300);
+  --event-stone: oklch(0.76 0.02 70);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -243,6 +276,29 @@
   }
 }
 
+/*
+ * A touch screen zooms the page when a field under 16px takes focus and does
+ * not zoom back. Unlayered on purpose, so it wins over `text-sm` utilities;
+ * the compact-density rule above only applies to a fine pointer, so the two
+ * never meet.
+ */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* A quiet diagonal hatch for non-working days (weekend columns). */
+@utility bg-hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    var(--border) 0 1px,
+    transparent 1px 6px
+  );
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -253,6 +309,31 @@
   html {
     @apply font-sans;
     font-synthesis: none;
+    /* No grey flash on tap: every control has its own pressed state. */
+    -webkit-tap-highlight-color: transparent;
+    /* No font inflation when a phone rotates to landscape. */
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    /* The app owns its scroll containers: no pull-to-refresh or page bounce. */
+    overscroll-behavior: none;
+  }
+  button,
+  a,
+  [role="button"] {
+    /* Fires the click at once instead of waiting for a double-tap zoom. */
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="checkbox"],
+  [role="menuitem"] {
+    /* Controls are not content: a long press must not select the label. */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
   h1 {
     @apply font-display tracking-tight;

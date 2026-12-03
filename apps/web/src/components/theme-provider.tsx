@@ -42,6 +42,35 @@ function getSystemTheme(): ResolvedTheme {
   return "light"
 }
 
+/** The header background (`--card`) per theme, as sRGB for the browser chrome. */
+const THEME_COLORS: Record<ResolvedTheme, string> = {
+  light: "#ffffff",
+  dark: "#101010",
+}
+
+/**
+ * index.html ships one theme-color tag per OS scheme. A theme picked by hand
+ * can disagree with the OS, so then both tags answer for the chosen theme
+ * (media "all"); "system" gives each tag back its own scheme.
+ */
+function syncThemeColor(theme: Theme, resolvedTheme: ResolvedTheme) {
+  const tags = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"][data-scheme]'
+  )
+
+  for (const tag of tags) {
+    const scheme = tag.dataset.scheme === "dark" ? "dark" : "light"
+
+    if (theme === "system") {
+      tag.media = `(prefers-color-scheme: ${scheme})`
+      tag.content = THEME_COLORS[scheme]
+    } else {
+      tag.media = "all"
+      tag.content = THEME_COLORS[resolvedTheme]
+    }
+  }
+}
+
 function disableTransitionsTemporarily() {
   const style = document.createElement("style")
   style.appendChild(
@@ -115,6 +144,7 @@ export function ThemeProvider({
 
       root.classList.remove("light", "dark")
       root.classList.add(resolvedTheme)
+      syncThemeColor(nextTheme, resolvedTheme)
 
       if (restoreTransitions) {
         restoreTransitions()
