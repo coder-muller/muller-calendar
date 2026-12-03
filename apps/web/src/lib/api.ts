@@ -211,6 +211,8 @@ const AUTH_MESSAGES: Record<string, string> = {
   INVALID_PASSWORD: "A senha atual está incorreta.",
   PASSWORD_TOO_SHORT: "A nova senha é curta demais.",
   PASSWORD_TOO_WEAK: "A senha deve ter uma letra maiúscula e um número.",
+  INVALID_IMAGE: "Use um endereço de imagem que comece com https://.",
+  INVALID_LOGO: "Use um endereço de imagem que comece com https://.",
   INVALID_OTP: "Código inválido ou expirado. Peça um novo código.",
   USER_ALREADY_EXISTS: "Já existe uma conta com este e-mail.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Já existe uma conta com este e-mail.",

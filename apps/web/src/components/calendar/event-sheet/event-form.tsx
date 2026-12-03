@@ -183,7 +183,7 @@ export function EventForm({
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(schema),
     defaultValues: {
-      calendarId: initial.calendarId ?? defaultCalendarId(calendars),
+      calendarId: initial.calendarId || defaultCalendarId(calendars),
       title: initial.title,
       description: initial.description,
       allDay: initial.schedule.allDay,

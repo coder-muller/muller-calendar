@@ -4,7 +4,11 @@ import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
-import { deletePrivateCalendars, insertDefaultCalendar } from "../calendar/db"
+import {
+  deletePrivateCalendars,
+  insertDefaultCalendar,
+  insertHolidaysCalendar,
+} from "../calendar/db"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
@@ -45,6 +49,7 @@ import {
   rememberActiveSpace,
   restoreActiveSpace,
 } from "./keep-active-space"
+import { checkUserImage } from "./image-url"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
 
@@ -264,6 +269,11 @@ function createAuth() {
     },
 
     databaseHooks: {
+      // Every write of a user row, whatever route it came from.
+      user: {
+        create: { before: async (user) => checkUserImage(user) },
+        update: { before: async (user) => checkUserImage(user) },
+      },
       session: {
         create: {
           /**
@@ -332,6 +342,7 @@ function createAuth() {
           afterCreateOrganization: async ({ organization: created, user }) => {
             await insertDefaultRoles(getDb(), created.id)
             await insertDefaultCalendar(getDb(), created.id, user.id)
+            await insertHolidaysCalendar(getDb(), created.id)
           },
           /**
            * A second membership in the same space (an invitation accepted by

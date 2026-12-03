@@ -37,6 +37,19 @@ export function isCalendarVisibility(
   return CALENDAR_VISIBILITIES.some((visibility) => visibility === value)
 }
 
+/**
+ * "standard" calendars hold stored events; a "holidays" calendar (at most one
+ * per space, always shared) generates its events on read and is managed only
+ * from the space settings.
+ */
+export const CALENDAR_KINDS = ["standard", "holidays"] as const
+
+export type CalendarKind = (typeof CALENDAR_KINDS)[number]
+
+export function isCalendarKind(value: string): value is CalendarKind {
+  return CALENDAR_KINDS.some((kind) => kind === value)
+}
+
 /** The shared calendar every space starts with. */
 export const DEFAULT_CALENDAR_NAME = "Geral"
 export const DEFAULT_CALENDAR_COLOR: CalendarColor = "blue"

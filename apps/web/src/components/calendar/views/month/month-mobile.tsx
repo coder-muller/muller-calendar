@@ -270,8 +270,9 @@ function AgendaRow({
   return (
     <button
       ref={setNodeRef}
-      {...attributes}
-      {...listeners}
+      // Read-only rows are plain buttons: no "draggable" role or hint.
+      {...(canDrag ? attributes : undefined)}
+      {...(canDrag ? listeners : undefined)}
       type="button"
       data-drag={isDragging ? "" : undefined}
       onClick={() => {

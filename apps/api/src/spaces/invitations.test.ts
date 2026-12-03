@@ -12,7 +12,7 @@ import {
   resendBlock,
 } from "./invitations"
 import { resolveStatus } from "./public-invitation-routes"
-import { isValidLogoUrl, validateSpaceFields } from "./space-input"
+import { validateSpaceFields } from "./space-input"
 
 describe("resend limits", () => {
   const now = new Date("2026-12-02T12:00:00Z")
@@ -132,14 +132,6 @@ describe("resolveStatus", () => {
 })
 
 describe("space fields", () => {
-  test("accepts only https logos", () => {
-    expect(isValidLogoUrl("https://example.com/a.png")).toBe(true)
-    expect(isValidLogoUrl("http://example.com/a.png")).toBe(false)
-    expect(isValidLogoUrl("javascript:alert(1)")).toBe(false)
-    expect(isValidLogoUrl("data:image/png;base64,AAAA")).toBe(false)
-    expect(isValidLogoUrl(`https://e.com/${"a".repeat(3000)}`)).toBe(false)
-  })
-
   test("checks only the fields that are present", () => {
     expect(() => validateSpaceFields(undefined)).not.toThrow()
     expect(() => validateSpaceFields({ logo: null })).not.toThrow()

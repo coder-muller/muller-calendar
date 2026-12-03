@@ -1,12 +1,19 @@
 import type { RecurrenceRule } from "api/calendar-recurrence"
 import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
 
+type CalendarKind = "standard" | "holidays"
+
 /** `GET /api/spaces/calendars` items. */
 export type Calendar = {
   id: string
   name: string
   color: CalendarColor
   visibility: CalendarVisibility
+  /**
+   * "holidays" is the space's generated Brazilian-holidays calendar: shared,
+   * read-only, never a place to put an event.
+   */
+  kind: CalendarKind
   /** I created it (shared) or own it (private). */
   isMine: boolean
   /** My own choice, kept on the server. */

@@ -1,4 +1,4 @@
-/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- a combobox over a list of times: the keys live on the input (aria-activedescendant), the options are pointer targets only */
+/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- a combobox over a list of times: the keys live on the input (aria-activedescendant), the options are pointer and touch targets only */
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -8,10 +8,10 @@ import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import {
   durationHint,
   formatMinutes,
+  maskTimeInput,
   parseTimeInput,
   timeSteps,
 } from "@/components/calendar/event-sheet/time-input"
-import { useCoarsePointer } from "@/components/calendar/event-sheet/use-coarse-pointer"
 import {
   atMinutes,
   differenceInMinutes,
@@ -66,41 +66,8 @@ function nearest(options: Option[], minutes: number): number | null {
   return best?.minutes ?? null
 }
 
-/** Phones get the native wheel; a desk gets a field you can type into. */
-export function TimeField(props: TimeFieldProps) {
-  const coarse = useCoarsePointer()
-  return coarse ? <NativeTime {...props} /> : <TimeCombobox {...props} />
-}
-
-function NativeTime({ label, value, onCommit, className }: TimeFieldProps) {
-  const text = formatMinutes(minutesOfDay(value))
-
-  return (
-    <input
-      type="time"
-      step={900}
-      aria-label={label}
-      value={text}
-      className={cn(
-        PILL,
-        TIME_PILL_WIDTH,
-        "appearance-none font-mono tabular-nums [&::-webkit-date-and-time-value]:text-center",
-        className
-      )}
-      onChange={(event) => {
-        const minutes = parseTimeInput(event.target.value)
-        if (minutes !== null) onCommit(minutes)
-      }}
-      // A refused value (an end before the start) must not stay on screen.
-      onBlur={(event) => {
-        event.target.value = text
-      }}
-      {...SWIPE_IGNORE}
-    />
-  )
-}
-
-function TimeCombobox({
+/** A masked 24h text field with a list of times, on every device. */
+export function TimeField({
   label,
   value,
   onCommit,
@@ -207,6 +174,7 @@ function TimeCombobox({
         spellCheck={false}
         inputMode="numeric"
         enterKeyHint="done"
+        maxLength={5}
         value={editing ?? formatMinutes(current)}
         className={cn(
           PILL,
@@ -219,14 +187,16 @@ function TimeCombobox({
         }}
         onClick={openList}
         onChange={(event) => {
-          const text = event.target.value
+          const text = maskTimeInput(event.target.value)
           setEditing(text)
+          // Opened first: opening highlights the saved time, and what is
+          // typed must win over it.
+          openList()
           const parsed = parseTimeInput(text)
           if (parsed !== null) {
             scrollRef.current = "center"
             setActive(nearest(options, parsed))
           }
-          if (!open) openList()
         }}
         onBlur={() => {
           commitTyped()
@@ -284,7 +254,7 @@ function TimeCombobox({
                 if (active !== option.minutes) setActive(option.minutes)
               }}
               onClick={() => commit(option.minutes)}
-              className="flex cursor-default items-baseline justify-between gap-4 rounded-md px-2.5 py-1.5 whitespace-nowrap select-none aria-selected:font-medium data-[active=true]:bg-muted max-md:py-2.5"
+              className="flex cursor-default touch-manipulation items-baseline justify-between gap-4 rounded-md px-2.5 py-1.5 whitespace-nowrap select-none aria-selected:font-medium data-[active=true]:bg-muted max-md:py-2.5"
             >
               <span className="font-mono tabular-nums">
                 {formatMinutes(option.minutes)}

@@ -1,5 +1,5 @@
 {
-  "id": "fe88004a-56e9-4d14-8ab6-763acd59f855",
+  "id": "f9536c49-3370-4f02-ae0c-1a6a9958c3f0",
   "prevId": "a5d18292-e29b-4df6-9041-f912597f3e95",
   "version": "7",
   "dialect": "postgresql",
@@ -1040,6 +1040,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
+        "holiday_categories": {
+          "name": "holiday_categories",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "owner_id": {
           "name": "owner_id",
           "type": "text",
@@ -1103,6 +1116,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "calendars_organizationId_holidays_uidx": {
+          "name": "calendars_organizationId_holidays_uidx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"calendars\".\"kind\" = 'holidays'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1145,6 +1174,18 @@
         "calendars_visibility_known": {
           "name": "calendars_visibility_known",
           "value": "\"calendars\".\"visibility\" in ('space', 'private')"
+        },
+        "calendars_kind_known": {
+          "name": "calendars_kind_known",
+          "value": "\"calendars\".\"kind\" in ('standard', 'holidays')"
+        },
+        "calendars_holiday_categories_match_kind": {
+          "name": "calendars_holiday_categories_match_kind",
+          "value": "(\"calendars\".\"kind\" = 'holidays') = (\"calendars\".\"holiday_categories\" is not null)"
+        },
+        "calendars_holidays_are_shared": {
+          "name": "calendars_holidays_are_shared",
+          "value": "\"calendars\".\"kind\" <> 'holidays' or \"calendars\".\"visibility\" = 'space'"
         },
         "calendars_color_known": {
           "name": "calendars_color_known",
@@ -1219,43 +1260,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "recurrence": {
-          "name": "recurrence",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "time_zone": {
-          "name": "time_zone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recurrence_ends_at": {
-          "name": "recurrence_ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "exdates": {
-          "name": "exdates",
-          "type": "timestamp with time zone[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::timestamptz[]"
-        },
-        "series_id": {
-          "name": "series_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "original_start": {
-          "name": "original_start",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -1313,49 +1317,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "events_organizationId_startsAt_series_idx": {
-          "name": "events_organizationId_startsAt_series_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "starts_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"events\".\"recurrence\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "events_seriesId_originalStart_unique": {
-          "name": "events_seriesId_originalStart_unique",
-          "columns": [
-            {
-              "expression": "series_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "original_start",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1385,15 +1346,6 @@
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "events_series_id_events_id_fk": {
-          "name": "events_series_id_events_id_fk",
-          "tableFrom": "events",
-          "tableTo": "events",
-          "columnsFrom": ["series_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1403,18 +1355,6 @@
         "events_ends_after_start": {
           "name": "events_ends_after_start",
           "value": "\"events\".\"ends_at\" > \"events\".\"starts_at\""
-        },
-        "events_override_pair": {
-          "name": "events_override_pair",
-          "value": "(\"events\".\"series_id\" is null) = (\"events\".\"original_start\" is null)"
-        },
-        "events_override_has_no_rule": {
-          "name": "events_override_has_no_rule",
-          "value": "\"events\".\"series_id\" is null or \"events\".\"recurrence\" is null"
-        },
-        "events_timed_series_has_zone": {
-          "name": "events_timed_series_has_zone",
-          "value": "\"events\".\"recurrence\" is null or \"events\".\"all_day\" or \"events\".\"time_zone\" is not null"
         }
       },
       "isRLSEnabled": false

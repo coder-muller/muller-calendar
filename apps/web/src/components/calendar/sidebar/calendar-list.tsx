@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
-import { IconLock, IconPlus } from "@tabler/icons-react"
+import { Link } from "@tanstack/react-router"
+import {
+  IconFlag3,
+  IconLock,
+  IconPlus,
+  IconSettings,
+} from "@tabler/icons-react"
 
 import {
   AlertDialog,
@@ -62,6 +68,7 @@ function ListSkeleton() {
 export function CalendarList() {
   const calendars = useCalendars()
   const canCreateShared = useCan("calendar", "create")
+  const canManageSpace = useCan("organization", "update")
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
   const deleteCalendar = useDeleteCalendar()
@@ -77,7 +84,14 @@ export function CalendarList() {
   const all = (calendars.data ?? []).filter(
     (calendar) => !removing.has(calendar.id)
   )
-  const shared = all.filter((calendar) => calendar.visibility === "space")
+  // The generated holidays calendar is shared too, but it is not one of the
+  // space's own: it sits in a group of its own and never counts toward
+  // "the last shared calendar".
+  const holidays = all.filter((calendar) => calendar.kind === "holidays")
+  const shared = all.filter(
+    (calendar) =>
+      calendar.visibility === "space" && calendar.kind !== "holidays"
+  )
   const mine = all.filter((calendar) => calendar.visibility === "private")
 
   function closeForm() {
@@ -244,6 +258,36 @@ export function CalendarList() {
                 className="relative flex flex-col"
               >
                 {renderRows(mine)}
+              </ul>
+            </div>
+          ) : null}
+
+          {holidays.length > 0 ? (
+            <div className="flex flex-col">
+              <div className="flex h-8 items-center justify-between pl-2">
+                <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <IconFlag3 aria-hidden className="size-3" />
+                  Feriados
+                </h3>
+                {canManageSpace ? (
+                  <ShortcutTooltip label="Configurar feriados" side="right">
+                    <Button
+                      variant="ghost"
+                      aria-label="Configurar feriados"
+                      nativeButton={false}
+                      render={<Link to="/settings/space" hash="feriados" />}
+                      className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+                    >
+                      <IconSettings aria-hidden />
+                    </Button>
+                  </ShortcutTooltip>
+                ) : null}
+              </div>
+              <ul
+                aria-label="Calendário de feriados"
+                className="relative flex flex-col"
+              >
+                {renderRows(holidays)}
               </ul>
             </div>
           ) : null}

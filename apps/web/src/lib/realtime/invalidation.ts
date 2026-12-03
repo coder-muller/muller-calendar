@@ -16,8 +16,11 @@ export function keysForTopics(
 ): QueryKey[] {
   const keys: QueryKey[] = []
   for (const topic of topics) {
-    if (topic === "calendars") keys.push(queryKeys.calendars(spaceId))
-    else if (topic === "events") keys.push(queryKeys.events(spaceId))
+    if (topic === "calendars") {
+      // The holidays setting lives with the calendars: turning it on or off
+      // adds or removes a calendar.
+      keys.push(queryKeys.calendars(spaceId), queryKeys.holidays(spaceId))
+    } else if (topic === "events") keys.push(queryKeys.events(spaceId))
     else {
       keys.push(
         queryKeys.current(spaceId),

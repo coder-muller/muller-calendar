@@ -171,3 +171,14 @@ export function useDeleteAccount() {
     onSuccess: () => leave(),
   })
 }
+
+/** `image: null` removes the photo (the avatar falls back to initials). */
+export function useUpdateImage() {
+  const refresh = useRefreshUser()
+
+  return useMutation({
+    mutationFn: (input: { image: string | null }) =>
+      unwrapAuth(authClient.updateUser({ image: input.image })),
+    onSuccess: () => refresh(),
+  })
+}

@@ -28,6 +28,7 @@ import {
   CALENDAR_VISIBILITIES,
   DEFAULT_CALENDAR_COLOR,
   isCalendarColor,
+  isCalendarKind,
   isCalendarVisibility,
   MAXIMUM_CALENDARS_PER_SPACE,
   MAXIMUM_PRIVATE_CALENDARS_PER_USER,
@@ -59,6 +60,7 @@ type CalendarRow = {
   name: string
   color: string
   visibility: string
+  kind: string
   ownerId: string | null
   createdBy: string | null
 }
@@ -73,6 +75,7 @@ function toDto(
   hidden: boolean,
   sharedCount: number
 ) {
+  const isHolidays = row.kind === "holidays"
   const isLastShared = row.visibility === "space" && sharedCount <= 1
   return {
     id: row.id,
@@ -82,14 +85,21 @@ function toDto(
     visibility: isCalendarVisibility(row.visibility)
       ? row.visibility
       : ("space" as const),
-    // The creator of a shared calendar, the owner of a private one.
-    isMine: (row.ownerId ?? row.createdBy) === viewer.userId,
+    kind: isCalendarKind(row.kind) ? row.kind : ("standard" as const),
+    // The creator of a shared calendar, the owner of a private one. The
+    // holidays calendar is managed from the space settings, never "mine".
+    isMine: !isHolidays && (row.ownerId ?? row.createdBy) === viewer.userId,
     hidden,
-    canEdit: canEditCalendar(row, viewer),
-    canDelete: canDeleteCalendar(row, viewer, isLastShared),
+    canEdit: !isHolidays && canEditCalendar(row, viewer),
+    canDelete: !isHolidays && canDeleteCalendar(row, viewer, isLastShared),
   }
 }
 
+/**
+ * Shared calendars people manage themselves: the generated holidays calendar
+ * is not one (it must not satisfy the "keep one shared calendar" rule, nor
+ * use up the cap).
+ */
 async function countShared(
   executor: Pick<ReturnType<typeof getDb>, "select">,
   organizationId: string
@@ -100,7 +110,8 @@ async function countShared(
     .where(
       and(
         eq(calendars.organizationId, organizationId),
-        eq(calendars.visibility, "space")
+        eq(calendars.visibility, "space"),
+        eq(calendars.kind, "standard")
       )
     )
   return row?.count ?? 0
@@ -155,16 +166,23 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     let rows = await selectRows()
     // A space always keeps one shared calendar; if the creation hook failed
     // (or this ran mid-deploy), repair it before answering.
-    if (!rows.some((row) => row.visibility === "space")) {
+    if (
+      !rows.some((row) => row.visibility === "space" && row.kind === "standard")
+    ) {
       await ensureDefaultCalendar(organizationId, viewer.userId)
       rows = await selectRows()
     }
 
-    const shared = rows.filter((row) => row.visibility === "space")
-    const mine = rows.filter((row) => row.visibility !== "space")
+    const shared = rows.filter(
+      (row) => row.visibility === "space" && row.kind === "standard"
+    )
+    const holidays = rows.filter((row) => row.kind === "holidays")
+    const mine = rows.filter(
+      (row) => row.visibility !== "space" && row.kind !== "holidays"
+    )
 
     return c.json({
-      calendars: [...shared, ...mine].map((row) =>
+      calendars: [...shared, ...holidays, ...mine].map((row) =>
         toDto(row, viewer, row.hidden ?? false, shared.length)
       ),
     })
@@ -247,7 +265,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       c.req.param("id"),
       viewer
     )
-    if (!canEditCalendar(current, viewer)) {
+    if (current.kind === "holidays" || !canEditCalendar(current, viewer)) {
       throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
     }
 
@@ -321,6 +339,9 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         c.req.param("id"),
         viewer
       )
+      if (calendar.kind === "holidays") {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
       if (calendar.visibility === "space") {
         // Lock every shared calendar of the space: two concurrent deletes
         // queue here, so the second sees the first and cannot empty the set.
@@ -330,7 +351,8 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           .where(
             and(
               eq(calendars.organizationId, organizationId),
-              eq(calendars.visibility, "space")
+              eq(calendars.visibility, "space"),
+              eq(calendars.kind, "standard")
             )
           )
           .orderBy(calendars.id)

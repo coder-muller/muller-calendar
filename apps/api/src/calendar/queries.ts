@@ -11,6 +11,8 @@ export const calendarColumns = {
   name: calendars.name,
   color: calendars.color,
   visibility: calendars.visibility,
+  kind: calendars.kind,
+  holidayCategories: calendars.holidayCategories,
   ownerId: calendars.ownerId,
   createdBy: calendars.createdBy,
 }

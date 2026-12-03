@@ -22,7 +22,10 @@ import {
 } from "@workspace/ui/components/alert-dialog"
 import { Spinner } from "@workspace/ui/components/spinner"
 
-import { defaultCalendarId } from "@/components/calendar/event-sheet/calendar-memory"
+import {
+  defaultCalendarId,
+  writableCalendars,
+} from "@/components/calendar/event-sheet/calendar-memory"
 import { EventDetails } from "@/components/calendar/event-sheet/event-details"
 import type { EventDraft } from "@/components/calendar/event-sheet/event-draft"
 import {
@@ -247,6 +250,11 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
     [createEvent, updateEvent]
   )
 
+  const writable = useMemo(
+    () => (calendars.data ? writableCalendars(calendars.data) : undefined),
+    [calendars.data]
+  )
+
   const draftColor = useMemo<CalendarColor | null>(() => {
     const id = live.draft?.calendarId
     if (!id) return null
@@ -291,12 +299,12 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
                 onClose={close}
                 onRestore={restore}
               />
-            ) : calendars.data ? (
+            ) : writable ? (
               <EventForm
                 mode={content.mode}
                 event={content.mode === "edit" ? content.event : undefined}
                 initial={content.initial}
-                calendars={calendars.data}
+                calendars={writable}
                 onDraftChange={setDraft}
                 onDirtyChange={setDirty}
                 onClose={close}

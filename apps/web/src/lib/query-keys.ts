@@ -11,6 +11,8 @@ export const queryKeys = {
   roles: (spaceId: string | null) => ["space", spaceId, "roles"] as const,
   calendars: (spaceId: string | null) =>
     ["space", spaceId, "calendars"] as const,
+  /** The space's Brazilian-holidays setting (on/off and categories). */
+  holidays: (spaceId: string | null) => ["space", spaceId, "holidays"] as const,
   /** Prefix of every cached events window of the space. */
   events: (spaceId: string | null) => ["space", spaceId, "events"] as const,
   eventsRange: (spaceId: string | null, from: string, to: string) =>

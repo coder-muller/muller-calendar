@@ -5,6 +5,7 @@ import { z } from "zod"
 import { consumeConfirmationCode } from "../account/confirmation-store"
 import { calendarsRoutes } from "../calendar/calendars-routes"
 import { eventsRoutes } from "../calendar/events-routes"
+import { holidaysRoutes } from "../calendar/holidays-routes"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -204,3 +205,4 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/roles", rolesRoutes)
   .route("/calendars", calendarsRoutes)
   .route("/events", eventsRoutes)
+  .route("/holidays", holidaysRoutes)

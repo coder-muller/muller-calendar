@@ -11,6 +11,7 @@ import type { SpaceEnv } from "../spaces/context"
 import type { Executor } from "../spaces/db"
 import { publishFromRequest } from "../realtime/publish"
 import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
+import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
 import { expandSeries, recurrenceRuleSchema } from "./recurrence"
 import {
@@ -49,7 +50,10 @@ import {
   paddedRange,
   resolveEventTimes,
   serializeEventTimes,
+  utcDayWindow,
 } from "./time"
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -149,6 +153,75 @@ function resolveBody(body: EventBody) {
   }
 }
 
+/** Nothing is ever stored in, or moved into, the generated holidays calendar. */
+function assertWritable(calendar: { kind: string }) {
+  if (calendar.kind === "holidays") {
+    throw new ApiError(
+      400,
+      "CALENDAR_READ_ONLY",
+      "This calendar cannot hold events"
+    )
+  }
+}
+
+/**
+ * The holidays of the space's holidays calendar (if it has one) overlapping
+ * the window, shaped like stored events: all-day, UTC midnight to the next.
+ */
+async function holidayEvents(
+  organizationId: string,
+  window: { startsAt: Date; endsAt: Date }
+) {
+  const [calendar] = await getDb()
+    .select({
+      id: calendars.id,
+      holidayCategories: calendars.holidayCategories,
+    })
+    .from(calendars)
+    .where(
+      and(
+        eq(calendars.organizationId, organizationId),
+        eq(calendars.kind, "holidays")
+      )
+    )
+    .limit(1)
+  if (!calendar?.holidayCategories) return []
+
+  const { firstDay, endDay } = utcDayWindow(window)
+  return brazilHolidaysBetween(
+    firstDay,
+    endDay,
+    calendar.holidayCategories.filter(isHolidayCategory)
+  ).map((holiday) => {
+    const startsAt = new Date(`${holiday.date}T00:00:00.000Z`)
+    const endsAt = new Date(startsAt.getTime() + DAY_MS)
+    const { start, end } = serializeEventTimes({
+      allDay: true,
+      startsAt,
+      endsAt,
+    })
+    return {
+      startsAt,
+      id: holiday.id,
+      dto: {
+        id: holiday.id,
+        calendarId: calendar.id,
+        title: holiday.name,
+        description: holiday.description,
+        allDay: true,
+        links: [] as string[],
+        start,
+        end,
+        createdBy: null,
+        canEdit: false,
+        canDelete: false,
+        eventId: holiday.id,
+        series: null as SeriesDto | null,
+      },
+    }
+  })
+}
+
 async function findAuthor(userId: string | null) {
   if (!userId) return null
   const [row] = await getDb()
@@ -230,35 +303,39 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const db = getDb()
     const masters = alias(events, "masters")
 
-    // Single events and overrides (an override carries its series' rule).
-    const singles = await db
-      .select({
-        event: eventColumns,
-        calendar: calendarColumns,
-        authorName: users.name,
-        master: {
-          id: masters.id,
-          recurrence: masters.recurrence,
-          timeZone: masters.timeZone,
-          startsAt: masters.startsAt,
-        },
-      })
-      .from(events)
-      .innerJoin(calendars, eq(calendars.id, events.calendarId))
-      .leftJoin(users, eq(users.id, events.createdBy))
-      .leftJoin(masters, eq(masters.id, events.seriesId))
-      .where(
-        and(
-          eq(events.organizationId, organizationId),
-          visibleTo(organizationId, viewer.userId),
-          isNull(events.recurrence),
-          lt(events.startsAt, padded.endsAt),
-          gt(events.endsAt, padded.startsAt)
+    // Single events and overrides (an override carries its series' rule),
+    // and the generated holidays, fetched together.
+    const [singles, holidays] = await Promise.all([
+      db
+        .select({
+          event: eventColumns,
+          calendar: calendarColumns,
+          authorName: users.name,
+          master: {
+            id: masters.id,
+            recurrence: masters.recurrence,
+            timeZone: masters.timeZone,
+            startsAt: masters.startsAt,
+          },
+        })
+        .from(events)
+        .innerJoin(calendars, eq(calendars.id, events.calendarId))
+        .leftJoin(users, eq(users.id, events.createdBy))
+        .leftJoin(masters, eq(masters.id, events.seriesId))
+        .where(
+          and(
+            eq(events.organizationId, organizationId),
+            visibleTo(organizationId, viewer.userId),
+            isNull(events.recurrence),
+            lt(events.startsAt, padded.endsAt),
+            gt(events.endsAt, padded.startsAt)
+          )
         )
-      )
-      .orderBy(asc(events.startsAt), asc(events.id))
-      // A hard ceiling instead of pagination (for now): the earliest win.
-      .limit(MAXIMUM_EVENTS_PER_QUERY)
+        .orderBy(asc(events.startsAt), asc(events.id))
+        // A hard ceiling instead of pagination (for now): the earliest win.
+        .limit(MAXIMUM_EVENTS_PER_QUERY),
+      holidayEvents(organizationId, padded),
+    ])
 
     // Series that may have an occurrence in the window.
     const seriesRows = await db
@@ -290,7 +367,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       seriesRows.map(({ event }) => event.id)
     )
 
-    const items: { sortStart: number; dto: ReturnType<typeof toDto> }[] = []
+    type Item = { sortStart: number; dto: ReturnType<typeof toDto> }
+    const items: Item[] = []
     for (const { event, calendar, authorName, master } of singles) {
       const series =
         master?.recurrence && event.originalStart
@@ -334,14 +412,20 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       }
     }
 
-    items.sort(
-      (a, b) =>
-        a.sortStart - b.sortStart ||
-        (a.dto.id < b.dto.id ? -1 : a.dto.id > b.dto.id ? 1 : 0)
-    )
-    return c.json({
-      events: items.slice(0, MAXIMUM_EVENTS_PER_QUERY).map(({ dto }) => dto),
-    })
+    const byStart = (a: Item, b: Item) =>
+      a.sortStart - b.sortStart ||
+      (a.dto.id < b.dto.id ? -1 : a.dto.id > b.dto.id ? 1 : 0)
+    // The cap applies to stored and expanded events; holidays (a handful per
+    // window) come on top of it.
+    const capped = items.toSorted(byStart).slice(0, MAXIMUM_EVENTS_PER_QUERY)
+    const merged = [
+      ...capped,
+      ...holidays.map((holiday) => ({
+        sortStart: holiday.startsAt.getTime(),
+        dto: holiday.dto,
+      })),
+    ].toSorted(byStart)
+    return c.json({ events: merged.map(({ dto }) => dto) })
   })
 
   .post("/", jsonBody(createBody), async (c) => {
@@ -363,6 +447,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       body.calendarId,
       viewer
     )
+    assertWritable(calendar)
 
     const [row] = await getDb()
       .insert(events)
@@ -421,6 +506,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               body.calendarId,
               viewer
             )
+      assertWritable(chosen)
       // Someone else's event must not be pulled into a private calendar,
       // where its author could no longer see it.
       if (
