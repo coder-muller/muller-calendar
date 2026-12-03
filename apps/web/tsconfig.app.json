@@ -28,5 +28,7 @@
       "@workspace/ui/*": ["../../packages/ui/src/*"]
     }
   },
+  // Tests run on bun, whose global types clash with the DOM ones used here.
+  "exclude": ["src/**/*.test.ts"],
   "include": ["src"]
 }

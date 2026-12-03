@@ -1,0 +1,216 @@
+import { describe, expect, test } from "bun:test"
+
+import { isLaneItem, itemsOnDay, layoutLanes, layoutTimedDay } from "./layout"
+
+const day = new Date(2026, 11, 3)
+
+function byFirst(
+  x: (string | number | undefined)[],
+  y: (string | number | undefined)[]
+) {
+  return String(x[0]).localeCompare(String(y[0]))
+}
+
+function at(hours: number, minutes = 0, offsetDays = 0) {
+  return new Date(2026, 11, 3 + offsetDays, hours, minutes)
+}
+
+function item(id: string, start: Date, end: Date, allDay = false) {
+  return { id, start, end, allDay }
+}
+
+describe("layoutTimedDay", () => {
+  test("a lone event takes the full width", () => {
+    const [placed] = layoutTimedDay([item("a", at(9), at(10))], day)
+    expect(placed).toMatchObject({
+      top: 540,
+      height: 60,
+      column: 0,
+      columns: 1,
+      span: 1,
+    })
+  })
+
+  test("three overlapping events get three columns", () => {
+    const placed = layoutTimedDay(
+      [
+        item("a", at(9), at(11)),
+        item("b", at(9, 30), at(10, 30)),
+        item("c", at(10), at(12)),
+      ],
+      day
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.a?.column).toBe(0)
+    expect(byId.b?.column).toBe(1)
+    expect(byId.c?.column).toBe(2)
+    expect(placed.every((p) => p.columns === 3)).toBe(true)
+  })
+
+  test("a nested event shares the cluster and the long one stays first", () => {
+    const placed = layoutTimedDay(
+      [item("inner", at(10), at(11)), item("outer", at(9), at(13))],
+      day
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.outer).toMatchObject({ column: 0, columns: 2, span: 1 })
+    expect(byId.inner).toMatchObject({ column: 1, columns: 2, span: 1 })
+  })
+
+  test("a chain reuses columns and spans into free ones", () => {
+    // a overlaps b, b overlaps c, a and c do not overlap: one cluster, two columns.
+    const placed = layoutTimedDay(
+      [
+        item("a", at(9), at(10)),
+        item("b", at(9, 30), at(11)),
+        item("c", at(10, 30), at(12)),
+      ],
+      day
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.a).toMatchObject({ column: 0, columns: 2, span: 1 })
+    expect(byId.b).toMatchObject({ column: 1, columns: 2, span: 1 })
+    expect(byId.c).toMatchObject({ column: 0, columns: 2, span: 1 })
+  })
+
+  test("a block widens across columns with nothing overlapping it", () => {
+    const placed = layoutTimedDay(
+      [
+        item("long", at(9), at(12)),
+        item("x", at(9), at(10)),
+        item("y", at(9), at(10)),
+        item("late", at(11), at(12)),
+      ],
+      day
+    )
+    const late = placed.find((p) => p.item.id === "late")
+    // "late" sits in the first free column and spans over the idle ones.
+    expect(late?.columns).toBe(3)
+    expect((late?.column ?? 0) + (late?.span ?? 0)).toBe(3)
+  })
+
+  test("separate clusters do not share columns", () => {
+    const placed = layoutTimedDay(
+      [item("a", at(9), at(10)), item("b", at(10), at(11))],
+      day
+    )
+    expect(placed.every((p) => p.columns === 1 && p.column === 0)).toBe(true)
+  })
+
+  test("tiny events get a minimum height and their own column", () => {
+    const placed = layoutTimedDay(
+      [item("a", at(9), at(9, 5)), item("b", at(9, 10), at(9, 15))],
+      day
+    )
+    expect(placed.every((p) => p.height === 20)).toBe(true)
+    expect(placed.every((p) => p.columns === 2)).toBe(true)
+  })
+
+  test("a midnight crossing is clipped on each day", () => {
+    const crossing = item("night", at(22), at(2, 0, 1))
+    const first = layoutTimedDay([crossing], day)[0]
+    const second = layoutTimedDay([crossing], new Date(2026, 11, 4))[0]
+    expect(first).toMatchObject({
+      top: 1320,
+      height: 120,
+      continuesBefore: false,
+      continuesAfter: true,
+    })
+    expect(second).toMatchObject({
+      top: 0,
+      height: 120,
+      continuesBefore: true,
+      continuesAfter: false,
+    })
+    expect(layoutTimedDay([crossing], new Date(2026, 11, 5))).toHaveLength(0)
+  })
+
+  test("ending exactly at midnight does not leak into the next day", () => {
+    const evening = item("e", at(23), at(0, 0, 1))
+    const [placed] = layoutTimedDay([evening], day)
+    expect(placed).toMatchObject({
+      top: 1380,
+      height: 60,
+      continuesAfter: false,
+    })
+    expect(layoutTimedDay([evening], new Date(2026, 11, 4))).toHaveLength(0)
+  })
+
+  test("order of the input does not change the result", () => {
+    const a = item("a", at(9), at(10))
+    const b = item("b", at(9), at(10))
+    const forward = layoutTimedDay([a, b], day).map((p) => [
+      p.item.id,
+      p.column,
+    ])
+    const backward = layoutTimedDay([b, a], day).map((p) => [
+      p.item.id,
+      p.column,
+    ])
+    expect(forward.toSorted(byFirst)).toEqual(backward.toSorted(byFirst))
+  })
+})
+
+describe("isLaneItem", () => {
+  test("all-day and 24h+ events go to the strip", () => {
+    expect(isLaneItem(item("a", at(0), at(0, 0, 1), true))).toBe(true)
+    expect(isLaneItem(item("b", at(9), at(9, 0, 1)))).toBe(true)
+    expect(isLaneItem(item("c", at(9), at(17)))).toBe(false)
+  })
+})
+
+describe("layoutLanes", () => {
+  const week = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 29 + i))
+
+  test("packs overlapping bars into separate lanes, longer first", () => {
+    const placed = layoutLanes(
+      [
+        item("short", new Date(2026, 10, 30), new Date(2026, 11, 1), true),
+        item("long", new Date(2026, 10, 30), new Date(2026, 11, 4), true),
+        item("later", new Date(2026, 11, 1), new Date(2026, 11, 2), true),
+      ],
+      week
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.long).toMatchObject({ startIndex: 1, endIndex: 4, lane: 0 })
+    expect(byId.short).toMatchObject({ startIndex: 1, endIndex: 1, lane: 1 })
+    expect(byId.later).toMatchObject({ startIndex: 2, endIndex: 2, lane: 1 })
+  })
+
+  test("clips to the row and flags continuation", () => {
+    const [placed] = layoutLanes(
+      [item("trip", new Date(2026, 10, 20), new Date(2026, 11, 20), true)],
+      week
+    )
+    expect(placed).toMatchObject({
+      startIndex: 0,
+      endIndex: 6,
+      continuesBefore: true,
+      continuesAfter: true,
+    })
+  })
+
+  test("skips items outside the row", () => {
+    expect(
+      layoutLanes(
+        [item("x", new Date(2026, 11, 10), new Date(2026, 11, 11), true)],
+        week
+      )
+    ).toHaveLength(0)
+  })
+})
+
+describe("itemsOnDay", () => {
+  test("lists lane items first, then by start", () => {
+    const list = itemsOnDay(
+      [
+        item("late", at(15), at(16)),
+        item("early", at(8), at(9)),
+        item("allday", at(0), at(0, 0, 1), true),
+        item("other", at(8, 0, 2), at(9, 0, 2)),
+      ],
+      day
+    )
+    expect(list.map((i) => i.id)).toEqual(["allday", "early", "late"])
+  })
+})
