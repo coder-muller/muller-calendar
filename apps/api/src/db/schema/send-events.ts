@@ -15,5 +15,7 @@ export const sendEvents = pgTable(
   },
   (table) => [
     index("send_events_bucket_createdAt_idx").on(table.bucket, table.createdAt),
+    // Housekeeping deletes by age alone.
+    index("send_events_createdAt_idx").on(table.createdAt),
   ]
 )

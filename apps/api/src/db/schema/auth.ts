@@ -39,7 +39,10 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     activeOrganizationId: text("active_organization_id"),
   },
-  (table) => [index("sessions_userId_idx").on(table.userId)]
+  (table) => [
+    index("sessions_userId_idx").on(table.userId),
+    index("sessions_activeOrganizationId_idx").on(table.activeOrganizationId),
+  ]
 )
 
 export const accounts = pgTable(
@@ -86,7 +89,7 @@ export const organizations = pgTable(
   {
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    slug: text("slug").notNull().unique(),
+    slug: text("slug").notNull(),
     logo: text("logo"),
     createdAt: timestamp("created_at").notNull(),
     metadata: text("metadata"),
@@ -110,6 +113,10 @@ export const organizationRoles = pgTable(
   (table) => [
     index("organizationRoles_organizationId_idx").on(table.organizationId),
     index("organizationRoles_role_idx").on(table.role),
+    uniqueIndex("organizationRoles_organizationId_role_uidx").on(
+      table.organizationId,
+      table.role
+    ),
   ]
 )
 
@@ -156,6 +163,8 @@ export const invitations = pgTable(
   (table) => [
     index("invitations_organizationId_idx").on(table.organizationId),
     index("invitations_email_idx").on(table.email),
+    index("invitations_lower_email_idx").on(sql`lower(${table.email})`),
+    index("invitations_inviterId_idx").on(table.inviterId),
     // One open invitation per address and space (emails are stored lowercase).
     uniqueIndex("invitations_pending_organizationId_email_uidx")
       .on(table.organizationId, sql`lower(${table.email})`)
