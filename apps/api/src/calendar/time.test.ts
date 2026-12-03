@@ -7,6 +7,7 @@ import {
   parseDateOnly,
   resolveEventTimes,
   serializeEventTimes,
+  utcDayWindow,
 } from "./time"
 
 describe("parseDateOnly", () => {
@@ -163,5 +164,25 @@ describe("ranges", () => {
     expect(checkRange(from, new Date("2026-08-01T00:00:00Z"), 62)).toBe(
       "RANGE_TOO_LARGE"
     )
+  })
+})
+
+describe("utcDayWindow", () => {
+  test("keeps a midnight-aligned window as is", () => {
+    expect(
+      utcDayWindow({
+        startsAt: new Date("2026-04-30T00:00:00Z"),
+        endsAt: new Date("2026-05-11T00:00:00Z"),
+      })
+    ).toEqual({ firstDay: "2026-04-30", endDay: "2026-05-11" })
+  })
+
+  test("includes the day a window ends in", () => {
+    expect(
+      utcDayWindow({
+        startsAt: new Date("2026-04-30T13:00:00Z"),
+        endsAt: new Date("2026-05-10T00:00:01Z"),
+      })
+    ).toEqual({ firstDay: "2026-04-30", endDay: "2026-05-11" })
   })
 })

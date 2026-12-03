@@ -4,7 +4,11 @@ import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
-import { deletePrivateCalendars, insertDefaultCalendar } from "../calendar/db"
+import {
+  deletePrivateCalendars,
+  insertDefaultCalendar,
+  insertHolidaysCalendar,
+} from "../calendar/db"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
@@ -338,6 +342,7 @@ function createAuth() {
           afterCreateOrganization: async ({ organization: created, user }) => {
             await insertDefaultRoles(getDb(), created.id)
             await insertDefaultCalendar(getDb(), created.id, user.id)
+            await insertHolidaysCalendar(getDb(), created.id)
           },
           /**
            * A second membership in the same space (an invitation accepted by

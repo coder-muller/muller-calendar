@@ -135,3 +135,20 @@ export function checkRange(
   if (Number.isNaN(span) || span <= 0) return "INVALID_RANGE"
   return span > maxDays * DAY_MS ? "RANGE_TOO_LARGE" : "OK"
 }
+
+/**
+ * The UTC days `[firstDay, endDay)` (YYYY-MM-DD) that overlap a stored window,
+ * for generating all-day items on read. A window ending mid-day still touches
+ * that day, so the end day rounds up.
+ */
+export function utcDayWindow(range: StoredTimes): {
+  firstDay: string
+  endDay: string
+} {
+  const end = range.endsAt.getTime()
+  const endDay = new Date(Math.ceil(end / DAY_MS) * DAY_MS)
+  return {
+    firstDay: formatDateOnly(range.startsAt),
+    endDay: formatDateOnly(endDay),
+  }
+}

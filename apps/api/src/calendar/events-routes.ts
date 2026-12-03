@@ -9,6 +9,7 @@ import { jsonBody, queryParams } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
 import { publishFromRequest } from "../realtime/publish"
 import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
+import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
 import {
   audienceOf,
@@ -29,7 +30,10 @@ import {
   paddedRange,
   resolveEventTimes,
   serializeEventTimes,
+  utcDayWindow,
 } from "./time"
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -121,6 +125,73 @@ function resolveBody(body: EventBody) {
   }
 }
 
+/** Nothing is ever stored in, or moved into, the generated holidays calendar. */
+function assertWritable(calendar: { kind: string }) {
+  if (calendar.kind === "holidays") {
+    throw new ApiError(
+      400,
+      "CALENDAR_READ_ONLY",
+      "This calendar cannot hold events"
+    )
+  }
+}
+
+/**
+ * The holidays of the space's holidays calendar (if it has one) overlapping
+ * the window, shaped like stored events: all-day, UTC midnight to the next.
+ */
+async function holidayEvents(
+  organizationId: string,
+  window: { startsAt: Date; endsAt: Date }
+) {
+  const [calendar] = await getDb()
+    .select({
+      id: calendars.id,
+      holidayCategories: calendars.holidayCategories,
+    })
+    .from(calendars)
+    .where(
+      and(
+        eq(calendars.organizationId, organizationId),
+        eq(calendars.kind, "holidays")
+      )
+    )
+    .limit(1)
+  if (!calendar?.holidayCategories) return []
+
+  const { firstDay, endDay } = utcDayWindow(window)
+  return brazilHolidaysBetween(
+    firstDay,
+    endDay,
+    calendar.holidayCategories.filter(isHolidayCategory)
+  ).map((holiday) => {
+    const startsAt = new Date(`${holiday.date}T00:00:00.000Z`)
+    const endsAt = new Date(startsAt.getTime() + DAY_MS)
+    const { start, end } = serializeEventTimes({
+      allDay: true,
+      startsAt,
+      endsAt,
+    })
+    return {
+      startsAt,
+      id: holiday.id,
+      dto: {
+        id: holiday.id,
+        calendarId: calendar.id,
+        title: holiday.name,
+        description: holiday.description,
+        allDay: true,
+        links: [] as string[],
+        start,
+        end,
+        createdBy: null,
+        canEdit: false,
+        canDelete: false,
+      },
+    }
+  })
+}
+
 async function findAuthor(userId: string | null) {
   if (!userId) return null
   const [row] = await getDb()
@@ -171,39 +242,51 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     }
     const padded = paddedRange(from, to)
 
-    const rows = await getDb()
-      .select({
-        event: eventColumns,
-        calendar: calendarColumns,
-        authorName: users.name,
-      })
-      .from(events)
-      .innerJoin(calendars, eq(calendars.id, events.calendarId))
-      .leftJoin(users, eq(users.id, events.createdBy))
-      .where(
-        and(
-          eq(events.organizationId, organizationId),
-          visibleTo(organizationId, viewer.userId),
-          lt(events.startsAt, padded.endsAt),
-          gt(events.endsAt, padded.startsAt)
+    const [rows, holidays] = await Promise.all([
+      getDb()
+        .select({
+          event: eventColumns,
+          calendar: calendarColumns,
+          authorName: users.name,
+        })
+        .from(events)
+        .innerJoin(calendars, eq(calendars.id, events.calendarId))
+        .leftJoin(users, eq(users.id, events.createdBy))
+        .where(
+          and(
+            eq(events.organizationId, organizationId),
+            visibleTo(organizationId, viewer.userId),
+            lt(events.startsAt, padded.endsAt),
+            gt(events.endsAt, padded.startsAt)
+          )
         )
-      )
-      .orderBy(asc(events.startsAt), asc(events.id))
-      // A hard ceiling instead of pagination (for now): the earliest win.
-      .limit(MAXIMUM_EVENTS_PER_QUERY)
+        .orderBy(asc(events.startsAt), asc(events.id))
+        // A hard ceiling instead of pagination (for now): the earliest win.
+        .limit(MAXIMUM_EVENTS_PER_QUERY),
+      holidayEvents(organizationId, padded),
+    ])
 
-    return c.json({
-      events: rows.map(({ event, calendar, authorName }) =>
-        toDto(
-          event,
-          event.createdBy && authorName !== null
-            ? { id: event.createdBy, name: authorName }
-            : null,
-          calendar,
-          viewer
-        )
+    // Holidays come on top of the cap (a handful per window); both lists are
+    // already by start, so the merge keeps the database order.
+    const stored = rows.map(({ event, calendar, authorName }) => ({
+      startsAt: event.startsAt,
+      id: event.id,
+      dto: toDto(
+        event,
+        event.createdBy && authorName !== null
+          ? { id: event.createdBy, name: authorName }
+          : null,
+        calendar,
+        viewer
       ),
-    })
+    }))
+    const merged = [...stored, ...holidays].toSorted(
+      (a, b) =>
+        a.startsAt.getTime() - b.startsAt.getTime() ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+    )
+
+    return c.json({ events: merged.map((item) => item.dto) })
   })
 
   .post("/", jsonBody(eventBody), async (c) => {
@@ -219,6 +302,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       body.calendarId,
       viewer
     )
+    assertWritable(calendar)
 
     const [row] = await getDb()
       .insert(events)
@@ -264,6 +348,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             body.calendarId,
             viewer
           )
+    assertWritable(target)
     // Someone else's event must not be pulled into a private calendar, where
     // its author could no longer see it.
     if (
