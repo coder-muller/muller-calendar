@@ -25,7 +25,7 @@ export class SessionUnavailableError extends Error {
   }
 }
 
-/** Signed out answers `null`; anything without a user and session counts as that. */
+/** Signed out answers `null`; any other body must carry a user and a session. */
 function isSessionData(value: unknown): value is SessionData {
   return (
     typeof value === "object" &&
@@ -73,10 +73,17 @@ async function fetchSession(entry: CacheEntry): Promise<SessionData | null> {
   try {
     body = await response.json()
   } catch {
-    // An empty body is better-auth's "no session".
-    return null
+    // Not JSON (a proxy's error page, a cut-off body) says nothing about
+    // the session: never cache it as signed out.
+    forget(entry)
+    throw new SessionUnavailableError()
   }
-  if (!isSessionData(body)) return null
+  // Only a literal `null` is better-auth's "no session".
+  if (body === null) return null
+  if (!isSessionData(body)) {
+    forget(entry)
+    throw new SessionUnavailableError()
+  }
 
   if (hasExpired(body)) {
     forget(entry)
