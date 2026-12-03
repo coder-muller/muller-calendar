@@ -45,6 +45,7 @@ import {
   rememberActiveSpace,
   restoreActiveSpace,
 } from "./keep-active-space"
+import { checkUserImage } from "./image-url"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
 
@@ -264,6 +265,11 @@ function createAuth() {
     },
 
     databaseHooks: {
+      // Every write of a user row, whatever route it came from.
+      user: {
+        create: { before: async (user) => checkUserImage(user) },
+        update: { before: async (user) => checkUserImage(user) },
+      },
       session: {
         create: {
           /**

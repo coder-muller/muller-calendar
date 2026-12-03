@@ -1,18 +1,8 @@
 import { APIError } from "better-auth/api"
 
+import { isValidImageUrl } from "../auth/image-url"
+
 const SPACE_NAME_MAX = 60
-const LOGO_MAX_LENGTH = 2048
-
-/** Logos render in `<img>` under a CSP that allows https; nothing else is kept. */
-export function isValidLogoUrl(value: string) {
-  if (value.length > LOGO_MAX_LENGTH) return false
-  try {
-    return new URL(value).protocol === "https:"
-  } catch {
-    return false
-  }
-}
-
 /**
  * Checks the user-editable fields of a space on create/update. Only fields
  * that are present are checked, so partial updates pass.
@@ -33,7 +23,7 @@ export function validateSpaceFields(
 
   const logo = fields?.logo
   if (logo !== undefined && logo !== null && logo !== "") {
-    if (typeof logo !== "string" || !isValidLogoUrl(logo)) {
+    if (typeof logo !== "string" || !isValidImageUrl(logo)) {
       throw APIError.from("BAD_REQUEST", {
         code: "INVALID_LOGO",
         message: "The logo must be an https URL",

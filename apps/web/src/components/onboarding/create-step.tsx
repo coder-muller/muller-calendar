@@ -19,11 +19,11 @@ import { EASE_OUT_STRONG } from "@/lib/motion"
 import { randomSpaceLogo } from "@/lib/spaces/logo"
 import {
   SPACE_NAME_MAX,
-  spaceLogoSchema,
+  imageUrlSchema,
   spaceNameSchema,
 } from "@/lib/spaces/schemas"
 
-const schema = z.object({ name: spaceNameSchema, logo: spaceLogoSchema })
+const schema = z.object({ name: spaceNameSchema, logo: imageUrlSchema })
 
 /** Resolves once the image is cached, or after `timeout` whatever happens. */
 function preload(url: string, timeout = 1200) {
@@ -47,7 +47,7 @@ function preload(url: string, timeout = 1200) {
  */
 function LogoPreview({ name, logo }: { name: string; logo: string }) {
   const reduce = useReducedMotion() ?? false
-  const valid = logo !== "" && spaceLogoSchema.safeParse(logo).success
+  const valid = logo !== "" && imageUrlSchema.safeParse(logo).success
   const shown = valid ? logo : null
   const hidden = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }
 
