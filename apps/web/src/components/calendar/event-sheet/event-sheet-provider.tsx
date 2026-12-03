@@ -110,6 +110,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const [content, setContent] = useState<Content | null>(null)
   const [live, setLive] = useState<Live>({ draft: null, activeEventId: null })
   const [discardOpen, setDiscardOpen] = useState(false)
+  const keepEditingRef = useRef<HTMLButtonElement>(null)
 
   // Read inside the stable actions, so they never change identity.
   const calendarsRef = useRef(calendars.data)
@@ -291,24 +292,30 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       </EventSheetFrame>
 
       <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
-        <AlertDialogContent size="sm">
+        <AlertDialogContent size="sm" initialFocus={keepEditingRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>Descartar alterações?</AlertDialogTitle>
             <AlertDialogDescription>
               O que você mudou neste evento ainda não foi salvo.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel size="lg" className="h-11 rounded-lg sm:h-10">
-              Continuar editando
-            </AlertDialogCancel>
+          {/* Stacked, the main action first; focus starts on the safe one. */}
+          <AlertDialogFooter className="group-data-[size=sm]/alert-dialog-content:grid-cols-1">
             <AlertDialogAction
+              variant="destructive"
               size="lg"
-              className="h-11 rounded-lg sm:h-10"
+              className="h-11 w-full rounded-lg px-4 sm:h-10"
               onClick={close}
             >
               Descartar
             </AlertDialogAction>
+            <AlertDialogCancel
+              ref={keepEditingRef}
+              size="lg"
+              className="h-11 w-full rounded-lg px-4 sm:h-10"
+            >
+              Continuar editando
+            </AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
