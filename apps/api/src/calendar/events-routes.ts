@@ -7,6 +7,7 @@ import { calendars, events, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody, queryParams } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
+import { publishFromRequest } from "../realtime/publish"
 import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
 import { sanitizeLinks } from "./links"
 import { calendarColumns, findVisibleCalendar, visibleTo } from "./queries"
@@ -223,6 +224,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       .returning(eventColumns)
     if (!row) throw new Error("Event was not created")
 
+    void publishFromRequest(c, organizationId, ["events"])
+
     return c.json({
       event: toDto(
         row,
@@ -271,6 +274,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     // Deleted between the read and the update.
     if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
 
+    void publishFromRequest(c, organizationId, ["events"])
     return c.json({
       event: toDto(row, await findAuthor(row.createdBy), target, viewer),
     })
@@ -285,5 +289,6 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
     }
     await getDb().delete(events).where(eq(events.id, current.event.id))
+    void publishFromRequest(c, organizationId, ["events"])
     return c.json({ ok: true })
   })

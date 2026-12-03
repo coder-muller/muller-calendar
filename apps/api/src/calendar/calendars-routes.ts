@@ -7,6 +7,7 @@ import { calendarPreferences, calendars, organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
+import { publishFromRequest } from "../realtime/publish"
 import {
   canCreateCalendar,
   canDeleteCalendar,
@@ -171,6 +172,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       return { row, sharedCount: await countShared(tx, organizationId) }
     })
 
+    void publishFromRequest(c, organizationId, ["calendars"])
     return c.json({
       calendar: toDto(created.row, viewer, false, created.sharedCount),
     })
@@ -212,6 +214,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           eq(calendarPreferences.userId, viewer.userId)
         )
       )
+    void publishFromRequest(c, organizationId, ["calendars"])
     return c.json({
       calendar: toDto(
         row,
@@ -240,6 +243,8 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         target: [calendarPreferences.calendarId, calendarPreferences.userId],
         set: { hidden },
       })
+    // Personal, but the person's other tabs and devices need to hear it.
+    void publishFromRequest(c, c.var.space.organizationId, ["calendars"])
     return c.json({ ok: true })
   })
 
@@ -285,5 +290,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
     })
 
+    // Its events go with it.
+    void publishFromRequest(c, organizationId, ["calendars", "events"])
     return c.json({ ok: true })
   })

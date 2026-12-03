@@ -8,6 +8,7 @@ import { jsonBody } from "../http/validate"
 import { requirePermission, type SpaceEnv } from "./context"
 import { changeMemberRole, removeMember } from "./member-changes"
 import { hasOwnerRole } from "./permissions"
+import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { roleLabelFor } from "./queries"
 import { loadRoles } from "./roles"
 
@@ -88,6 +89,13 @@ export const membersRoutes = new Hono<SpaceEnv>()
       changeMemberRole(tx, space, c.req.param("memberId"), role)
     )
 
+    // The role decides canEdit/canDelete in calendars and events too.
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
+
     return c.json({ ok: true })
   })
 
@@ -95,9 +103,20 @@ export const membersRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requirePermission(space, { member: ["delete"] })
 
-    await getDb().transaction((tx) =>
+    const removed = await getDb().transaction((tx) =>
       removeMember(tx, space, c.req.param("memberId"))
     )
+
+    // Their private calendars went with them; their streams must end.
+    void publishRevoke({
+      spaceId: space.organizationId,
+      userId: removed.userId,
+    })
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
 
     return c.json({ ok: true })
   })

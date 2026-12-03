@@ -7,6 +7,7 @@ import { getDb } from "../db"
 import { invitations, members, organizationRoles } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
+import { publishFromRequest } from "../realtime/publish"
 import {
   assertCanGrant,
   requirePermission,
@@ -177,6 +178,8 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     const created = (await loadRoles(getDb(), space.organizationId)).get(key)
     if (!created) throw new Error("Role was not created")
 
+    void publishFromRequest(c, space.organizationId, ["space"])
+
     return c.json({ role: summarize(created, space, new Map()) })
   })
 
@@ -222,6 +225,12 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     )
     if (!updated) throw new Error("Role disappeared after update")
 
+    // Permissions decide canEdit/canDelete in calendars and events too.
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
     const counts = await countMembersByRole(space.organizationId)
     return c.json({ role: summarize(updated, space, counts) })
   })
@@ -290,5 +299,6 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         .where(eq(organizationRoles.id, role.id))
     })
 
+    void publishFromRequest(c, space.organizationId, ["space"])
     return c.json({ ok: true })
   })

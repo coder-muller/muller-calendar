@@ -149,4 +149,5 @@ export async function removeMember(
   await deletePrivateCalendars(tx, space.organizationId, target.userId)
   // The removed person's sessions must not keep pointing at this space.
   await repairActiveSpace(tx, space.organizationId, target.userId)
+  return { userId: target.userId }
 }
