@@ -39,6 +39,28 @@ function isContentfulStatus(status: number): status is ContentfulStatusCode {
 }
 
 /**
+ * drizzle's query errors carry the bound SQL params in `message` (emails,
+ * password hashes), so those are logged without it: name, postgres code and
+ * the stack frames only.
+ */
+function logUnexpected(error: Error) {
+  if (error.name !== "DrizzleQueryError") {
+    console.error(error)
+    return
+  }
+  const cause: unknown = error.cause
+  const code =
+    cause && typeof cause === "object" && "code" in cause
+      ? String(cause.code)
+      : "unknown"
+  const frames = (error.stack ?? "")
+    .split("\n")
+    .filter((line) => line.trimStart().startsWith("at "))
+    .join("\n")
+  console.error(`[db] ${error.name} code=${code}\n${frames}`)
+}
+
+/**
  * Turns anything a route can throw into the uniform error body. better-auth
  * errors keep their own status and code, so its invariants (last owner,
  * limits) reach the client unchanged.
@@ -73,7 +95,7 @@ export function handleError(error: Error, c: Context) {
     )
   }
 
-  console.error(error)
+  logUnexpected(error)
   return c.json(
     { code: "INTERNAL_ERROR", message: "Internal Server Error" },
     500
