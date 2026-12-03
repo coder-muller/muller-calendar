@@ -1,8 +1,12 @@
 import { Link } from "@tanstack/react-router"
 import {
+  IconBrightness,
+  IconDeviceDesktop,
   IconLogout,
   IconMail,
+  IconMoon,
   IconSettings,
+  IconSun,
   IconUser,
 } from "@tabler/icons-react"
 
@@ -12,11 +16,14 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 
 import { MemberAvatar } from "@/components/spaces/member-avatar"
+import { useTheme } from "@/components/theme-provider"
 import { useSignOut } from "@/lib/account/mutations"
 import { apiErrorMessage } from "@/lib/api"
 import { useSessionUser } from "@/lib/auth/use-session-user"
@@ -25,10 +32,58 @@ import { toast } from "@/lib/toast"
 
 const ITEM = "h-9 gap-2.5 rounded-lg px-2.5 text-sm max-md:min-h-11"
 
+const THEMES = [
+  { value: "light", label: "Claro", icon: IconSun },
+  { value: "dark", label: "Escuro", icon: IconMoon },
+  { value: "system", label: "Sistema", icon: IconDeviceDesktop },
+] as const
+
+type ThemeChoice = (typeof THEMES)[number]["value"]
+
+function isThemeChoice(value: unknown): value is ThemeChoice {
+  return THEMES.some((theme) => theme.value === value)
+}
+
+/**
+ * Theme as one row: a label and a three-way segmented control. The segments
+ * are the menu's own radio items (arrow keys move between them, choosing does
+ * not close the menu), so the choice shows at once behind the open menu.
+ */
+function ThemeRow() {
+  const { theme, setTheme } = useTheme()
+
+  return (
+    <div className="flex h-9 items-center gap-2.5 px-2.5 text-sm max-md:min-h-11">
+      <IconBrightness aria-hidden className="size-4 text-muted-foreground" />
+      <span id="theme-label">Tema</span>
+      <DropdownMenuRadioGroup
+        aria-labelledby="theme-label"
+        value={theme}
+        onValueChange={(value) => {
+          if (isThemeChoice(value)) setTheme(value)
+        }}
+        className="ml-auto flex gap-0.5 rounded-lg bg-muted p-0.5"
+      >
+        {THEMES.map(({ value, label, icon: Icon }) => (
+          <DropdownMenuRadioItem
+            key={value}
+            value={value}
+            aria-label={label}
+            closeOnClick={false}
+            className="size-7 justify-center rounded-md p-0 text-muted-foreground transition-[background-color,color,box-shadow] duration-150 max-md:size-9 data-checked:bg-card data-checked:text-foreground data-checked:shadow-xs [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
+          >
+            <Icon aria-hidden className="size-3.5" />
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </div>
+  )
+}
+
 /**
  * You, in the header's corner: the avatar opens who you are, your three
- * places (account, invitations, settings) and signing out. A dot on the
- * avatar says an invitation is waiting.
+ * places (account, invitations, settings), the theme and signing out. A dot
+ * on the avatar says an invitation is waiting.
  */
 export function UserMenu() {
   const user = useSessionUser()
@@ -104,6 +159,7 @@ export function UserMenu() {
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="-mx-1.5" />
+        <ThemeRow />
         <DropdownMenuItem
           className={ITEM}
           disabled={signOut.isPending}

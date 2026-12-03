@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router"
 
 import { LogoMark } from "@/components/logo"
 import { SpaceSwitcher } from "@/components/shell/space-switcher"
-import { ThemeToggle } from "@/components/shell/theme-toggle"
 import { UserMenu } from "@/components/shell/user-menu"
 import { siteName } from "@/lib/site"
 
@@ -31,7 +30,7 @@ function HeaderSlash() {
 
 /**
  * The only chrome of the app: who it is (brand), where you are (space), and
- * the two personal controls (theme, you). Sticky, so it stays a constant
+ * you (the avatar menu, theme included). Sticky, so it stays a constant
  * anchor while pages scroll beneath it.
  */
 export function AppHeader() {
@@ -49,8 +48,7 @@ export function AppHeader() {
         </Link>
         <HeaderSlash />
         <SpaceSwitcher />
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <ThemeToggle />
+        <div className="ml-auto flex shrink-0 items-center">
           <UserMenu />
         </div>
       </div>
