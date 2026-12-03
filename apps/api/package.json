@@ -15,6 +15,7 @@
     "start": "NODE_ENV=production WEB_DIST=../web/dist bun --env-file=../../.env dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:realtime": "bun --env-file=../../.env test ./src/realtime/realtime.integration.ts",
     "db:generate": "bun run --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun run --env-file=../../.env drizzle-kit migrate",
     "db:studio": "bun run --env-file=../../.env drizzle-kit studio",
