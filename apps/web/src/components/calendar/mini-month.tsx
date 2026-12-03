@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import type { KeyboardEvent, ReactNode } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
-import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react"
+import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -21,14 +25,53 @@ import {
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
 const WEEKDAYS = [
-  { initial: "D", name: "Domingo" },
-  { initial: "S", name: "Segunda-feira" },
-  { initial: "T", name: "Terça-feira" },
-  { initial: "Q", name: "Quarta-feira" },
-  { initial: "Q", name: "Quinta-feira" },
-  { initial: "S", name: "Sexta-feira" },
-  { initial: "S", name: "Sábado" },
+  { initial: "D", short: "dom", name: "Domingo" },
+  { initial: "S", short: "seg", name: "Segunda-feira" },
+  { initial: "T", short: "ter", name: "Terça-feira" },
+  { initial: "Q", short: "qua", name: "Quarta-feira" },
+  { initial: "Q", short: "qui", name: "Quinta-feira" },
+  { initial: "S", short: "sex", name: "Sexta-feira" },
+  { initial: "S", short: "sab", name: "Sábado" },
 ] as const
+
+const monthShortFormat = new Intl.DateTimeFormat("pt-BR", { month: "short" })
+/** "jan.", "fev.", … "dez." */
+const SHORT_MONTHS = Array.from({ length: 12 }, (_, index) =>
+  monthShortFormat.format(new Date(2026, index, 1))
+)
+
+/** How far the year select reaches around the current year. */
+const YEAR_REACH = 10
+
+/** A native select dressed as quiet text: hover tint, a small chevron. */
+function CaptionSelect({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+  children: ReactNode
+}) {
+  return (
+    <span className="relative inline-flex items-center">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="h-8 cursor-pointer appearance-none rounded-md bg-transparent py-0 pr-5 pl-2 font-display text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-9 pointer-coarse:text-base"
+      >
+        {children}
+      </select>
+      <IconChevronDown
+        aria-hidden
+        className="pointer-events-none absolute right-1 size-3 text-muted-foreground"
+      />
+    </span>
+  )
+}
 
 const monthFormat = new Intl.DateTimeFormat("pt-BR", { month: "long" })
 
@@ -72,6 +115,7 @@ export function MiniMonth({
   highlightRange,
   markedDays,
   headerEnd,
+  caption = "label",
   className,
 }: {
   /** Any day in the month shown. */
@@ -85,6 +129,12 @@ export function MiniMonth({
   markedDays?: ReadonlySet<string>
   /** After the ‹ › buttons, on the same row (the sidebar's collapse button). */
   headerEnd?: ReactNode
+  /**
+   * "label" is the sidebar's title ("Dezembro 2026"). "dropdowns" is the
+   * picker's: ‹ month and year selects ›, three-letter weekdays, and the
+   * selected day as the ink circle (today gets a hairline ring instead).
+   */
+  caption?: "label" | "dropdowns"
   className?: string
 }) {
   const reduce = useReducedMotion() ?? false
@@ -92,10 +142,23 @@ export function MiniMonth({
   const gridRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<string | null>(null)
 
+  const picker = caption === "dropdowns"
   const first = startOfMonth(month)
   const gridStart = startOfWeek(first)
   const days = Array.from({ length: 42 }, (_, index) =>
     addDays(gridStart, index)
+  )
+
+  const currentYear = today.getFullYear()
+  const years = Array.from(
+    {
+      length:
+        Math.max(currentYear + YEAR_REACH, first.getFullYear()) -
+        Math.min(currentYear - YEAR_REACH, first.getFullYear()) +
+        1,
+    },
+    (_, index) =>
+      Math.min(currentYear - YEAR_REACH, first.getFullYear()) + index
   )
 
   // The way the grid slides: toward the month we are going to.
@@ -174,19 +237,8 @@ export function MiniMonth({
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div
-        className={cn(
-          "flex items-center justify-between pl-2",
-          headerEnd && "md:h-11"
-        )}
-      >
-        <h2
-          aria-live="polite"
-          className="font-display text-sm font-semibold tracking-tight"
-        >
-          {monthLabel(first)}
-        </h2>
-        <div className="flex items-center">
+      {picker ? (
+        <div className="flex items-center justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -196,6 +248,34 @@ export function MiniMonth({
           >
             <IconChevronLeft aria-hidden className="size-4" />
           </Button>
+          <div className="flex items-center gap-0.5">
+            <CaptionSelect
+              label="Mês"
+              value={first.getMonth()}
+              onChange={(next) =>
+                onMonthChange(new Date(first.getFullYear(), next, 1))
+              }
+            >
+              {SHORT_MONTHS.map((name, index) => (
+                <option key={name} value={index}>
+                  {name}
+                </option>
+              ))}
+            </CaptionSelect>
+            <CaptionSelect
+              label="Ano"
+              value={first.getFullYear()}
+              onChange={(next) =>
+                onMonthChange(new Date(next, first.getMonth(), 1))
+              }
+            >
+              {years.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </CaptionSelect>
+          </div>
           <Button
             type="button"
             variant="ghost"
@@ -205,9 +285,43 @@ export function MiniMonth({
           >
             <IconChevronRight aria-hidden className="size-4" />
           </Button>
-          {headerEnd}
         </div>
-      </div>
+      ) : (
+        <div
+          className={cn(
+            "flex items-center justify-between pl-2",
+            headerEnd && "md:h-11"
+          )}
+        >
+          <h2
+            aria-live="polite"
+            className="font-display text-sm font-semibold tracking-tight"
+          >
+            {monthLabel(first)}
+          </h2>
+          <div className="flex items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label="Mês anterior"
+              onClick={() => onMonthChange(addMonths(first, -1))}
+              className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+            >
+              <IconChevronLeft aria-hidden className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label="Próximo mês"
+              onClick={() => onMonthChange(addMonths(first, 1))}
+              className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+            >
+              <IconChevronRight aria-hidden className="size-4" />
+            </Button>
+            {headerEnd}
+          </div>
+        </div>
+      )}
 
       <div aria-hidden className="grid grid-cols-7">
         {WEEKDAYS.map((weekday) => (
@@ -215,7 +329,7 @@ export function MiniMonth({
             key={weekday.name}
             className="flex h-6 items-center justify-center text-[11px] font-medium text-muted-foreground"
           >
-            {weekday.initial}
+            {picker ? weekday.short : weekday.initial}
           </div>
         ))}
       </div>
@@ -249,6 +363,7 @@ export function MiniMonth({
                     const isToday = isSameDay(day, today)
                     const isSelected =
                       selected !== undefined && isSameDay(day, selected)
+                    const ink = picker ? isSelected : isToday
                     const outside = !isSameMonth(day, first)
                     const marked = markedDays?.has(key) ?? false
                     const band = bandOf(day, index)
@@ -278,11 +393,16 @@ export function MiniMonth({
                             onKeyDown={(event) => onKeyDown(event, day)}
                             className={cn(
                               "relative flex size-7 items-center justify-center rounded-full font-mono text-xs tabular-nums transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.92] max-md:size-8 max-md:text-[13px]",
-                              outside && !isToday && "text-muted-foreground/50",
-                              !isToday && !band && "hover:bg-muted",
-                              isToday &&
+                              outside && !ink && "text-muted-foreground/50",
+                              !ink && !band && "hover:bg-muted",
+                              ink &&
                                 "bg-primary font-semibold text-primary-foreground hover:bg-primary/85",
-                              isSelected &&
+                              picker &&
+                                isToday &&
+                                !isSelected &&
+                                "font-semibold ring-1 ring-foreground/25",
+                              !picker &&
+                                isSelected &&
                                 (isToday
                                   ? "ring-1 ring-foreground ring-offset-2 ring-offset-sidebar"
                                   : "ring-1 ring-foreground")

@@ -12,17 +12,6 @@ import {
 
 const LOCALE = "pt-BR"
 
-const shortDate = new Intl.DateTimeFormat(LOCALE, {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-})
-const shortDateYear = new Intl.DateTimeFormat(LOCALE, {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-})
 const longDate = new Intl.DateTimeFormat(LOCALE, {
   weekday: "long",
   day: "numeric",
@@ -35,18 +24,8 @@ const longDateYear = new Intl.DateTimeFormat(LOCALE, {
   year: "numeric",
 })
 
-function withoutDot(text: string) {
-  return text.replace(/\./g, "")
-}
-
 function sameYear(date: Date, now: Date) {
   return date.getFullYear() === now.getFullYear()
-}
-
-/** "qui, 3 dez", with the year only when it is not this one. */
-export function formatDateButton(date: Date, now = new Date()): string {
-  const format = sameYear(date, now) ? shortDate : shortDateYear
-  return withoutDot(format.format(date))
 }
 
 function formatLong(date: Date, now: Date): string {
