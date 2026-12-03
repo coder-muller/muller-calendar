@@ -11,6 +11,7 @@ describe("keysForTopics", () => {
   test("maps each topic to its query prefixes", () => {
     expect(keysForTopics("s1", ["calendars"])).toEqual([
       ["space", "s1", "calendars"],
+      ["space", "s1", "holidays"],
     ])
     expect(keysForTopics("s1", ["events"])).toEqual([["space", "s1", "events"]])
     expect(keysForTopics("s1", ["space"])).toEqual([

@@ -7,9 +7,14 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core"
 
-import { CALENDAR_COLORS, CALENDAR_VISIBILITIES } from "../../calendar/shared"
+import {
+  CALENDAR_COLORS,
+  CALENDAR_KINDS,
+  CALENDAR_VISIBILITIES,
+} from "../../calendar/shared"
 import { organizations, users } from "./auth"
 
 /**
@@ -27,6 +32,10 @@ export const calendars = pgTable(
     name: text("name").notNull(),
     color: text("color").notNull(),
     visibility: text("visibility").notNull(),
+    /** "holidays" calendars generate their events on read (see `kind`). */
+    kind: text("kind").notNull().default("standard"),
+    /** The enabled holiday categories; set exactly for kind "holidays". */
+    holidayCategories: text("holiday_categories").array(),
     ownerId: text("owner_id").references(() => users.id, {
       onDelete: "cascade",
     }),
@@ -57,6 +66,26 @@ export const calendars = pgTable(
         sql`, `
       )})`
     ),
+    check(
+      "calendars_kind_known",
+      sql`${table.kind} in (${sql.join(
+        CALENDAR_KINDS.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      "calendars_holiday_categories_match_kind",
+      sql`(${table.kind} = 'holidays') = (${table.holidayCategories} is not null)`
+    ),
+    // Everyone in the space sees holidays, so it can never be private.
+    check(
+      "calendars_holidays_are_shared",
+      sql`${table.kind} <> 'holidays' or ${table.visibility} = 'space'`
+    ),
+    // At most one holidays calendar per space (also the race backstop).
+    uniqueIndex("calendars_organizationId_holidays_uidx")
+      .on(table.organizationId)
+      .where(sql`${table.kind} = 'holidays'`),
     check(
       "calendars_color_known",
       sql`${table.color} in (${sql.join(
