@@ -2,14 +2,10 @@ import { describe, expect, test } from "bun:test"
 import type { RecurrenceRule } from "api/calendar-recurrence"
 
 import {
-  defaultUntil,
   describeRule,
   followStart,
   matchPreset,
-  monthlyChoices,
   recurrencePresets,
-  unitLabel,
-  withFrequency,
 } from "./recurrence-copy"
 
 const never = { kind: "never" } as const
@@ -276,29 +272,6 @@ describe("matchPreset", () => {
   })
 })
 
-describe("monthlyChoices", () => {
-  test("day first, then the nth options of the start", () => {
-    expect(monthlyChoices(THURSDAY).map((choice) => choice.label)).toEqual([
-      "No dia 3",
-      "Na primeira quinta",
-    ])
-    expect(
-      monthlyChoices(LAST_AND_FOURTH).map((choice) => choice.label)
-    ).toEqual(["No dia 25", "Na 4ª sexta", "Na última sexta"])
-  })
-
-  test("keep the nth a rule already uses", () => {
-    const labels = monthlyChoices(THURSDAY, { kind: "weekday", nth: 3 }).map(
-      (choice) => choice.label
-    )
-    expect(labels).toEqual([
-      "No dia 3",
-      "Na primeira quinta",
-      "Na terceira quinta",
-    ])
-  })
-})
-
 describe("followStart", () => {
   const weekly: RecurrenceRule = {
     freq: "weekly",
@@ -365,41 +338,6 @@ describe("followStart", () => {
       ends: never,
     }
     expect(followStart(monthly, THURSDAY, SATURDAY)).toBe(monthly)
-  })
-})
-
-describe("helpers", () => {
-  test("unitLabel pluralizes", () => {
-    expect(unitLabel("monthly", 1)).toBe("mês")
-    expect(unitLabel("monthly", 2)).toBe("meses")
-    expect(unitLabel("daily", 5)).toBe("dias")
-  })
-
-  test("withFrequency resets what belongs to one unit", () => {
-    const rule: RecurrenceRule = {
-      freq: "weekly",
-      interval: 3,
-      byWeekday: [1, 3],
-      ends: { kind: "count", count: 4 },
-    }
-    expect(withFrequency(rule, "monthly", THURSDAY)).toEqual({
-      freq: "monthly",
-      interval: 3,
-      monthly: { kind: "day" },
-      ends: { kind: "count", count: 4 },
-    })
-    expect(withFrequency(rule, "weekly", SATURDAY).byWeekday).toEqual([6])
-    expect(withFrequency(rule, "daily", THURSDAY)).toEqual({
-      freq: "daily",
-      interval: 3,
-      ends: { kind: "count", count: 4 },
-    })
-  })
-
-  test("defaultUntil lands after the start", () => {
-    expect(defaultUntil("daily", THURSDAY)).toBe("2027-01-03")
-    expect(defaultUntil("weekly", THURSDAY)).toBe("2027-03-03")
-    expect(defaultUntil("yearly", THURSDAY)).toBe("2029-12-03")
   })
 })
 

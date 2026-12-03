@@ -4,13 +4,7 @@ import type {
   Weekday,
 } from "api/calendar-recurrence"
 
-import {
-  addDays,
-  addMonths,
-  parseDateKey,
-  startOfDay,
-  toDateKey,
-} from "./dates"
+import { addDays, parseDateKey, startOfDay, toDateKey } from "./dates"
 
 /**
  * pt-BR copy for recurrence rules, and the small pure helpers the "Repetir"
@@ -36,7 +30,6 @@ export type RecurrencePreset = {
   rule: RecurrenceRule | null
 }
 
-type Monthly = NonNullable<RecurrenceRule["monthly"]>
 type Nth = 1 | 2 | 3 | 4 | -1
 
 const WEEKDAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6]
@@ -57,7 +50,7 @@ const list = new Intl.ListFormat("pt-BR", {
 })
 
 /** The weekday of a date, narrowed without a cast. */
-export function weekdayOf(date: Date): Weekday {
+function weekdayOf(date: Date): Weekday {
   return WEEKDAYS[date.getDay()] ?? 0
 }
 
@@ -78,19 +71,9 @@ function weekdayNoun(weekday: Weekday): string {
   return weekdayLong.format(reference(weekday)).replace(/-feira$/, "")
 }
 
-/** "quarta-feira": the full name, for screen readers. */
-export function weekdayFullName(weekday: Weekday): string {
-  return weekdayLong.format(reference(weekday))
-}
-
 /** "qua." */
 function weekdayAbbreviation(weekday: Weekday): string {
   return weekdayShort.format(reference(weekday))
-}
-
-/** "Q": the first letter, upper case, for the round weekday chips. */
-export function weekdayInitial(weekday: Weekday): string {
-  return weekdayNoun(weekday).charAt(0).toUpperCase()
 }
 
 /** Monday to Friday are feminine ("segunda"), Saturday and Sunday are not. */
@@ -145,7 +128,7 @@ function nthPhrase(start: Date, nth: Nth) {
   return `${feminine ? "na" : "no"} ${ordinal} ${weekdayNoun(weekday)}`
 }
 
-function capitalize(text: string) {
+export function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
@@ -156,45 +139,6 @@ function monthlyNths(start: Date): Nth[] {
   if (nth !== -1) nths.push(nth)
   if (isInLastWeek(start)) nths.push(-1)
   return nths
-}
-
-export type MonthlyChoice = {
-  /** "day" or the nth, for keys and comparisons. */
-  key: "day" | Nth
-  /** "No dia 3", "Na primeira quarta" */
-  label: string
-  monthly: Monthly
-}
-
-/**
- * What a monthly rule can follow for this start: its day of the month, and
- * its nth weekday (the 1st to 4th, and "last" in the last seven days).
- * `current` is appended when the rule already uses an nth the start does not
- * offer, so an existing rule never loses its selected option.
- */
-export function monthlyChoices(
-  start: Date,
-  current?: RecurrenceRule["monthly"]
-): MonthlyChoice[] {
-  const choices: MonthlyChoice[] = [
-    {
-      key: "day",
-      label: `No dia ${dayOfMonth(start.getDate())}`,
-      monthly: { kind: "day" },
-    },
-  ]
-  const nths = monthlyNths(start)
-  if (current?.kind === "weekday" && !nths.includes(current.nth)) {
-    nths.push(current.nth)
-  }
-  for (const nth of nths) {
-    choices.push({
-      key: nth,
-      label: capitalize(nthPhrase(start, nth)),
-      monthly: { kind: "weekday", nth },
-    })
-  }
-  return choices
 }
 
 function sortedWeekdays(days: readonly Weekday[]): Weekday[] {
@@ -322,7 +266,7 @@ const UNITS: Record<RecurrenceFreq, readonly [string, string]> = {
 }
 
 /** "dia"/"dias", "semana"/"semanas", "mês"/"meses", "ano"/"anos" */
-export function unitLabel(freq: RecurrenceFreq, interval: number): string {
+function unitLabel(freq: RecurrenceFreq, interval: number): string {
   const [one, many] = UNITS[freq]
   return interval === 1 ? one : many
 }
@@ -462,42 +406,4 @@ function followPattern(
   }
 
   return rule
-}
-
-/** The rule "Personalizar…" starts from when there is none yet. */
-export function defaultCustomRule(start: Date): RecurrenceRule {
-  return {
-    freq: "weekly",
-    interval: 1,
-    byWeekday: [weekdayOf(start)],
-    ends: { kind: "never" },
-  }
-}
-
-/**
- * The rule with another unit, carrying the interval and the ending and
- * resetting the parts that belong to one unit only.
- */
-export function withFrequency(
-  rule: RecurrenceRule,
-  freq: RecurrenceFreq,
-  start: Date
-): RecurrenceRule {
-  const { interval, ends } = rule
-  if (freq === "weekly") {
-    return { freq, interval, byWeekday: [weekdayOf(start)], ends }
-  }
-  if (freq === "monthly") {
-    return { freq, interval, monthly: { kind: "day" }, ends }
-  }
-  return { freq, interval, ends }
-}
-
-/**
- * A reasonable first "until" for the rule, as a "YYYY-MM-DD": long enough
- * to hold several occurrences, whatever the unit.
- */
-export function defaultUntil(freq: RecurrenceFreq, start: Date): string {
-  const months = { daily: 1, weekly: 3, monthly: 12, yearly: 36 }[freq]
-  return toDateKey(addMonths(start, months))
 }
