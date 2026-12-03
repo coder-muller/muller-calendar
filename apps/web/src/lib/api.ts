@@ -196,6 +196,13 @@ const API_MESSAGES: Record<string, string> = {
   EVENT_TOO_LONG: "O evento é longo demais.",
   INVALID_LINK: "Use links começando com http:// ou https://.",
   TOO_MANY_LINKS: "Adicione no máximo 5 links.",
+  INVALID_OCCURRENCE:
+    "Esta data não faz mais parte da repetição. Atualize a página.",
+  SCOPE_NOT_ALLOWED:
+    "Para mudar o calendário ou a repetição, edite este e os seguintes ou todos os eventos.",
+  TOO_MANY_EXCEPTIONS:
+    "Esta série já tem exceções demais. Exclua os eventos seguintes ou a série toda.",
+  INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
   NETWORK: NETWORK_ERROR,
 }
 

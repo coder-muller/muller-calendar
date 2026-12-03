@@ -1,4 +1,9 @@
-import { IconAlignLeft, IconClock, IconLink } from "@tabler/icons-react"
+import {
+  IconAlignLeft,
+  IconClock,
+  IconLink,
+  IconRepeat,
+} from "@tabler/icons-react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -12,8 +17,10 @@ import { describeWhen } from "@/components/calendar/event-sheet/format"
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { calendarColorStyle } from "@/lib/calendar/colors"
+import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
 import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
-import type { EventInput, VisibleEvent } from "@/lib/calendar/types"
+import { describeRule } from "@/lib/calendar/recurrence-copy"
+import type { VisibleEvent } from "@/lib/calendar/types"
 
 /**
  * The same sheet for an event the person cannot edit: what, when, where it
@@ -26,7 +33,7 @@ export function EventDetails({
 }: {
   event: VisibleEvent
   onClose: () => void
-  onRestore: (input: EventInput) => void
+  onRestore: (undo: DeleteUndo) => void
 }) {
   const style = calendarColorStyle(event.calendar.color)
   const when = describeWhen(event)
@@ -59,14 +66,24 @@ export function EventDetails({
         data-event-scroll
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6"
       >
-        <FormRow icon={<IconClock aria-hidden className="size-5" />}>
-          <p className="text-sm">{when.primary}</p>
-          {when.secondary ? (
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {when.secondary}
-            </p>
+        <div className="flex flex-col gap-2">
+          <FormRow icon={<IconClock aria-hidden className="size-5" />}>
+            <p className="text-sm">{when.primary}</p>
+            {when.secondary ? (
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {when.secondary}
+              </p>
+            ) : null}
+          </FormRow>
+
+          {event.series ? (
+            <FormRow icon={<IconRepeat aria-hidden className="size-5" />}>
+              <p className="text-sm">
+                {describeRule(event.series.rule, event.start)}
+              </p>
+            </FormRow>
           ) : null}
-        </FormRow>
+        </div>
 
         {event.description ? (
           <FormRow icon={<IconAlignLeft aria-hidden className="size-5" />}>

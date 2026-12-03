@@ -1,3 +1,4 @@
+import type { RecurrenceRule } from "api/calendar-recurrence"
 import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
 
 /** `GET /api/spaces/calendars` items. */
@@ -14,9 +15,32 @@ export type Calendar = {
   canDelete: boolean
 }
 
+/** Which occurrences of a series an edit or a delete reaches. */
+export type SeriesScope = "this" | "following" | "all"
+
+/** The series of an occurrence, as the API sends it. */
+type WireSeries = {
+  id: string
+  rule: RecurrenceRule
+  timeZone: string | null
+  /** ISO instant of the original start: the token sent back on edits. */
+  occurrence: string
+  isFirst: boolean
+  isOverride: boolean
+}
+
+/** The series an occurrence belongs to, for the screens. */
+export type EventSeries = Omit<WireSeries, "occurrence"> & {
+  /** The occurrence's original start: its identity within the series. */
+  occurrence: Date
+}
+
 /** An event as the API sends it. */
 export type WireEvent = {
+  /** Unique per occurrence: the key for the screens and the cache. */
   id: string
+  /** What edits and deletes address: the event, or the series' own id. */
+  eventId: string
   calendarId: string
   title: string
   description: string | null
@@ -29,6 +53,7 @@ export type WireEvent = {
   createdBy: { id: string; name: string } | null
   canEdit: boolean
   canDelete: boolean
+  series: WireSeries | null
 }
 
 /**
@@ -37,7 +62,10 @@ export type WireEvent = {
  * events are plain instants.
  */
 export type CalendarEvent = {
+  /** Unique per occurrence; use it to key and to find the event in the cache. */
   id: string
+  /** What the API addresses: the event, or its series for any occurrence. */
+  eventId: string
   calendarId: string
   title: string
   description: string | null
@@ -48,6 +76,7 @@ export type CalendarEvent = {
   createdBy: { id: string; name: string } | null
   canEdit: boolean
   canDelete: boolean
+  series: EventSeries | null
 }
 
 /** What the event form submits; same time convention as `CalendarEvent`. */
@@ -59,6 +88,8 @@ export type EventInput = {
   links: string[]
   start: Date
   end: Date
+  /** `null`: a single event (on an edit of a series, collapses it). */
+  recurrence: RecurrenceRule | null
 }
 
 export type VisibleEvent = CalendarEvent & { calendar: Calendar }
@@ -88,16 +119,55 @@ function formatLocalDay(date: Date, addDays = 0): string {
 }
 
 export function parseEvent(wire: WireEvent): CalendarEvent {
-  const { start, end, ...rest } = wire
+  const { start, end, series, ...rest } = wire
+  const parsed = series
+    ? { ...series, occurrence: new Date(series.occurrence) }
+    : null
   return wire.allDay
-    ? { ...rest, start: parseLocalDay(start), end: parseLocalDay(end, 1) }
-    : { ...rest, start: new Date(start), end: new Date(end) }
+    ? {
+        ...rest,
+        series: parsed,
+        start: parseLocalDay(start),
+        end: parseLocalDay(end, 1),
+      }
+    : { ...rest, series: parsed, start: new Date(start), end: new Date(end) }
 }
 
-/** The request body: all-day dates inclusive, timed ISO instants. */
+/** Everything needed to create the event again, or to put it back as it was. */
+export function toEventInput(event: CalendarEvent): EventInput {
+  return {
+    calendarId: event.calendarId,
+    title: event.title,
+    description: event.description ?? "",
+    allDay: event.allDay,
+    links: event.links,
+    start: event.start,
+    end: event.end,
+    recurrence: event.series?.rule ?? null,
+  }
+}
+
+/**
+ * The request body: all-day dates inclusive, timed ISO instants. A timed
+ * series also sends the zone whose wall clock its occurrences keep.
+ */
 export function serializeEventInput(input: EventInput) {
   const { start, end, ...rest } = input
+  const timeZone =
+    input.recurrence && !input.allDay
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : undefined
   return input.allDay
-    ? { ...rest, start: formatLocalDay(start), end: formatLocalDay(end, -1) }
-    : { ...rest, start: start.toISOString(), end: end.toISOString() }
+    ? {
+        ...rest,
+        timeZone,
+        start: formatLocalDay(start),
+        end: formatLocalDay(end, -1),
+      }
+    : {
+        ...rest,
+        timeZone,
+        start: start.toISOString(),
+        end: end.toISOString(),
+      }
 }

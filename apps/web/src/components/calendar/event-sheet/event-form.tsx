@@ -2,6 +2,11 @@ import { useCallback, useEffect, useId } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconAlignLeft } from "@tabler/icons-react"
 import {
+  recurrenceRuleSchema,
+  sameRule,
+  type RecurrenceRule,
+} from "api/calendar-recurrence"
+import {
   EVENT_DESCRIPTION_MAX,
   EVENT_TITLE_MAX,
   MAXIMUM_EVENT_DAYS,
@@ -34,13 +39,25 @@ import {
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { LinksSection } from "@/components/calendar/event-sheet/links-section"
+import { RepeatField } from "@/components/calendar/event-sheet/repeat-field"
+import {
+  scopesFor,
+  type DeleteUndo,
+} from "@/components/calendar/event-sheet/use-delete-flow"
+import { useAskScope } from "@/components/calendar/event-sheet/scope-dialog"
 import type { Schedule } from "@/components/calendar/event-sheet/schedule"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { WhenSection } from "@/components/calendar/event-sheet/when-section"
 import { apiErrorMessage } from "@/lib/api"
 import { useCreateEvent, useUpdateEvent } from "@/lib/calendar/mutations"
 import { primaryMeetingLink } from "@/lib/calendar/links"
-import type { Calendar, EventInput, VisibleEvent } from "@/lib/calendar/types"
+import { toDateKey } from "@/lib/calendar/dates"
+import type {
+  Calendar,
+  EventInput,
+  SeriesScope,
+  VisibleEvent,
+} from "@/lib/calendar/types"
 import { toast } from "@/lib/toast"
 
 const MS_PER_DAY = 86_400_000
@@ -63,11 +80,25 @@ const schema = z
     start: z.date(),
     end: z.date(),
     links: z.array(z.string()).max(MAXIMUM_EVENT_LINKS),
+    recurrence: z.custom<RecurrenceRule | null>(
+      (value) =>
+        value === null || recurrenceRuleSchema.safeParse(value).success,
+      "Confira a repetição do evento."
+    ),
   })
   .refine((value) => value.end.getTime() > value.start.getTime(), {
     message: "O fim precisa ser depois do início.",
     path: ["end"],
   })
+  .refine(
+    (value) =>
+      value.recurrence?.ends.kind !== "until" ||
+      value.recurrence.ends.date >= toDateKey(value.start),
+    {
+      message: "A repetição não pode terminar antes do evento.",
+      path: ["recurrence"],
+    }
+  )
   .refine(
     (value) =>
       value.end.getTime() - value.start.getTime() <=
@@ -88,6 +119,13 @@ export type FormInitial = {
   calendarId?: string
   schedule: Schedule
   links: string[]
+  recurrence: RecurrenceRule | null
+}
+
+const SAVED: Record<SeriesScope, string> = {
+  this: "Alterações salvas",
+  following: "Salvo neste e nos seguintes",
+  all: "Salvo em todos os eventos",
 }
 
 /** Only this field re-renders as the description grows past the warning. */
@@ -134,11 +172,12 @@ export function EventForm({
   onClose: () => void
   /** Leave if nothing is lost, else ask first. */
   onRequestClose: () => void
-  onRestore: (input: EventInput) => void
+  onRestore: (undo: DeleteUndo) => void
 }) {
   const fieldId = useId()
   const create = useCreateEvent()
   const update = useUpdateEvent()
+  const askScope = useAskScope()
   const isCreate = mode === "create"
 
   const form = useForm<Input, unknown, Output>({
@@ -151,14 +190,15 @@ export function EventForm({
       start: initial.schedule.start,
       end: initial.schedule.end,
       links: initial.links,
+      recurrence: initial.recurrence,
     },
   })
   const { control, register, setValue, handleSubmit } = form
   const { errors, isDirty, isSubmitting, isSubmitted } = form.formState
 
-  const [start, end, allDay, calendarId, links] = useWatch({
+  const [start, end, allDay, calendarId, links, recurrence] = useWatch({
     control,
-    name: ["start", "end", "allDay", "calendarId", "links"],
+    name: ["start", "end", "allDay", "calendarId", "links", "recurrence"],
   })
   const calendar = calendars.find((item) => item.id === calendarId)
 
@@ -180,6 +220,28 @@ export function EventForm({
     [setValue, isSubmitted]
   )
 
+  const setRecurrence = useCallback(
+    (next: RecurrenceRule | null) =>
+      setValue("recurrence", next, {
+        shouldDirty: true,
+        shouldValidate: isSubmitted,
+      }),
+    [setValue, isSubmitted]
+  )
+
+  /** Which occurrences an edit reaches; `null` when the person backs out. */
+  async function chooseScope(values: Output): Promise<SeriesScope | null> {
+    if (!event?.series) return "all"
+    // Only the series itself can change its calendar or its rule.
+    const wholeSeries =
+      values.calendarId !== event.calendarId ||
+      !sameRule(values.recurrence, event.series.rule)
+    const allowed = scopesFor(event).filter(
+      (scope) => !wholeSeries || scope !== "this"
+    )
+    return askScope({ action: "edit", allowed })
+  }
+
   async function onSubmit(values: Output) {
     const input: EventInput = {
       calendarId: values.calendarId,
@@ -189,11 +251,28 @@ export function EventForm({
       links: values.links,
       start: values.start,
       end: values.end,
+      recurrence: values.recurrence,
+    }
+
+    // A series asks first; backing out leaves the form as it is.
+    let scope: SeriesScope | undefined
+    if (!isCreate && event?.series) {
+      const picked = await chooseScope(values)
+      if (!picked) return
+      scope = picked
     }
 
     try {
       if (isCreate) await create.mutateAsync(input)
-      else if (event) await update.mutateAsync({ ...input, id: event.id })
+      else if (event) {
+        await update.mutateAsync({
+          ...input,
+          id: event.id,
+          eventId: event.eventId,
+          scope,
+          occurrence: event.series?.occurrence,
+        })
+      }
     } catch (error) {
       toast.error(
         apiErrorMessage(
@@ -205,7 +284,11 @@ export function EventForm({
     }
 
     if (isCreate) rememberCalendar(values.calendarId)
-    toast.success(isCreate ? "Evento criado" : "Alterações salvas")
+    toast.success(
+      isCreate
+        ? "Evento criado"
+        : (SAVED[scope ?? "this"] ?? "Alterações salvas")
+    )
     onClose()
   }
 
@@ -286,6 +369,25 @@ export function EventForm({
           onChange={setSchedule}
           error={errors.end?.message}
         />
+
+        <div>
+          <RepeatField
+            value={recurrence}
+            onChange={setRecurrence}
+            start={start}
+            allDay={allDay}
+          />
+          <p
+            role="alert"
+            className="pl-8 text-xs text-destructive empty:hidden"
+          >
+            {errors.recurrence?.message ? (
+              <span className="mt-1 inline-block animate-message-in">
+                {errors.recurrence.message}
+              </span>
+            ) : null}
+          </p>
+        </div>
 
         <CalendarPicker
           id={`${fieldId}-calendar`}

@@ -1,24 +1,41 @@
+import { useAskScope } from "@/components/calendar/event-sheet/scope-dialog"
 import { apiErrorMessage } from "@/lib/api"
 import { useDeleteEvent } from "@/lib/calendar/mutations"
-import type { CalendarEvent, EventInput } from "@/lib/calendar/types"
+import {
+  toEventInput,
+  type CalendarEvent,
+  type EventInput,
+  type SeriesScope,
+} from "@/lib/calendar/types"
 import { toast } from "@/lib/toast"
 
-/** Everything needed to create the event again. */
-function toInput(event: CalendarEvent): EventInput {
-  return {
-    calendarId: event.calendarId,
-    title: event.title,
-    description: event.description ?? "",
-    allDay: event.allDay,
-    links: event.links,
-    start: event.start,
-    end: event.end,
-  }
+/** How a deletion is taken back: a new event, or the occurrence put back. */
+export type DeleteUndo =
+  | { kind: "create"; input: EventInput }
+  | {
+      kind: "occurrence"
+      input: EventInput
+      id: string
+      eventId: string
+      occurrence: Date
+    }
+
+/** The scopes on offer: the first occurrence's "following" is its "all". */
+export function scopesFor(event: CalendarEvent): SeriesScope[] {
+  return event.series?.isFirst ? ["this", "all"] : ["this", "following", "all"]
+}
+
+const DELETED: Record<SeriesScope, string> = {
+  this: "Evento excluído",
+  following: "Eventos excluídos",
+  all: "Eventos excluídos",
 }
 
 /**
- * Deleting an event: the grid drops it at once (the mutation is optimistic)
- * and the toast offers "Desfazer", which creates it again with the same data.
+ * Deleting an event: the grid drops it at once (the mutation is optimistic).
+ * An occurrence of a series asks which ones go (that dialog is the
+ * confirmation). The toast offers "Desfazer" for a single event (created
+ * again) and for one occurrence (put back); a wider delete has no undo.
  */
 export function useDeleteFlow({
   event,
@@ -27,13 +44,27 @@ export function useDeleteFlow({
 }: {
   event: CalendarEvent
   onDone: () => void
-  onRestore: (input: EventInput) => void
+  onRestore: (undo: DeleteUndo) => void
 }) {
   const remove = useDeleteEvent()
+  const ask = useAskScope()
 
   async function run() {
+    const series = event.series
+    let scope: SeriesScope | undefined
+    if (series) {
+      const picked = await ask({ action: "delete", allowed: scopesFor(event) })
+      if (!picked) return
+      scope = picked
+    }
+
     try {
-      await remove.mutateAsync({ id: event.id })
+      await remove.mutateAsync({
+        id: event.id,
+        eventId: event.eventId,
+        scope,
+        occurrence: series?.occurrence,
+      })
     } catch (error) {
       toast.error(
         apiErrorMessage(
@@ -43,20 +74,36 @@ export function useDeleteFlow({
       )
       return
     }
-    const input = toInput(event)
-    let undone = false
-    const toastId = toast("Evento excluído", {
-      action: {
-        label: "Desfazer",
-        onClick: () => {
-          // One undo per deletion: dismiss first, ignore a second click.
-          if (undone) return
-          undone = true
-          toast.dismiss(toastId)
-          onRestore(input)
+
+    const undo: DeleteUndo | null = !series
+      ? { kind: "create", input: toEventInput(event) }
+      : scope === "this"
+        ? {
+            kind: "occurrence",
+            input: toEventInput(event),
+            id: event.id,
+            eventId: event.eventId,
+            occurrence: series.occurrence,
+          }
+        : null
+
+    if (!undo) {
+      toast(DELETED[scope ?? "all"])
+    } else {
+      let undone = false
+      const toastId = toast("Evento excluído", {
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            // One undo per deletion: dismiss first, ignore a second click.
+            if (undone) return
+            undone = true
+            toast.dismiss(toastId)
+            onRestore(undo)
+          },
         },
-      },
-    })
+      })
+    }
     onDone()
   }
 

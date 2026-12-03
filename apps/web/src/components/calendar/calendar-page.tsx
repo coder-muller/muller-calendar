@@ -10,6 +10,7 @@ import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
 import { useNewEvent } from "@/components/calendar/toolbar/use-new-event"
 import { EventSheetProvider } from "@/components/calendar/event-sheet/event-sheet-provider"
+import { ScopeDialogProvider } from "@/components/calendar/event-sheet/scope-dialog"
 import { CalendarViews } from "@/components/calendar/views/calendar-views"
 import { useCalendarNav } from "@/components/calendar/use-calendar-nav"
 import { useCalendarShortcuts } from "@/components/calendar/use-calendar-shortcuts"
@@ -71,15 +72,17 @@ export function CalendarPage() {
   return (
     <LazyMotion features={domAnimation} strict>
       <TooltipProvider delay={500}>
-        <EventSheetProvider>
-          <SidebarProvider
-            defaultOpen={defaultOpen}
-            style={SIDEBAR_STYLE}
-            className={cn("min-h-0 overflow-hidden", PAGE_HEIGHT)}
-          >
-            <CalendarLayout />
-          </SidebarProvider>
-        </EventSheetProvider>
+        <ScopeDialogProvider>
+          <EventSheetProvider>
+            <SidebarProvider
+              defaultOpen={defaultOpen}
+              style={SIDEBAR_STYLE}
+              className={cn("min-h-0 overflow-hidden", PAGE_HEIGHT)}
+            >
+              <CalendarLayout />
+            </SidebarProvider>
+          </EventSheetProvider>
+        </ScopeDialogProvider>
       </TooltipProvider>
     </LazyMotion>
   )

@@ -392,6 +392,8 @@ export function MonthDnd({
     update
       .mutateAsync({
         id: event.id,
+        eventId: event.eventId,
+        recurrence: event.series?.rule ?? null,
         calendarId: event.calendarId,
         title: event.title,
         description: event.description ?? "",
