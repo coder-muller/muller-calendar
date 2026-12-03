@@ -18,17 +18,39 @@ function toMinutes(hours: number, minutes: number): number | null {
 }
 
 /**
+ * Shapes what is typed into a 24h "HH:MM" field as it is typed: digits only,
+ * a first digit of 3-9 is a single-digit hour ("9" is "09"), an hour above 23
+ * or a first minute digit above 5 is dropped, and the colon only shows up
+ * once a minute digit exists, so Backspace never fights a trailing ":".
+ */
+export function maskTimeInput(raw: string): string {
+  const digits: number[] = []
+  for (const char of raw.replace(/\D/g, "")) {
+    if (digits.length === 4) break
+    const digit = Number(char)
+    if (digits.length === 0 && digit > 2) digits.push(0)
+    if (digits.length === 1 && digits[0] === 2 && digit > 3) continue
+    if (digits.length === 2 && digit > 5) continue
+    digits.push(digit)
+  }
+  const text = digits.join("")
+  return text.length > 2 ? `${text.slice(0, 2)}:${text.slice(2)}` : text
+}
+
+/**
  * What people type into a time field, as minutes after midnight: "930",
- * "0930", "9:30", "9.30", "9h30", "21h", "21", "9". Anything else is null
- * and the field goes back to its last good value.
+ * "0930", "9:30", "9.30", "9h30", "21h", "21", "9". A lone minute digit is
+ * the tens ("09:3" is 09:30), as the mask leaves it mid-typing. Anything else
+ * is null and the field goes back to its last good value.
  */
 export function parseTimeInput(raw: string): number | null {
   const text = raw.trim().toLowerCase().replace(/\s+/g, "")
   if (text === "") return null
 
-  const separated = /^(\d{1,2})[:h.,](\d{2})?$/.exec(text)
+  const separated = /^(\d{1,2})[:h.,](\d{1,2})?$/.exec(text)
   if (separated) {
-    return toMinutes(Number(separated[1]), Number(separated[2] ?? 0))
+    const minutes = (separated[2] ?? "0").padEnd(2, "0")
+    return toMinutes(Number(separated[1]), Number(minutes))
   }
 
   const compact = /^(\d{1,2})(\d{2})$/.exec(text)
