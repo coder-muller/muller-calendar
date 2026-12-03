@@ -1,9 +1,3 @@
-const JOINED = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-})
-
 const FULL = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "long",
   timeStyle: "short",
@@ -14,10 +8,6 @@ const RELATIVE = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" })
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
-
-export function formatJoined(iso: string): string {
-  return JOINED.format(new Date(iso)).replaceAll(" de ", " ")
-}
 
 export function formatFull(iso: string): string {
   return FULL.format(new Date(iso))

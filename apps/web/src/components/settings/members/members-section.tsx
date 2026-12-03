@@ -125,8 +125,8 @@ export function MembersSection({
   }
 
   return (
-    <section aria-labelledby="members-title" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-4">
+    <section aria-labelledby="members-title" className="flex flex-col gap-2.5">
+      <div className="flex min-h-9 items-center justify-between gap-4 px-0.5">
         <h2
           id="members-title"
           tabIndex={-1}
@@ -159,7 +159,7 @@ export function MembersSection({
         ref={listRef}
         tabIndex={-1}
         aria-label="Membros do espaço"
-        className="relative border-t outline-none"
+        className="relative divide-y overflow-hidden rounded-xl border bg-card text-card-foreground outline-none"
       >
         <AnimatePresence initial={false} mode="popLayout" custom={searching}>
           {shown.map((member) => {

@@ -26,7 +26,7 @@ import { RoleBadge } from "@/components/spaces/role-badge"
 import { RoleSelect } from "@/components/spaces/role-select"
 import type { SpaceMember, SpaceRole } from "@/lib/spaces/types"
 
-import { formatFull, formatJoined } from "./format"
+import { formatFull } from "./format"
 import { LAYOUT_TRANSITION } from "./row-motion"
 
 export type MemberRowActions = {
@@ -42,8 +42,8 @@ export type MemberRowActions = {
 }
 
 /**
- * One person. Name and e-mail lead; the date is mono and quiet; the role is
- * a plain badge, or a borderless select when the viewer may change it. The
+ * One person. Name and e-mail lead; the role is a plain badge, or a
+ * borderless select when the viewer may change it (on a desktop). The
  * owner's row has no menu, and nobody can act on their own row but to leave.
  */
 export function MemberRow({
@@ -79,47 +79,54 @@ export function MemberRow({
       initial={false}
       animate="show"
       exit="exit"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 md:flex-nowrap"
+      className="flex min-h-16 items-center gap-3 bg-card px-4 py-3 sm:px-5 md:gap-3.5"
     >
       <MemberAvatar name={member.name} image={member.image} />
 
       <div className="flex min-w-0 flex-1 basis-40 flex-col">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium">{member.name}</span>
+          <span
+            className="truncate text-sm font-medium"
+            title={`Entrou em ${formatFull(member.createdAt)}`}
+          >
+            {member.name}
+          </span>
           {member.isMe ? (
             <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] leading-none font-medium text-muted-foreground">
               Você
             </span>
           ) : null}
         </div>
-        <span className="truncate text-xs text-muted-foreground">
+        <span className="truncate text-[13px] text-muted-foreground">
           {member.email}
         </span>
       </div>
 
-      <time
-        dateTime={member.createdAt}
-        title={`Entrou em ${formatFull(member.createdAt)}`}
-        className="hidden w-28 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums md:block"
-      >
-        <span className="sr-only">Entrou em </span>
-        {formatJoined(member.createdAt)}
-      </time>
-
-      <div className="shrink-0 max-md:order-last max-md:w-full max-md:pl-11 md:w-40">
+      {/* The role is the row's one setting, on the trailing side like every
+          other settings row; the join date lives in the name's tooltip. On
+          a phone the row stays one line: the role reads as a badge and is
+          changed from the menu ("Alterar cargo"). */}
+      <div className="flex shrink-0 justify-end md:w-36">
         {canChange ? (
-          <RoleSelect
-            size="sm"
-            roles={actions.roles}
-            value={role}
-            aria-label={`Cargo de ${member.name}`}
-            onValueChange={(next) => {
-              if (next !== role) actions.onChangeRole(member, next)
-            }}
-            className="max-md:w-full md:border-transparent md:bg-transparent md:shadow-none md:hover:bg-muted md:dark:bg-transparent"
-          />
+          <>
+            <RoleBadge label={roleLabel} className="max-w-24 md:hidden" />
+            <RoleSelect
+              size="sm"
+              roles={actions.roles}
+              value={role}
+              aria-label={`Cargo de ${member.name}`}
+              onValueChange={(next) => {
+                if (next !== role) actions.onChangeRole(member, next)
+              }}
+              className="border-transparent bg-transparent shadow-none hover:bg-muted max-md:hidden dark:bg-transparent"
+            />
+          </>
         ) : (
-          <RoleBadge label={roleLabel} isOwner={member.isOwner} />
+          <RoleBadge
+            label={roleLabel}
+            isOwner={member.isOwner}
+            className="max-md:max-w-24"
+          />
         )}
       </div>
 
@@ -194,7 +201,8 @@ export function MemberRow({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <span aria-hidden className="hidden size-8 shrink-0 md:block" />
+        // Keeps the role badges of every row on one edge.
+        <span aria-hidden className="size-11 shrink-0 md:size-8" />
       )}
     </m.li>
   )

@@ -1,10 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
-import { IconCheck, IconMail, IconSend } from "@tabler/icons-react"
+import {
+  IconCheck,
+  IconDots,
+  IconMail,
+  IconSend,
+  IconX,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { cn } from "@workspace/ui/lib/utils"
 
+import { EmptyState } from "@/components/spaces/empty-state"
 import { RoleBadge } from "@/components/spaces/role-badge"
 import { apiErrorMessage } from "@/lib/api"
 import {
@@ -42,9 +56,10 @@ export function InvitationsSection({
   async function cancelInvitation(invitation: SpaceInvitation) {
     // Where focus goes once this row is gone: the next row's action, else the
     // previous one's, else the heading. Moved now: the row's button unmounts.
+    // Only the ones showing: a phone's menu trigger or a desktop's button.
     const buttons = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>("[data-cancel]") ?? []
-    )
+    ).filter((button) => button.checkVisibility())
     const index = buttons.findIndex(
       (button) => button.dataset.cancel === invitation.id
     )
@@ -75,13 +90,13 @@ export function InvitationsSection({
   return (
     <section
       aria-labelledby="invitations-title"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-2.5"
     >
       <h2
         id="invitations-title"
         ref={headingRef}
         tabIndex={-1}
-        className="text-sm font-medium outline-none"
+        className="flex min-h-9 items-center px-0.5 text-sm font-medium outline-none"
       >
         Convites pendentes{" "}
         <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
@@ -90,20 +105,24 @@ export function InvitationsSection({
       </h2>
 
       {visible.length === 0 ? (
-        <div className="flex flex-col gap-1 border-t py-8 text-center">
-          <p className="text-sm font-medium">Nenhum convite pendente</p>
-          <p className="text-sm text-muted-foreground">
-            {canResend
+        <EmptyState
+          icon={IconSend}
+          title="Nenhum convite pendente"
+          description={
+            canResend
               ? "Quem você convidar aparece aqui até aceitar o convite."
-              : "Os convites enviados aparecem aqui até serem aceitos."}
-          </p>
-        </div>
+              : "Os convites enviados aparecem aqui até serem aceitos."
+          }
+        />
       ) : null}
 
       <ul
         ref={listRef}
         aria-label="Convites pendentes"
-        className="relative border-t"
+        className={cn(
+          "relative divide-y overflow-hidden rounded-xl border bg-card text-card-foreground",
+          visible.length === 0 && "hidden"
+        )}
       >
         <AnimatePresence initial={false} mode="popLayout" custom={false}>
           {visible.map((invitation) => (
@@ -115,7 +134,7 @@ export function InvitationsSection({
               initial="hidden"
               animate="show"
               exit="exit"
-              className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b py-3 md:flex-nowrap"
+              className="flex min-h-16 items-center gap-3 bg-card px-4 py-3 sm:px-5 md:gap-3.5"
             >
               <InvitationRow
                 invitation={invitation}
@@ -148,7 +167,8 @@ function InvitationRow({
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  async function resendInvitation() {
+  /** `fromMenu`: the phone's menu has closed, so a toast confirms instead. */
+  async function resendInvitation(fromMenu = false) {
     try {
       await resend.mutateAsync({ invitationId: invitation.id })
     } catch (error) {
@@ -161,6 +181,10 @@ function InvitationRow({
       return
     }
 
+    if (fromMenu) {
+      toast.success(`Convite reenviado para ${invitation.email}`)
+      return
+    }
     setSent(true)
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setSent(false), SENT_MS)
@@ -177,20 +201,66 @@ function InvitationRow({
 
       <div className="flex min-w-0 flex-1 basis-40 flex-col">
         <span className="truncate text-sm font-medium">{invitation.email}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          Convidado por {invitation.inviterName}
-          {" · "}
+        <span className="truncate text-[13px] text-muted-foreground">
+          {/* A phone keeps the line to what matters: when it expires. */}
+          <span className="max-md:hidden">
+            Convidado por {invitation.inviterName}
+            {" · "}
+          </span>
           <time
             dateTime={invitation.expiresAt}
             title={formatExpiryTitle(invitation.expiresAt)}
-            className="font-mono tabular-nums"
+            className="tabular-nums"
           >
             {formatExpiry(invitation.expiresAt)}
           </time>
         </span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3 max-md:order-last max-md:w-full max-md:pl-11">
+      {/* Phone: one line, like a member row (badge, then a menu). */}
+      <div className="flex shrink-0 items-center gap-3 md:hidden">
+        <RoleBadge label={invitation.roleLabel} className="max-w-24" />
+        {canResend || canCancel ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-11"
+                  aria-label={`Ações para o convite de ${invitation.email}`}
+                  data-cancel={invitation.id}
+                />
+              }
+            >
+              {resend.isPending ? (
+                <Spinner aria-hidden />
+              ) : (
+                <IconDots aria-hidden />
+              )}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              {canResend ? (
+                <DropdownMenuItem
+                  disabled={resend.isPending}
+                  onClick={() => void resendInvitation(true)}
+                >
+                  <IconSend aria-hidden />
+                  Reenviar convite
+                </DropdownMenuItem>
+              ) : null}
+              {canCancel ? (
+                <DropdownMenuItem variant="destructive" onClick={onCancel}>
+                  <IconX aria-hidden />
+                  Cancelar convite
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-3 max-md:hidden">
         <RoleBadge label={invitation.roleLabel} />
 
         {canResend || canCancel ? (
@@ -199,7 +269,7 @@ function InvitationRow({
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-w-24 max-md:h-11"
+                className="min-w-24 text-muted-foreground hover:text-foreground max-md:h-11"
                 disabled={resend.isPending}
                 aria-busy={resend.isPending || undefined}
                 aria-label={`Reenviar convite para ${invitation.email}`}
