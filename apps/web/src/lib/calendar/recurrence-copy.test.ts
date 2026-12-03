@@ -402,3 +402,29 @@ describe("helpers", () => {
     expect(defaultUntil("yearly", THURSDAY)).toBe("2029-12-03")
   })
 })
+
+describe("followStart and the end date", () => {
+  const rule: RecurrenceRule = {
+    freq: "daily",
+    interval: 1,
+    ends: { kind: "until", date: "2026-12-10" },
+  }
+
+  test("keeps an end date the new start has not passed", () => {
+    const next = followStart(
+      rule,
+      new Date(2026, 11, 3, 9),
+      new Date(2026, 11, 5, 9)
+    )
+    expect(next).toBe(rule)
+  })
+
+  test("moves an end date the new start passed, keeping the span", () => {
+    const next = followStart(
+      rule,
+      new Date(2026, 11, 3, 9),
+      new Date(2026, 11, 20, 9)
+    )
+    expect(next.ends).toEqual({ kind: "until", date: "2026-12-27" })
+  })
+})

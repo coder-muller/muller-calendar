@@ -4,7 +4,13 @@ import type {
   Weekday,
 } from "api/calendar-recurrence"
 
-import { addMonths, parseDateKey, toDateKey } from "./dates"
+import {
+  addDays,
+  addMonths,
+  parseDateKey,
+  startOfDay,
+  toDateKey,
+} from "./dates"
 
 /**
  * pt-BR copy for recurrence rules, and the small pure helpers the "Repetir"
@@ -173,7 +179,7 @@ export function monthlyChoices(
   const choices: MonthlyChoice[] = [
     {
       key: "day",
-      label: `No dia ${start.getDate()}`,
+      label: `No dia ${dayOfMonth(start.getDate())}`,
       monthly: { kind: "day" },
     },
   ]
@@ -364,7 +370,7 @@ function describeBase(rule: RecurrenceRule, start: Date): string {
       const where =
         rule.monthly?.kind === "weekday"
           ? nthPhrase(start, rule.monthly.nth)
-          : `no dia ${start.getDate()}`
+          : `no dia ${dayOfMonth(start.getDate())}`
       return `${interval === 1 ? "Todo mês" : `A cada ${interval} meses`} ${where}`
     }
     default:
@@ -400,9 +406,36 @@ export function describeRule(rule: RecurrenceRule, start: Date): string {
  * The alternative, leaving the rule alone, would make the first occurrence
  * the odd one out every time someone just moves the event's day. Anything the
  * person set apart from the start (several weekdays, another nth) is theirs
- * and stays. Returns the same object when nothing changes.
+ * and stays. An end date the new start has passed moves with it, keeping
+ * the span, so the series never ends before it begins. Returns the same
+ * object when nothing changes.
  */
 export function followStart(
+  rule: RecurrenceRule,
+  from: Date,
+  to: Date
+): RecurrenceRule {
+  return followUntil(followPattern(rule, from, to), from, to)
+}
+
+function followUntil(
+  rule: RecurrenceRule,
+  from: Date,
+  to: Date
+): RecurrenceRule {
+  if (rule.ends.kind !== "until") return rule
+  const until = parseDateKey(rule.ends.date)
+  const first = startOfDay(to)
+  if (!until || until.getTime() >= first.getTime()) return rule
+  const days = Math.round(
+    (first.getTime() - startOfDay(from).getTime()) / 86_400_000
+  )
+  const moved = addDays(until, Math.max(days, 0))
+  const date = toDateKey(moved < first ? first : moved)
+  return { ...rule, ends: { kind: "until", date } }
+}
+
+function followPattern(
   rule: RecurrenceRule,
   from: Date,
   to: Date
