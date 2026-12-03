@@ -1,9 +1,9 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/click-events-have-key-events -- a combobox over a list of times: the keys live on the input (aria-activedescendant), the options are pointer targets only */
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
-import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { PILL, TIME_PILL_WIDTH } from "@/components/calendar/event-sheet/pill"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import {
   durationHint,
@@ -76,13 +76,15 @@ function NativeTime({ label, value, onCommit, className }: TimeFieldProps) {
   const text = formatMinutes(minutesOfDay(value))
 
   return (
-    <Input
+    <input
       type="time"
       step={900}
       aria-label={label}
       value={text}
       className={cn(
-        "h-11 rounded-lg px-3 text-center font-mono tabular-nums",
+        PILL,
+        TIME_PILL_WIDTH,
+        "appearance-none font-mono tabular-nums [&::-webkit-date-and-time-value]:text-center",
         className
       )}
       onChange={(event) => {
@@ -190,7 +192,7 @@ function TimeCombobox({
 
   return (
     <div className={cn("relative", className)} {...SWIPE_IGNORE}>
-      <Input
+      <input
         ref={inputRef}
         role="combobox"
         aria-label={label}
@@ -206,7 +208,11 @@ function TimeCombobox({
         inputMode="numeric"
         enterKeyHint="done"
         value={editing ?? formatMinutes(current)}
-        className="h-11 rounded-lg px-3 text-center font-mono tabular-nums"
+        className={cn(
+          PILL,
+          TIME_PILL_WIDTH,
+          "cursor-default text-center font-mono tabular-nums"
+        )}
         onFocus={(event) => {
           event.currentTarget.select()
           openList()

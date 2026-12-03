@@ -1,6 +1,5 @@
 import { useState } from "react"
 
-import { Button } from "@workspace/ui/components/button"
 import {
   Popover,
   PopoverContent,
@@ -10,13 +9,15 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { MiniMonth } from "@/components/calendar/mini-month"
 import { formatDateButton } from "@/components/calendar/event-sheet/format"
+import { PILL } from "@/components/calendar/event-sheet/pill"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { addDays } from "@/lib/calendar/dates"
 
 /**
- * A date as a button; pressing it opens the month, and choosing a day closes
- * it again. The band shows the span of the event, so picking the end reads
- * against the start.
+ * A date as a pill: "qui, 3 de dez". Pressing it opens the month, and
+ * choosing a day closes it again. The band shows the span of the event, so
+ * picking the end reads against the start. On a very narrow row the weekday
+ * gives way ("3 de dez") before anything wraps.
  */
 export function DateField({
   label,
@@ -35,6 +36,11 @@ export function DateField({
   const [open, setOpen] = useState(false)
   const [month, setMonth] = useState(value)
 
+  const text = formatDateButton(value)
+  const comma = text.indexOf(", ")
+  const weekday = comma === -1 ? "" : text.slice(0, comma + 2)
+  const rest = comma === -1 ? text : text.slice(comma + 2)
+
   return (
     <Popover
       open={open}
@@ -46,22 +52,20 @@ export function DateField({
     >
       <PopoverTrigger
         render={
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="lg"
-            aria-label={`${label}: ${formatDateButton(value)}`}
-            className={cn(
-              "h-11 min-w-0 flex-1 justify-start rounded-lg px-3 font-normal",
-              className
-            )}
+            aria-label={`${label}: ${text}`}
+            className={cn(PILL, "min-w-0 justify-start", className)}
             {...SWIPE_IGNORE}
           />
         }
       >
-        <span className="truncate">{formatDateButton(value)}</span>
+        <span className="truncate">
+          <span className="max-[24rem]:hidden">{weekday}</span>
+          {rest}
+        </span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto gap-0 p-3">
+      <PopoverContent align="end" className="w-auto gap-0 p-3">
         <MiniMonth
           month={month}
           onMonthChange={setMonth}

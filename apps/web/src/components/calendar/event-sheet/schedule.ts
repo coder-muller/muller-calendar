@@ -131,10 +131,6 @@ export function setEndMinutes(
   return withEnd(schedule, atMinutes(schedule.end, minutes))
 }
 
-export function setDuration(schedule: Schedule, minutes: number): Schedule {
-  return { ...schedule, end: addMinutes(schedule.start, minutes) }
-}
-
 /** Timed to all-day: the days touched by the event, the last one included. */
 export function toAllDay(schedule: Schedule): Schedule {
   if (schedule.allDay) return schedule

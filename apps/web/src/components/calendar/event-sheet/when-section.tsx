@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { IconClock } from "@tabler/icons-react"
 
 import { Switch } from "@workspace/ui/components/switch"
@@ -10,7 +10,6 @@ import {
   durationMinutes,
   lastDay,
   rememberTimes,
-  setDuration,
   setEndDay,
   setEndMinutes,
   setStartDay,
@@ -24,33 +23,42 @@ import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { TimeField } from "@/components/calendar/event-sheet/time-field"
 import { formatDuration, startOfDay } from "@/lib/calendar/dates"
 
-const QUICK_DURATIONS = [
-  { minutes: 15, label: "15 min" },
-  { minutes: 30, label: "30 min" },
-  { minutes: 60, label: "1 h" },
-  { minutes: 120, label: "2 h" },
-] as const
+const ROW =
+  "flex min-h-11 items-center justify-between gap-3 px-3.5 pointer-fine:md:min-h-10"
 
 /**
- * Height and opacity together, 200ms, same curve as everything else. Collapsed
- * content is `inert`, so it cannot be tabbed into while it is invisible. The
- * small negative margin gives focus rings room inside the clip.
+ * The time pill's column folds to nothing (width and opacity, 200ms) when the
+ * event is all-day, taking its gap with it. Folded content is `inert`. The
+ * column clips only while it moves or is folded, so the time list can open
+ * beyond it the rest of the time.
  */
-function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+function TimeColumn({
+  allDay,
+  children,
+}: {
+  allDay: boolean
+  children: ReactNode
+}) {
+  const [settledClosed, setSettledClosed] = useState(allDay)
+  const clip = allDay || settledClosed
+
   return (
     <div
-      inert={!open}
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-200 ease-out-strong",
-        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-      )}
+      inert={allDay}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget) setSettledClosed(allDay)
+      }}
+      data-all-day={allDay || undefined}
+      className="grid shrink-0 grid-cols-[5.25rem] transition-[grid-template-columns,opacity] duration-200 ease-out-strong data-all-day:grid-cols-[0rem] data-all-day:opacity-0 motion-reduce:transition-none"
     >
-      <div className="-m-1 min-h-0 overflow-hidden p-1">{children}</div>
+      <div className={cn("min-w-0", clip && "overflow-hidden")}>
+        <div className="pl-2">{children}</div>
+      </div>
     </div>
   )
 }
 
-/** One "Início" / "Fim" row: a date button and, when timed, a time field. */
+/** "Começa" / "Termina": the label, then the date and time pills. */
 function WhenRow({
   label,
   allDay,
@@ -66,107 +74,69 @@ function WhenRow({
 }) {
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-    <div role="group" aria-label={label} className="flex items-center gap-3">
-      <span aria-hidden className="w-9 shrink-0 text-xs text-muted-foreground">
+    <div role="group" aria-label={label} className={ROW}>
+      <span aria-hidden className="shrink-0 text-sm">
         {label}
       </span>
-      {/* The time column folds away (and the date takes the room) in the
-          same 200ms; padding folds with it so no gap is left behind. */}
-      <div
-        data-all-day={allDay || undefined}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_7rem] transition-[grid-template-columns] duration-200 ease-out-strong data-all-day:grid-cols-[minmax(0,1fr)_0rem]"
-      >
+      <div className="flex min-w-0 items-center justify-end">
         <DateField
           label={label}
           value={date.value}
           onSelect={date.onSelect}
           span={span}
         />
-        <div
-          inert={allDay}
-          data-all-day={allDay || undefined}
-          className="min-w-0 pl-2 transition-[opacity,padding] duration-200 ease-out-strong data-all-day:overflow-hidden data-all-day:pl-0 data-all-day:opacity-0"
-        >
-          {time}
-        </div>
+        <TimeColumn allDay={allDay}>{time}</TimeColumn>
       </div>
     </div>
   )
 }
 
-/** The duration shown as a quiet chip; a new value fades in over the old. */
-function DurationChip({ text }: { text: string }) {
-  return (
-    <output
-      aria-label={`Duração: ${text}`}
-      className="inline-flex h-7 items-center rounded-full bg-muted px-2.5 text-xs text-muted-foreground"
-    >
-      <span key={text} className="animate-quiet-fade font-mono tabular-nums">
-        {text}
-      </span>
-    </output>
-  )
+/** A hairline inset from the left, like an iOS grouped list. */
+function Divider() {
+  return <div aria-hidden className="ml-3.5 h-px bg-border" />
 }
 
-/** 15 min · 30 min · 1 h · 2 h, with a highlight that slides to the match. */
-function QuickDurations({
-  current,
-  onPick,
-}: {
-  current: number
-  onPick: (minutes: number) => void
-}) {
-  const index = QUICK_DURATIONS.findIndex((item) => item.minutes === current)
-
+/**
+ * Under the group: a quiet error on the left (end before start), and on the
+ * right "Duração: 1 h", whose value fades in over the old one.
+ */
+function Footnote({ text, error }: { text: string; error?: string }) {
   return (
-    <div
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-      role="group"
-      aria-label="Duração rápida"
-      className="relative grid w-full max-w-64 grid-cols-4 rounded-lg bg-muted p-0.5"
-      {...SWIPE_IGNORE}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          "absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/4)] rounded-md bg-card shadow-xs transition-[transform,opacity] duration-200 ease-out-strong",
-          index === -1 && "opacity-0"
-        )}
-        style={{
-          transform: `translateX(${Math.max(index, 0) * 100}%)`,
-        }}
-      />
-      {QUICK_DURATIONS.map((item) => (
-        <button
-          key={item.minutes}
-          type="button"
-          aria-pressed={item.minutes === current}
-          onClick={() => onPick(item.minutes)}
-          className={cn(
-            "relative h-8 rounded-md text-xs font-medium text-muted-foreground transition-[color,scale] duration-150 ease-out outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] pointer-coarse:h-10",
-            item.minutes === current && "text-foreground"
-          )}
+    <div className="mt-2 flex items-start justify-between gap-3 text-xs">
+      <p role="alert" aria-live="assertive" className="text-destructive">
+        {error ? (
+          <span className="inline-block animate-message-in">{error}</span>
+        ) : null}
+      </p>
+      <p
+        aria-live="polite"
+        className="ml-auto shrink-0 text-right text-muted-foreground"
+      >
+        Duração:{" "}
+        <span
+          key={text}
+          className="inline-block animate-quiet-fade tabular-nums"
         >
-          {item.label}
-        </button>
-      ))}
+          {text}
+        </span>
+      </p>
     </div>
   )
 }
 
 /**
- * The "when" of the form: all-day switch, start and end (date + time, each
- * independent so events cross days), the duration and, while creating, the
- * quick durations. Controlled: the form owns the schedule.
+ * The "when" of the form, as one grouped block: all-day switch, then start and
+ * end (each a date and a time, independent so events cross days), with the
+ * duration beneath. Controlled: the form owns the schedule.
  */
 export function WhenSection({
   schedule,
   onChange,
-  quickDurations,
+  error,
 }: {
   schedule: Schedule
   onChange: (schedule: Schedule) => void
-  quickDurations: boolean
+  error?: string
 }) {
   const { allDay } = schedule
   const switchId = useId()
@@ -210,82 +180,78 @@ export function WhenSection({
     }
   }
 
-  const minutes = durationMinutes(schedule)
   const first = startOfDay(schedule.start)
   const last = lastDay(schedule)
   const span = { first, last }
 
   return (
     <FormRow icon={<IconClock aria-hidden className="size-5" />}>
-      <div className="flex flex-col gap-2.5">
-        <label
-          htmlFor={switchId}
-          className="flex min-h-11 cursor-pointer items-center justify-between gap-3 select-none pointer-fine:md:min-h-9"
-        >
-          <span className="text-sm">Dia inteiro</span>
-          <Switch
-            id={switchId}
-            checked={allDay}
-            onCheckedChange={toggleAllDay}
-            {...SWIPE_IGNORE}
-          />
-        </label>
-
-        <WhenRow
-          label="Início"
-          allDay={allDay}
-          date={{
-            value: first,
-            onSelect: (day) => apply(setStartDay(schedule, day)),
-          }}
-          span={span}
-          time={
-            <TimeField
-              label="Hora de início"
-              value={schedule.start}
-              onCommit={(value) => apply(setStartMinutes(schedule, value))}
+      <div>
+        <div className="rounded-lg border bg-card">
+          <label
+            htmlFor={switchId}
+            className={cn(ROW, "cursor-pointer select-none")}
+          >
+            <span className="text-sm">Dia inteiro</span>
+            <Switch
+              id={switchId}
+              checked={allDay}
+              onCheckedChange={toggleAllDay}
+              {...SWIPE_IGNORE}
             />
-          }
-        />
+          </label>
 
-        <div
-          ref={endRef}
-          onAnimationEnd={(event) =>
-            event.currentTarget.classList.remove("animate-shake")
-          }
-        >
+          <Divider />
+
           <WhenRow
-            label="Fim"
+            label="Começa"
             allDay={allDay}
             date={{
-              value: last,
-              onSelect: (day) => applyEnd(setEndDay(schedule, day)),
+              value: first,
+              onSelect: (day) => apply(setStartDay(schedule, day)),
             }}
             span={span}
             time={
               <TimeField
-                label="Hora de término"
-                value={schedule.end}
-                hintFrom={schedule.start}
-                onCommit={(value) => applyEnd(setEndMinutes(schedule, value))}
+                label="Hora de início"
+                value={schedule.start}
+                onCommit={(value) => apply(setStartMinutes(schedule, value))}
               />
             }
           />
+
+          <Divider />
+
+          <div
+            ref={endRef}
+            onAnimationEnd={(event) =>
+              event.currentTarget.classList.remove("animate-shake")
+            }
+          >
+            <WhenRow
+              label="Termina"
+              allDay={allDay}
+              date={{
+                value: last,
+                onSelect: (day) => applyEnd(setEndDay(schedule, day)),
+              }}
+              span={span}
+              time={
+                <TimeField
+                  label="Hora de término"
+                  value={schedule.end}
+                  hintFrom={schedule.start}
+                  onCommit={(value) => applyEnd(setEndMinutes(schedule, value))}
+                />
+              }
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-12">
-          <DurationChip text={formatDuration(minutes)} />
-          {quickDurations ? (
-            <div className="min-w-0 flex-1">
-              <Collapse open={!allDay}>
-                <QuickDurations
-                  current={allDay ? -1 : minutes}
-                  onPick={(value) => apply(setDuration(schedule, value))}
-                />
-              </Collapse>
-            </div>
-          ) : null}
-        </div>
+        <Footnote
+          text={formatDuration(durationMinutes(schedule))}
+          error={error}
+        />
       </div>
     </FormRow>
   )

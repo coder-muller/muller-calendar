@@ -27,6 +27,10 @@ import {
   FrameTitle,
   HeaderWash,
 } from "@/components/calendar/event-sheet/event-sheet-frame"
+import {
+  KbdHint,
+  SUBMIT_SHORTCUT,
+} from "@/components/calendar/event-sheet/kbd-hint"
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { LinksSection } from "@/components/calendar/event-sheet/links-section"
@@ -85,11 +89,6 @@ export type FormInitial = {
   schedule: Schedule
   links: string[]
 }
-
-const IS_MAC =
-  typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad/i.test(navigator.userAgent)
-const SUBMIT_HINT = IS_MAC ? "⌘↵" : "Ctrl ↵"
 
 /** Only this field re-renders as the description grows past the warning. */
 function DescriptionCount({ control }: { control: Control<Input> }) {
@@ -285,13 +284,8 @@ export function EventForm({
         <WhenSection
           schedule={{ start, end, allDay }}
           onChange={setSchedule}
-          quickDurations={isCreate}
+          error={errors.end?.message}
         />
-        {errors.end?.message ? (
-          <p role="alert" className="-mt-2 pl-8 text-xs text-destructive">
-            {errors.end.message}
-          </p>
-        ) : null}
 
         <CalendarPicker
           id={`${fieldId}-calendar`}
@@ -343,11 +337,12 @@ export function EventForm({
               Cancelar
             </Button>
             <SubmitButton
+              aria-keyshortcuts={SUBMIT_SHORTCUT}
               pending={isSubmitting}
               className="flex-1 sm:ml-auto sm:w-auto sm:flex-none sm:px-4"
             >
               Criar evento
-              <Hint />
+              <KbdHint />
             </SubmitButton>
           </>
         ) : (
@@ -360,28 +355,17 @@ export function EventForm({
               />
             ) : null}
             <SubmitButton
+              aria-keyshortcuts={SUBMIT_SHORTCUT}
               pending={isSubmitting}
               disabled={!isDirty}
               className="ml-auto flex-1 sm:w-auto sm:flex-none sm:px-4"
             >
               Salvar
-              <Hint />
+              <KbdHint />
             </SubmitButton>
           </>
         )}
       </footer>
     </form>
-  )
-}
-
-/** The shortcut, only where there is a keyboard to press it on. */
-function Hint() {
-  return (
-    <kbd
-      aria-hidden
-      className="ml-2 hidden rounded bg-primary-foreground/15 px-1.5 py-0.5 font-mono text-[11px] leading-none font-normal text-primary-foreground/80 pointer-fine:md:inline"
-    >
-      {SUBMIT_HINT}
-    </kbd>
   )
 }
