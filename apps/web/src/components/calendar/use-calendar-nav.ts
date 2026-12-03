@@ -1,0 +1,126 @@
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+
+import {
+  isSameDay,
+  parseDateKey,
+  shiftAnchor,
+  startOfDay,
+  toDateKey,
+  visibleRange,
+  type CalendarView,
+} from "@/lib/calendar/dates"
+
+const DEFAULT_VIEW: CalendarView = "week"
+
+/** The last move, for the slide: -1 earlier, 1 later, 0 none (or a new view). */
+export type CalendarDirection = -1 | 0 | 1
+
+export type CalendarNav = {
+  view: CalendarView
+  /** Any day of the period on screen (today when the URL has no date). */
+  anchor: Date
+  direction: CalendarDirection
+  setView: (view: CalendarView) => void
+  goToday: () => void
+  go: (direction: -1 | 1) => void
+  goToDate: (date: Date, view?: CalendarView) => void
+}
+
+function subscribeToNewDay(onChange: () => void) {
+  let timer = 0
+  const schedule = () => {
+    const now = new Date()
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    timer = window.setTimeout(
+      () => {
+        onChange()
+        schedule()
+      },
+      next.getTime() - now.getTime() + 1000
+    )
+  }
+  schedule()
+  // A sleeping tab can miss its timer: check again when it wakes.
+  const wake = () => onChange()
+  document.addEventListener("visibilitychange", wake)
+  return () => {
+    window.clearTimeout(timer)
+    document.removeEventListener("visibilitychange", wake)
+  }
+}
+
+/** Local midnight of today; changes by itself when the day rolls over. */
+export function useToday(): Date {
+  const key = useSyncExternalStore(
+    subscribeToNewDay,
+    () => toDateKey(new Date()),
+    () => toDateKey(new Date())
+  )
+  return useMemo(() => parseDateKey(key) ?? new Date(0), [key])
+}
+
+/**
+ * The calendar's place, read from and written to the URL (`view`, `date`).
+ *
+ * History: changing the VIEW pushes an entry, so Back returns from a day to
+ * the month it was opened from. Stepping through PERIODS (‹ › Hoje, a day of
+ * the mini month, shortcuts) replaces the entry, so twenty "next week"
+ * presses do not need twenty Backs. The defaults (week, today) are left out
+ * of the URL, so `/app` is always "now".
+ */
+export function useCalendarNav(): CalendarNav {
+  const search = useSearch({ from: "/_authed/_shell/app" })
+  const navigate = useNavigate()
+  const today = useToday()
+
+  const view = search.view ?? DEFAULT_VIEW
+  const dateKey = search.date
+  const anchor = useMemo(
+    () => (dateKey ? parseDateKey(dateKey) : null) ?? today,
+    [dateKey, today]
+  )
+
+  // The direction comes from comparing where we were with where we are, so
+  // back/forward and the mini month slide the right way too, not just ‹ ›.
+  const periodStart = visibleRange(view, anchor).start.getTime()
+  const [seen, setSeen] = useState<{
+    view: CalendarView
+    periodStart: number
+    direction: CalendarDirection
+  }>({ view, periodStart, direction: 0 })
+  let direction = seen.direction
+  if (seen.view !== view || seen.periodStart !== periodStart) {
+    direction = seen.view !== view ? 0 : periodStart > seen.periodStart ? 1 : -1
+    setSeen({ view, periodStart, direction })
+  }
+
+  const commit = useCallback(
+    (nextView: CalendarView, nextDate: Date) => {
+      void navigate({
+        to: "/app",
+        search: {
+          view: nextView === DEFAULT_VIEW ? undefined : nextView,
+          date: isSameDay(nextDate, today) ? undefined : toDateKey(nextDate),
+        },
+        replace: nextView === view,
+      })
+    },
+    [navigate, today, view]
+  )
+
+  return useMemo<CalendarNav>(
+    () => ({
+      view,
+      anchor,
+      direction,
+      setView: (next) => {
+        if (next !== view) commit(next, anchor)
+      },
+      goToday: () => commit(view, today),
+      go: (step) => commit(view, shiftAnchor(view, anchor, step)),
+      goToDate: (date, next = view) => commit(next, startOfDay(date)),
+    }),
+    [view, anchor, direction, commit, today]
+  )
+}
