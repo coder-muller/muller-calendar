@@ -1,0 +1,289 @@
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react"
+
+import { cn } from "@workspace/ui/lib/utils"
+
+import { useEventSheet } from "@/components/calendar/event-sheet/event-sheet-provider"
+import { apiErrorMessage } from "@/lib/api"
+import {
+  addDays,
+  differenceInMinutes,
+  formatDuration,
+  formatTimeRange,
+  isSameDay,
+  minutesOfDay,
+  toDateKey,
+} from "@/lib/calendar/dates"
+import { isLaneItem, layoutLanes, layoutTimedDay } from "@/lib/calendar/layout"
+import { useUpdateEvent } from "@/lib/calendar/mutations"
+import type { VisibleEvent } from "@/lib/calendar/types"
+import { toast } from "@/lib/toast"
+
+import { AllDayStrip, type AllDayDraft } from "./all-day-strip"
+import { DayColumn } from "./day-column"
+import { MIN_BLOCK_MINUTES } from "./geometry"
+import { GhostBlock } from "./ghost-block"
+import { HourLabels, HourLines } from "./grid-lines"
+import { NowLine } from "./now-line"
+import { TimeGridHeader } from "./time-grid-header"
+import { useTodayKey } from "./use-clock"
+import { useGridGestures } from "./use-grid-gestures"
+
+/**
+ * Where the grid was scrolled last. Paging between weeks (or switching
+ * between day and week) remounts the grid under the slide; remembering it
+ * keeps the hour you were looking at in place.
+ */
+let savedScrollTop: number | null = null
+
+/** Today's now-line minus 1.5 h, else 07:30. */
+const FALLBACK_MINUTES = 7.5 * 60
+const LEAD_MINUTES = 90
+
+/** The same `days` array while its dates are the same, whatever the identity. */
+function useStableDays(days: Date[]): Date[] {
+  const key = days.map(toDateKey).join(",")
+  const [stable, setStable] = useState({ key, days })
+  if (stable.key !== key) {
+    // Adjusting state while rendering: React re-renders at once with it.
+    setStable({ key, days })
+    return days
+  }
+  return stable.days
+}
+
+export function TimeGridView({
+  days: daysProp,
+  events,
+  onOpenDay,
+}: {
+  days: Date[]
+  events: VisibleEvent[]
+  onOpenDay: (day: Date) => void
+}) {
+  const days = useStableDays(daysProp)
+  const compact = days.length > 1
+  const todayKey = useTodayKey()
+
+  const sheet = useEventSheet()
+  const { activeEventId, draft, draftColor } = sheet
+  // Handlers read the sheet through a ref, so columns and blocks keep stable
+  // callbacks while the live draft changes under them.
+  const sheetRef = useRef(sheet)
+  useLayoutEffect(() => {
+    sheetRef.current = sheet
+  })
+
+  const { mutate: updateEvent } = useUpdateEvent()
+
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  const layout = useMemo(() => {
+    const laneItems = events.filter(isLaneItem)
+    const timed = events.filter((event) => !isLaneItem(event))
+    return {
+      lanes: layoutLanes(laneItems, days),
+      columns: days.map((day) =>
+        layoutTimedDay(timed, day, { minMinutes: MIN_BLOCK_MINUTES })
+      ),
+      byId: new Map(timed.map((event) => [event.id, event])),
+    }
+  }, [events, days])
+
+  const openEvent = useCallback(
+    (event: VisibleEvent) => sheetRef.current.openEvent(event),
+    []
+  )
+  const createRange = useCallback(
+    (start: Date, end: Date) =>
+      sheetRef.current.openCreate({ start, end, allDay: false }),
+    []
+  )
+  const createAllDay = useCallback(
+    (day: Date) =>
+      sheetRef.current.openCreate({
+        start: day,
+        end: addDays(day, 1),
+        allDay: true,
+      }),
+    []
+  )
+  const commit = useCallback(
+    (event: VisibleEvent, start: Date, end: Date, settle: () => void) =>
+      updateEvent(
+        {
+          id: event.id,
+          calendarId: event.calendarId,
+          title: event.title,
+          description: event.description ?? "",
+          allDay: event.allDay,
+          links: event.links,
+          start,
+          end,
+        },
+        {
+          onError: (error) =>
+            toast.error(
+              apiErrorMessage(error, "Não foi possível atualizar o evento.")
+            ),
+          onSettled: settle,
+        }
+      ),
+    [updateEvent]
+  )
+
+  const gesture = useGridGestures({
+    gridRef,
+    days,
+    eventsById: layout.byId,
+    onCreate: createRange,
+    onCommit: commit,
+  })
+
+  // A released drag keeps its preview until the optimistic update lands.
+  const preview = useMemo(() => {
+    if (!gesture?.committed || !gesture.eventId) {
+      return gesture
+    }
+    const saved = layout.byId.get(gesture.eventId)
+    const landed =
+      saved &&
+      saved.start.getTime() === gesture.start.getTime() &&
+      saved.end.getTime() === gesture.end.getTime()
+    return landed ? null : gesture
+  }, [gesture, layout.byId])
+
+  const draftIsLane =
+    draft !== null &&
+    isLaneItem({
+      id: "draft",
+      allDay: draft.allDay,
+      start: draft.start,
+      end: draft.end,
+    })
+  const draftTimed = draft && !draftIsLane ? draft : null
+  const draftStrip: AllDayDraft | null =
+    draft && draftIsLane
+      ? { start: draft.start, end: draft.end, color: draftColor }
+      : null
+
+  // Before the first paint: now - 1.5 h when today is on screen, else 07:30.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    const body = bodyRef.current
+    if (!scroller || !body) {
+      return
+    }
+    if (savedScrollTop !== null) {
+      scroller.scrollTop = savedScrollTop
+      return
+    }
+    const now = new Date()
+    const todayVisible = days.some((day) => isSameDay(day, now))
+    const minutes = todayVisible
+      ? Math.max(0, minutesOfDay(now) - LEAD_MINUTES)
+      : FALLBACK_MINUTES
+    scroller.scrollTop = (minutes / 60) * (body.offsetHeight / 24)
+  }, [days])
+
+  let ghost = null
+  if (preview) {
+    const moved = preview.eventId ? layout.byId.get(preview.eventId) : undefined
+    ghost = (
+      <GhostBlock
+        key={preview.kind === "create" ? "create" : "move"}
+        days={days}
+        start={preview.start}
+        end={preview.end}
+        color={moved ? moved.calendar.color : null}
+        title={moved?.title.trim() || undefined}
+        label={`${formatTimeRange(preview.start, preview.end)} · ${formatDuration(
+          differenceInMinutes(preview.end, preview.start)
+        )}`}
+      />
+    )
+  } else if (draftTimed) {
+    ghost = (
+      <GhostBlock
+        key="create"
+        days={days}
+        start={draftTimed.start}
+        end={draftTimed.end}
+        color={draftColor}
+      />
+    )
+  }
+
+  return (
+    <div
+      ref={scrollerRef}
+      onScroll={(event) => {
+        savedScrollTop = event.currentTarget.scrollTop
+      }}
+      className={cn(
+        "relative h-full min-h-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain",
+        "[--grid-height:calc(var(--hour)*24)] [--gutter:2.75rem] [--hour:56px] [--lane:22px] md:[--gutter:3.5rem]",
+        "pointer-coarse:[--hour:52px] pointer-coarse:[--lane:26px]"
+      )}
+    >
+      <div className="sticky top-0 z-30 border-b border-border bg-background">
+        <TimeGridHeader days={days} todayKey={todayKey} onOpenDay={onOpenDay} />
+        <AllDayStrip
+          days={days}
+          lanes={layout.lanes}
+          draft={draftStrip}
+          activeEventId={activeEventId}
+          onOpenEvent={openEvent}
+          onCreate={createAllDay}
+        />
+      </div>
+
+      <div
+        ref={bodyRef}
+        className="relative isolate grid h-(--grid-height)"
+        style={{ gridTemplateColumns: "var(--gutter) minmax(0, 1fr)" }}
+      >
+        <div className="relative">
+          <HourLabels />
+        </div>
+        <div
+          ref={gridRef}
+          className={cn(
+            "relative grid h-(--grid-height) select-none [-webkit-touch-callout:none]",
+            "data-[drag=move]:cursor-grabbing data-[drag=resize]:cursor-ns-resize",
+            "[&[data-drag=move]_*]:cursor-grabbing! [&[data-drag=resize]_*]:cursor-ns-resize!"
+          )}
+          style={
+            {
+              gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
+            } satisfies CSSProperties
+          }
+        >
+          <HourLines />
+          {days.map((day, index) => (
+            <DayColumn
+              key={day.getTime()}
+              day={day}
+              placements={layout.columns[index] ?? []}
+              compact={compact}
+              today={toDateKey(day) === todayKey}
+              activeEventId={activeEventId}
+              draggingId={preview?.eventId ?? null}
+              onOpenEvent={openEvent}
+            />
+          ))}
+          {ghost}
+        </div>
+        <NowLine days={days} />
+      </div>
+    </div>
+  )
+}
