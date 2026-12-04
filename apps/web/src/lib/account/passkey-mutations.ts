@@ -36,10 +36,23 @@ function addFailureMessage(error: unknown): string {
   return "Não foi possível criar o passkey. Tente novamente."
 }
 
+/** An `Error` for the screen that also carries the server's `code`. */
+function addFailure(error: unknown): Error & { code?: string } {
+  const failure: Error & { code?: string } = new Error(
+    addFailureMessage(error),
+    { cause: error }
+  )
+  const { code } = errorFields(error)
+  if (code === "PASSKEY_GRANT_REQUIRED") failure.code = code
+
+  return failure
+}
+
 /**
  * Step two: the browser prompt, straight from the tap. Resolves `true` when
  * the passkey was created and `false` when the person dismissed the prompt
- * (not an error); anything else throws an `Error` with a message to show.
+ * (not an error); anything else throws an `Error` with a message to show (and
+ * `code: "PASSKEY_GRANT_REQUIRED"` when the confirmation has expired).
  */
 export function useAddPasskey() {
   const queryClient = useQueryClient()
@@ -54,14 +67,12 @@ export function useAddPasskey() {
         })
       } catch (thrown) {
         if (passkeyErrorKind(thrown) === "cancelled") return false
-        throw new Error(addFailureMessage(thrown), { cause: thrown })
+        throw addFailure(thrown)
       }
 
       if (result.error) {
         if (passkeyErrorKind(result.error) === "cancelled") return false
-        throw new Error(addFailureMessage(result.error), {
-          cause: result.error,
-        })
+        throw addFailure(result.error)
       }
 
       return true

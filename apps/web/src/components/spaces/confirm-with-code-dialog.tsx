@@ -52,7 +52,19 @@ type Step = "intro" | "code" | "follow-up"
 
 const RECENT_CODE_NOTICE = "Enviamos um código há pouco. Use o mais recente."
 const PASSKEY_FAILED = "Não foi possível confirmar com o passkey."
+const GRANT_EXPIRED =
+  "A confirmação expirou. Confirme de novo para adicionar o passkey."
 const BUTTON_CLASS = "h-11 rounded-lg sm:h-10"
+/** Refetch a prefetched challenge before it goes stale (4 min). */
+const CHALLENGE_REFRESH_MS = 3.5 * 60 * 1000
+
+/** The `code` of an error, or of its `cause` (how mutations wrap server errors). */
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined
+  const record = error as { code?: unknown; cause?: unknown }
+  if (typeof record.code === "string") return record.code
+  return errorCode(record.cause)
+}
 
 export type ConfirmWithCodeDialogProps = {
   open: boolean
@@ -230,8 +242,10 @@ function ConfirmBody({
   const [notice, setNotice] = useState<string | null>(null)
   const [passkeyFailed, setPasskeyFailed] = useState(false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
+  const [passkeyMessage, setPasskeyMessage] = useState<string | null>(null)
   const [followError, setFollowError] = useState<string | null>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
+  const primaryRef = useRef<HTMLButtonElement>(null)
   // A challenge is single-use and fetched ahead of the tap, so the browser
   // prompt opens inside the gesture (Safari refuses it otherwise).
   const challengeRef = useRef<PasskeyChallenge | null>(null)
@@ -259,9 +273,30 @@ function ConfirmBody({
       })
   }, [action])
 
+  // Keep the challenge fresh while the first step is on screen: a late tap
+  // must never wait for the network before the prompt (Safari drops the gesture).
   useEffect(() => {
-    if (passkeyMode) prefetchChallenge()
-  }, [passkeyMode, prefetchChallenge])
+    if (!passkeyMode || step !== "intro") return undefined
+
+    const current = challengeRef.current
+    if (!current || isPasskeyChallengeStale(current)) {
+      challengeRef.current = null
+      prefetchChallenge()
+    }
+    const timer = window.setInterval(() => {
+      challengeRef.current = null
+      prefetchChallenge()
+    }, CHALLENGE_REFRESH_MS)
+
+    return () => window.clearInterval(timer)
+  }, [passkeyMode, step, prefetchChallenge])
+
+  /** Gives focus back to the button that was tapped, once it is enabled. */
+  function focusTapped() {
+    requestAnimationFrame(() =>
+      (retryRef.current ?? primaryRef.current)?.focus()
+    )
+  }
 
   function takeChallenge(): PasskeyChallenge | null {
     const challenge = challengeRef.current
@@ -277,7 +312,7 @@ function ConfirmBody({
     requestAnimationFrame(() => {
       if (next === "code") codeRef.current?.focus()
       else if (next === "follow-up") followRef.current?.focus()
-      else nameRef.current?.focus()
+      else (nameRef.current ?? primaryRef.current)?.focus()
     })
   }
 
@@ -375,6 +410,12 @@ function ConfirmBody({
       if (challenge && passkeyErrorKind(failure) === "cancelled") {
         // Nothing was sent: the same challenge still works for the next tap.
         challengeRef.current = challenge
+        focusTapped()
+        return
+      }
+      // The challenge itself was refused (rate limit, ...): say why.
+      if (isApiError(failure) && failure.code !== "INVALID_PASSKEY") {
+        fail(apiErrorMessage(failure, PASSKEY_FAILED))
         return
       }
       fail()
@@ -400,13 +441,15 @@ function ConfirmBody({
       setSendError(
         apiErrorMessage(failure, "Não foi possível concluir. Tente novamente.")
       )
+      focusTapped()
     }
   }
 
   /** The passkey did not work: offer to retry or to use the e-mailed code. */
-  function fail() {
+  function fail(message: string | null = null) {
     challengeRef.current = null
     prefetchChallenge()
+    setPasskeyMessage(message)
     setPasskeyFailed(true)
     requestAnimationFrame(() => retryRef.current?.focus())
   }
@@ -448,10 +491,20 @@ function ConfirmBody({
       setPending(false)
       if (done) close()
     } catch (failure) {
+      setPending(false)
+      if (errorCode(failure) === "PASSKEY_GRANT_REQUIRED") {
+        // The confirmation expired: start over from the first step.
+        setSendError(GRANT_EXPIRED)
+        setPasskeyFailed(false)
+        challengeRef.current = null
+        if (passkeyMode) prefetchChallenge()
+        go("intro", -1)
+        return
+      }
       setFollowError(
         apiErrorMessage(failure, "Não foi possível concluir. Tente novamente.")
       )
-      setPending(false)
+      requestAnimationFrame(() => followRef.current?.focus())
     }
   }
 
@@ -471,6 +524,7 @@ function ConfirmBody({
       onSubmit={(event) => {
         event.preventDefault()
         if (step === "intro") {
+          if (passkeys.isPending) return
           void (passkeyMode ? confirmWithPasskey() : sendCode())
         } else if (step === "code") void confirm()
         else void runFollowUp()
@@ -523,7 +577,9 @@ function ConfirmBody({
                   }}
                   className="grid gap-3 rounded-lg border bg-muted/40 p-3"
                 >
-                  <p className="text-sm text-pretty">{PASSKEY_FAILED}</p>
+                  <p className="text-sm text-pretty">
+                    {passkeyMessage ?? PASSKEY_FAILED}
+                  </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Button
                       ref={retryRef}
@@ -628,6 +684,7 @@ function ConfirmBody({
         <DialogFooter className="flex-col sm:flex-row sm:flex-wrap">
           <Button
             key="passkey"
+            ref={primaryRef}
             type="submit"
             variant={confirmVariant}
             size="lg"
@@ -688,13 +745,17 @@ function ConfirmBody({
             passkeyMode ? null : (
               <Button
                 key="send"
+                ref={primaryRef}
                 type="submit"
                 size="lg"
                 className={cn(BUTTON_CLASS, "relative")}
-                disabled={!nameOk || sending}
+                disabled={!nameOk || sending || passkeys.isPending}
                 aria-busy={sending || undefined}
               >
-                <BusyLabel busy={sending}>Enviar código</BusyLabel>
+                {/* Until the passkeys are known, the label does not promise a code. */}
+                <BusyLabel busy={sending}>
+                  {passkeys.isPending ? confirmLabel : "Enviar código"}
+                </BusyLabel>
               </Button>
             )
           ) : step === "code" ? (
