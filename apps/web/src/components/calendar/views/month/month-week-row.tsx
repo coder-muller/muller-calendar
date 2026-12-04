@@ -12,6 +12,7 @@ import {
   toDateKey,
 } from "@/lib/calendar/dates"
 
+import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { DayMorePopover } from "./day-more-popover"
 import { MonthEventCard } from "./month-event-card"
 import { layoutWeek, visibleSlotsFor } from "./month-items"
@@ -199,24 +200,32 @@ function DayCellSurface({
   onCreateAllDay: (day: Date) => void
 }) {
   const key = toDateKey(day)
+  const canCreate = useCanCreateEvent()
   const { setNodeRef, isOver } = useDroppable({
     id: `day:${key}`,
     data: { day },
   })
 
+  const cellClass = cn(
+    CELL_BASE,
+    inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
+    isWeekend(day) && "bg-hatch"
+  )
+
   return (
     <div ref={setNodeRef} data-day={key} className="relative">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={`Clique duas vezes para criar um evento em ${formatDayLong(day)}`}
-        onDoubleClick={() => onCreateAllDay(day)}
-        className={cn(
-          CELL_BASE,
-          inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
-          isWeekend(day) && "bg-hatch"
-        )}
-      />
+      {canCreate ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Clique duas vezes para criar um evento em ${formatDayLong(day)}`}
+          onDoubleClick={() => onCreateAllDay(day)}
+          className={cellClass}
+        />
+      ) : (
+        // Nothing to create here: a plain cell, not a button that does nothing.
+        <div aria-hidden className={cellClass} />
+      )}
       <span
         aria-hidden
         className={cn(

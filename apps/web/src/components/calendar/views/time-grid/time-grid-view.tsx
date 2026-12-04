@@ -12,6 +12,7 @@ import { useReducedMotion } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { useEventSheet } from "@/components/calendar/event-sheet/event-sheet-provider"
 import {
   addDays,
@@ -158,10 +159,12 @@ export function TimeGridView({
 
   const reduce = useReducedMotion() ?? false
 
+  const canCreate = useCanCreateEvent()
   const creating = useGridGestures({
     gridRef,
     days,
     onCreate: createRange,
+    enabled: canCreate,
   })
   const { drag, dndProps, dropAnimation } = useEventDnd({
     gridRef,

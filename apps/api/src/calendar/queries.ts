@@ -1,9 +1,12 @@
-import { and, eq, or } from "drizzle-orm"
+import { and, eq, inArray, or, sql } from "drizzle-orm"
 
 import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
+import type { SpaceContext, SpaceEnv } from "../spaces/context"
 import type { Executor } from "../spaces/db"
+import { getDb } from "../db"
 import { canSeeCalendar, type Viewer } from "./access"
+import { loadCalendarAccess } from "./role-access"
 
 /** What a calendar row needs for access checks and responses. */
 export const calendarColumns = {
@@ -29,11 +32,50 @@ export function audienceOf(...calendarsTouched: { visibility: string }[]) {
     : ("space" as const)
 }
 
-/** Rows the viewer may see: every shared one plus their own private ones. */
-export function visibleTo(organizationId: string, userId: string) {
+/**
+ * The caller as the access rules see them. Loads their roles' calendar
+ * access (a query or two), so only the calendar, event and holiday routes
+ * call it, never the global space middleware.
+ */
+export async function loadViewer(
+  c: { var: SpaceEnv["Variables"] },
+  executor: Executor = getDb()
+): Promise<Viewer> {
+  const space: SpaceContext = c.var.space
+  return {
+    userId: c.var.user.id,
+    permissions: space.permissions,
+    access: await loadCalendarAccess(executor, space),
+  }
+}
+
+/**
+ * Rows the viewer may see: their own private ones plus the shared ones their
+ * roles reach (all of them unless the roles are restricted).
+ */
+export function visibleTo(
+  organizationId: string,
+  viewer: Pick<Viewer, "userId" | "access">
+) {
+  const own = eq(calendars.ownerId, viewer.userId)
+  const { access } = viewer
+  if (access.full) {
+    return and(
+      eq(calendars.organizationId, organizationId),
+      or(eq(calendars.visibility, "space"), own)
+    )
+  }
+  const granted = [...access.levels.keys()]
   return and(
     eq(calendars.organizationId, organizationId),
-    or(eq(calendars.visibility, "space"), eq(calendars.ownerId, userId))
+    or(
+      own,
+      and(
+        eq(calendars.visibility, "space"),
+        // `in ()` is invalid SQL: nothing granted means nothing shared.
+        granted.length > 0 ? inArray(calendars.id, granted) : sql`false`
+      )
+    )
   )
 }
 

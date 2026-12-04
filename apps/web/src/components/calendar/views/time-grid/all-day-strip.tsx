@@ -8,6 +8,7 @@ import type { CalendarColor } from "api/calendar-shared"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { addDays, formatDayLong, isWeekend } from "@/lib/calendar/dates"
 import { layoutLanes, type LanePlacement } from "@/lib/calendar/layout"
@@ -57,6 +58,7 @@ export const AllDayStrip = memo(function AllDayStrip({
   onCreate: (day: Date) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  const canCreate = useCanCreateEvent()
   // A finger creates with one tap; a mouse or pen needs a double click, so
   // the first click of the pair has nothing to flash.
   const pointerType = useRef("mouse")
@@ -131,7 +133,12 @@ export const AllDayStrip = memo(function AllDayStrip({
               key={day.getTime()}
               type="button"
               tabIndex={-1}
-              aria-label={`Novo evento de dia inteiro, ${formatDayLong(day)}`}
+              disabled={!canCreate}
+              aria-label={
+                canCreate
+                  ? `Novo evento de dia inteiro, ${formatDayLong(day)}`
+                  : formatDayLong(day)
+              }
               onPointerDown={(event) => {
                 pointerType.current = event.pointerType
               }}
@@ -146,7 +153,7 @@ export const AllDayStrip = memo(function AllDayStrip({
                 }
               }}
               className={cn(
-                "relative border-l border-border transition-colors duration-150 outline-none hover:bg-muted/50 active:bg-muted/70"
+                "relative border-l border-border transition-colors duration-150 outline-none enabled:hover:bg-muted/50 enabled:active:bg-muted/70"
               )}
             >
               {isWeekend(day) && (

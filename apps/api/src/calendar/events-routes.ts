@@ -10,7 +10,12 @@ import { jsonBody, queryParams } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
 import type { Executor } from "../spaces/db"
 import { publishFromRequest } from "../realtime/publish"
-import { canDeleteEvent, canEditEvent, type Viewer } from "./access"
+import {
+  canCreateEventIn,
+  canDeleteEvent,
+  canEditEvent,
+  type Viewer,
+} from "./access"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
 import { expandSeries, recurrenceRuleSchema } from "./recurrence"
@@ -18,6 +23,7 @@ import {
   audienceOf,
   calendarColumns,
   findVisibleCalendar,
+  loadViewer,
   visibleTo,
 } from "./queries"
 import {
@@ -94,10 +100,6 @@ const deleteQuery = z.object({
 
 type EventBody = z.output<typeof eventBody>
 
-function viewerOf(c: { var: SpaceEnv["Variables"] }): Viewer {
-  return { userId: c.var.user.id, permissions: c.var.space.permissions }
-}
-
 function toDto(
   row: Pick<
     EventRow,
@@ -164,12 +166,23 @@ function assertWritable(calendar: { kind: string }) {
   }
 }
 
+/** Seeing a calendar is not enough to put events in it. */
+function assertCanCreateIn(
+  calendar: Parameters<typeof canCreateEventIn>[0],
+  viewer: Viewer
+) {
+  if (!canCreateEventIn(calendar, viewer)) {
+    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+  }
+}
+
 /**
  * The holidays of the space's holidays calendar (if it has one) overlapping
  * the window, shaped like stored events: all-day, UTC midnight to the next.
  */
 async function holidayEvents(
   organizationId: string,
+  viewer: Viewer,
   window: { startsAt: Date; endsAt: Date }
 ) {
   const [calendar] = await getDb()
@@ -180,7 +193,8 @@ async function holidayEvents(
     .from(calendars)
     .where(
       and(
-        eq(calendars.organizationId, organizationId),
+        // Hidden from this viewer's roles: no holidays at all for them.
+        visibleTo(organizationId, viewer),
         eq(calendars.kind, "holidays")
       )
     )
@@ -255,7 +269,7 @@ async function findEvent(
         eq(events.organizationId, organizationId),
         eq(events.id, eventId),
         isNull(events.seriesId),
-        visibleTo(organizationId, viewer.userId)
+        visibleTo(organizationId, viewer)
       )
     )
     .limit(1)
@@ -288,7 +302,7 @@ function invalidTimeZone(): never {
 export const eventsRoutes = new Hono<SpaceEnv>()
   .get("/", queryParams(rangeQuery), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const from = new Date(c.req.valid("query").from)
     const to = new Date(c.req.valid("query").to)
 
@@ -325,7 +339,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         .where(
           and(
             eq(events.organizationId, organizationId),
-            visibleTo(organizationId, viewer.userId),
+            visibleTo(organizationId, viewer),
             isNull(events.recurrence),
             lt(events.startsAt, padded.endsAt),
             gt(events.endsAt, padded.startsAt)
@@ -334,7 +348,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         .orderBy(asc(events.startsAt), asc(events.id))
         // A hard ceiling instead of pagination (for now): the earliest win.
         .limit(MAXIMUM_EVENTS_PER_QUERY),
-      holidayEvents(organizationId, padded),
+      holidayEvents(organizationId, viewer, padded),
     ])
 
     // Series that may have an occurrence in the window.
@@ -350,7 +364,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       .where(
         and(
           eq(events.organizationId, organizationId),
-          visibleTo(organizationId, viewer.userId),
+          visibleTo(organizationId, viewer),
           isNotNull(events.recurrence),
           lt(events.startsAt, padded.endsAt),
           or(
@@ -430,7 +444,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .post("/", jsonBody(createBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
     const columns = resolveSeriesColumns(
@@ -440,7 +454,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     )
     if (!columns.ok) return invalidTimeZone()
 
-    // Anyone may add to a calendar they see; a private one is only theirs.
+    // A calendar they cannot see is a 404; seeing it is not enough, adding
+    // needs "write" there (a private one is only theirs).
     const calendar = await findVisibleCalendar(
       getDb(),
       organizationId,
@@ -448,6 +463,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       viewer
     )
     assertWritable(calendar)
+    assertCanCreateIn(calendar, viewer)
 
     const [row] = await getDb()
       .insert(events)
@@ -479,7 +495,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .put("/:id", jsonBody(updateBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
 
@@ -507,6 +523,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               viewer
             )
       assertWritable(chosen)
+      // Moving into another calendar needs "write" there as well.
+      if (chosen.id !== found.calendar.id) assertCanCreateIn(chosen, viewer)
       // Someone else's event must not be pulled into a private calendar,
       // where its author could no longer see it.
       if (
@@ -575,7 +593,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .delete("/:id", queryParams(deleteQuery), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const query = c.req.valid("query")
 
     const deleted = await getDb().transaction(async (tx) => {

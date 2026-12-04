@@ -35,6 +35,7 @@ import {
 } from "@/components/calendar/event-sheet/event-form"
 import { EventSheetFrame } from "@/components/calendar/event-sheet/event-sheet-frame"
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
+import { NO_WRITABLE_CALENDAR } from "@/components/calendar/event-sheet/use-can-create-event"
 import { useCalendars } from "@/lib/calendar/queries"
 import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
 import { useCreateEvent, useUpdateEvent } from "@/lib/calendar/mutations"
@@ -130,6 +131,8 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const openCreate = useCallback((partial?: Partial<EventDraft>) => {
     const draft = resolveDraft(partial)
     const list = calendarsRef.current ?? []
+    // Safety net for any entry point: nowhere to put an event, nothing opens.
+    if (calendarsRef.current && writableCalendars(list).length === 0) return
     const calendarId = defaultCalendarId(list, draft.calendarId)
     dirtyRef.current = false
     keyRef.current += 1
@@ -299,6 +302,12 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
                 onClose={close}
                 onRestore={restore}
               />
+            ) : content.mode === "create" && writable?.length === 0 ? (
+              // Opened while the calendars were still loading, and none takes
+              // events: a form with nowhere to save would be a dead end.
+              <p className="flex flex-1 items-center justify-center p-10 text-center text-sm text-pretty text-muted-foreground">
+                {NO_WRITABLE_CALENDAR}
+              </p>
             ) : writable ? (
               <EventForm
                 mode={content.mode}

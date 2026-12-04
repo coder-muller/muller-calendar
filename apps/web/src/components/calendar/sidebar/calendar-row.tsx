@@ -4,6 +4,7 @@ import { m } from "motion/react"
 import {
   IconCheck,
   IconDots,
+  IconEye,
   IconPalette,
   IconPencil,
   IconTrash,
@@ -28,6 +29,7 @@ import {
 } from "@workspace/ui/components/dropdown-menu"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { LAYOUT_TRANSITION } from "@/components/settings/members/row-motion"
 import { apiErrorMessage } from "@/lib/api"
 import { calendarColorStyle } from "@/lib/calendar/colors"
@@ -82,6 +84,11 @@ export function CalendarRow({
   const color = shown.color ?? calendar.color
   const style = calendarColorStyle(color)
   const hasMenu = calendar.canEdit || calendar.canDelete
+  // Shared with me as "Só vê" (the holidays calendar is always so: no mark).
+  const viewOnly =
+    calendar.visibility === "space" &&
+    calendar.kind !== "holidays" &&
+    calendar.access === "read"
 
   useEffect(() => {
     if (!editing) return
@@ -212,6 +219,15 @@ export function CalendarRow({
           </span>
         )}
       </label>
+
+      {viewOnly ? (
+        <ShortcutTooltip label="Só visualização" side="right">
+          <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+            <IconEye aria-hidden className="size-3.5" />
+            <span className="sr-only">Só visualização</span>
+          </span>
+        </ShortcutTooltip>
+      ) : null}
 
       {hasMenu ? (
         <DropdownMenu>

@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm"
-import { Hono, type Context } from "hono"
+import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
@@ -11,6 +11,7 @@ import { publishFromRequest } from "../realtime/publish"
 import {
   canCreateCalendar,
   canDeleteCalendar,
+  calendarLevel,
   canEditCalendar,
   type Viewer,
 } from "./access"
@@ -19,6 +20,7 @@ import {
   audienceOf,
   calendarColumns,
   findVisibleCalendar,
+  loadViewer,
   visibleTo,
 } from "./queries"
 import {
@@ -65,10 +67,6 @@ type CalendarRow = {
   createdBy: string | null
 }
 
-function viewerOf(c: Context<SpaceEnv>): Viewer {
-  return { userId: c.var.user.id, permissions: c.var.space.permissions }
-}
-
 function toDto(
   row: CalendarRow,
   viewer: Viewer,
@@ -86,6 +84,8 @@ function toDto(
       ? row.visibility
       : ("space" as const),
     kind: isCalendarKind(row.kind) ? row.kind : ("standard" as const),
+    // The caller's level here; every row sent is one they can see.
+    access: calendarLevel(row, viewer) ?? ("read" as const),
     // The creator of a shared calendar, the owner of a private one. The
     // holidays calendar is managed from the space settings, never "mine".
     isMine: !isHolidays && (row.ownerId ?? row.createdBy) === viewer.userId,
@@ -142,7 +142,7 @@ async function lockSpace(
 export const calendarsRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const db = getDb()
 
     const selectRows = () =>
@@ -160,18 +160,18 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
             eq(calendarPreferences.userId, viewer.userId)
           )
         )
-        .where(visibleTo(organizationId, viewer.userId))
+        .where(visibleTo(organizationId, viewer))
         .orderBy(asc(calendars.createdAt), asc(calendars.id))
 
-    let rows = await selectRows()
     // A space always keeps one shared calendar; if the creation hook failed
-    // (or this ran mid-deploy), repair it before answering.
-    if (
-      !rows.some((row) => row.visibility === "space" && row.kind === "standard")
-    ) {
+    // (or this ran mid-deploy), repair it before answering. Counted across
+    // the whole space: a restricted viewer may simply not see any of them.
+    let sharedCount = await countShared(db, organizationId)
+    if (sharedCount === 0) {
       await ensureDefaultCalendar(organizationId, viewer.userId)
-      rows = await selectRows()
+      sharedCount = await countShared(db, organizationId)
     }
+    const rows = await selectRows()
 
     const shared = rows.filter(
       (row) => row.visibility === "space" && row.kind === "standard"
@@ -183,14 +183,14 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
     return c.json({
       calendars: [...shared, ...holidays, ...mine].map((row) =>
-        toDto(row, viewer, row.hidden ?? false, shared.length)
+        toDto(row, viewer, row.hidden ?? false, sharedCount)
       ),
     })
   })
 
   .post("/", jsonBody(createBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const body = c.req.valid("json")
 
     if (!canCreateCalendar(body.visibility, viewer)) {
@@ -255,7 +255,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .patch("/:id", jsonBody(updateBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const body = c.req.valid("json")
     const db = getDb()
 
@@ -301,7 +301,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
   })
 
   .put("/:id/hidden", jsonBody(hiddenBody), async (c) => {
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
     const { hidden } = c.req.valid("json")
     const db = getDb()
 
@@ -330,7 +330,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .delete("/:id", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = viewerOf(c)
+    const viewer = await loadViewer(c)
 
     const deleted = await getDb().transaction(async (tx) => {
       const calendar = await findVisibleCalendar(

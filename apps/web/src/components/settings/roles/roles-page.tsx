@@ -177,6 +177,8 @@ export function RolesPage() {
           target={target}
           open={open}
           catalog={data.catalog}
+          calendars={data.calendars}
+          canGrantAllCalendars={data.calendarAccessFull}
           me={me}
           onClose={() => setOpen(false)}
           onDeleted={() => {

@@ -1,6 +1,6 @@
 {
-  "id": "0ab9522e-073d-46dc-9e84-7525c06fe6d1",
-  "prevId": "4dfb9910-0467-4138-bdbc-b7cbf644b11a",
+  "id": "7fee4d8d-52de-4bf7-abb5-86480a50f895",
+  "prevId": "93b988f5-323a-4a83-bf3f-ebbaf3f94f57",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1578,6 +1578,163 @@
           "value": "\"events\".\"recurrence\" is null or \"events\".\"all_day\" or \"events\".\"time_zone\" is not null"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.role_calendar_access": {
+      "name": "role_calendar_access",
+      "schema": "",
+      "columns": {
+        "role_id": {
+          "name": "role_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "calendar_id": {
+          "name": "calendar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "level": {
+          "name": "level",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "roleCalendarAccess_calendarId_idx": {
+          "name": "roleCalendarAccess_calendarId_idx",
+          "columns": [
+            {
+              "expression": "calendar_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "roleCalendarAccess_organizationId_idx": {
+          "name": "roleCalendarAccess_organizationId_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "role_calendar_access_role_id_organization_roles_id_fk": {
+          "name": "role_calendar_access_role_id_organization_roles_id_fk",
+          "tableFrom": "role_calendar_access",
+          "tableTo": "organization_roles",
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "role_calendar_access_calendar_id_calendars_id_fk": {
+          "name": "role_calendar_access_calendar_id_calendars_id_fk",
+          "tableFrom": "role_calendar_access",
+          "tableTo": "calendars",
+          "columnsFrom": ["calendar_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "role_calendar_access_organization_id_organizations_id_fk": {
+          "name": "role_calendar_access_organization_id_organizations_id_fk",
+          "tableFrom": "role_calendar_access",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "role_calendar_access_role_id_calendar_id_pk": {
+          "name": "role_calendar_access_role_id_calendar_id_pk",
+          "columns": ["role_id", "calendar_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "role_calendar_access_level_known": {
+          "name": "role_calendar_access_level_known",
+          "value": "\"role_calendar_access\".\"level\" in ('write', 'read')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.role_calendar_restrictions": {
+      "name": "role_calendar_restrictions",
+      "schema": "",
+      "columns": {
+        "role_id": {
+          "name": "role_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "role_calendar_restrictions_role_id_organization_roles_id_fk": {
+          "name": "role_calendar_restrictions_role_id_organization_roles_id_fk",
+          "tableFrom": "role_calendar_restrictions",
+          "tableTo": "organization_roles",
+          "columnsFrom": ["role_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "role_calendar_restrictions_organization_id_organizations_id_fk": {
+          "name": "role_calendar_restrictions_organization_id_organizations_id_fk",
+          "tableFrom": "role_calendar_restrictions",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },
