@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import {
   diffEvent,
+  filterForViewer,
   mergeChanges,
+  withinBurst,
+  type ActivityDetails,
   rowOfSnapshot,
   snapshotOf,
   type Diffable,
@@ -86,8 +89,29 @@ describe("diffEvent", () => {
 
   test("recurrence compares by what affects occurrences", () => {
     expect(diffEvent(base, { ...base, recurrence: weekly })).toEqual([
-      { field: "recurrence", from: null, to: weekly },
+      {
+        field: "recurrence",
+        from: null,
+        to: weekly,
+        fromAnchor: "2026-03-02T12:00:00.000Z",
+        toAnchor: "2026-03-02T12:00:00.000Z",
+      },
     ])
+    // All-day sides are anchored by their day, like event starts on the wire.
+    expect(
+      diffEvent(base, {
+        ...base,
+        allDay: true,
+        startsAt: new Date("2026-03-05T00:00:00Z"),
+        recurrence: weekly,
+      })
+    ).toContainEqual(
+      expect.objectContaining({
+        field: "recurrence",
+        fromAnchor: "2026-03-02T12:00:00.000Z",
+        toAnchor: "2026-03-05",
+      })
+    )
     expect(
       diffEvent(
         { ...base, recurrence: weekly },
@@ -102,6 +126,13 @@ const title = (from: string, to: string): StoredChange => ({
   from,
   to,
 })
+
+const recurrence = (
+  from: RecurrenceRule | null,
+  to: RecurrenceRule | null,
+  fromAnchor: string,
+  toAnchor: string
+): StoredChange => ({ field: "recurrence", from, to, fromAnchor, toAnchor })
 
 describe("mergeChanges", () => {
   test("keeps the earliest from and the newest to", () => {
@@ -145,10 +176,20 @@ describe("mergeChanges", () => {
   test("recurrence nets out through sameRule", () => {
     expect(
       mergeChanges(
-        [{ field: "recurrence", from: null, to: weekly }],
-        [{ field: "recurrence", from: weekly, to: null }]
+        [{ ...recurrence(null, weekly, "a", "b") }],
+        [{ ...recurrence(weekly, null, "b", "c") }]
       )
     ).toEqual([])
+  })
+
+  test("recurrence keeps the earliest from-anchor and newest to-anchor", () => {
+    const monthly: RecurrenceRule = { ...weekly, freq: "monthly" }
+    expect(
+      mergeChanges(
+        [recurrence(null, weekly, "a", "b")],
+        [recurrence(weekly, monthly, "b", "c")]
+      )
+    ).toEqual([recurrence(null, monthly, "a", "c")])
   })
 })
 
@@ -174,5 +215,60 @@ describe("snapshots", () => {
     }
     const restored = rowOfSnapshot(JSON.parse(JSON.stringify(snapshotOf(row))))
     expect(restored).toEqual(row)
+  })
+})
+
+const entry = (
+  id: string,
+  action: string,
+  calendars?: { from: string; to: string }
+) => ({
+  id,
+  action,
+  details: {
+    calendars,
+    changes: [title("Psiquiatra", "Reunião")],
+  } satisfies ActivityDetails,
+})
+describe("filterForViewer", () => {
+  const visible = new Set(["shared"])
+
+  test("created always stays", () => {
+    const created = entry("1", "created", { from: "private", to: "private" })
+    expect(filterForViewer([created], visible)).toEqual([created])
+  })
+
+  test("entries in hidden calendars are dropped", () => {
+    const hidden = entry("1", "updated", { from: "private", to: "private" })
+    const movedAway = entry("2", "updated", { from: "shared", to: "private" })
+    expect(filterForViewer([hidden, movedAway], visible)).toEqual([])
+  })
+
+  test("entries in visible calendars stay whole", () => {
+    const shown = entry("1", "updated", { from: "shared", to: "shared" })
+    expect(filterForViewer([shown], visible)).toEqual([shown])
+  })
+
+  test("a move out of a hidden calendar keeps only the move", () => {
+    const [moved] = filterForViewer(
+      [entry("1", "updated", { from: "private", to: "shared" })],
+      visible
+    )
+    expect(moved?.details.changes).toEqual([
+      { field: "calendar", from: "private", to: "shared" },
+    ])
+  })
+
+  test("entries without calendars count as visible", () => {
+    const old = entry("1", "updated")
+    expect(filterForViewer([old], visible)).toEqual([old])
+  })
+})
+
+describe("withinBurst", () => {
+  const start = new Date("2026-03-02T12:00:00Z")
+  test("counts from the start of the burst", () => {
+    expect(withinBurst(start, new Date("2026-03-02T12:05:00Z"))).toBe(true)
+    expect(withinBurst(start, new Date("2026-03-02T12:05:01Z"))).toBe(false)
   })
 })

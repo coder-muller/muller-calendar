@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, notExists, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, notExists, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import { calendars, eventActivity, events, users } from "../db/schema"
@@ -42,6 +42,10 @@ export type StoredChange =
       field: "recurrence"
       from: RecurrenceRule | null
       to: RecurrenceRule | null
+      // Each side's event start as on the wire: month-by-day, nth-weekday
+      // and yearly rules take their day from it.
+      fromAnchor: string
+      toAnchor: string
     }
   | { field: "links"; from: string[]; to: string[] }
 
@@ -65,8 +69,13 @@ export type EventSnapshot = {
   createdAt: string
 }
 
+/** The calendar the event was in before and after the action. */
+type ActivityCalendars = { from: string; to: string }
+
 export type ActivityDetails = {
   changes?: StoredChange[]
+  /** Who may see an entry depends on these; see `filterForViewer`. */
+  calendars?: ActivityCalendars
   /** Only on the deletion of a whole single event. */
   snapshot?: EventSnapshot
   /** Whether the targeted occurrence is all-day, to format `occurrence`. */
@@ -157,6 +166,12 @@ function isNoop(change: StoredChange) {
   }
 }
 
+function anchorOf(event: Diffable) {
+  return event.allDay
+    ? formatDateOnly(event.startsAt)
+    : event.startsAt.toISOString()
+}
+
 function timesOf(event: Diffable): StoredTimes {
   return {
     allDay: event.allDay,
@@ -176,7 +191,13 @@ export function diffEvent(before: Diffable, after: Diffable): StoredChange[] {
     },
     { field: "calendar", from: before.calendarId, to: after.calendarId },
     { field: "time", from: timesOf(before), to: timesOf(after) },
-    { field: "recurrence", from: before.recurrence, to: after.recurrence },
+    {
+      field: "recurrence",
+      from: before.recurrence,
+      to: after.recurrence,
+      fromAnchor: anchorOf(before),
+      toAnchor: anchorOf(after),
+    },
     { field: "links", from: before.links, to: after.links },
   ]
   return candidates.filter((change) => !isNoop(change))
@@ -194,7 +215,9 @@ function mergeChange(older: StoredChange, newer: StoredChange): StoredChange {
     case "time":
       return newer.field === "time" ? { ...older, to: newer.to } : older
     case "recurrence":
-      return newer.field === "recurrence" ? { ...older, to: newer.to } : older
+      return newer.field === "recurrence"
+        ? { ...older, to: newer.to, toAnchor: newer.toAnchor }
+        : older
     default:
       return newer.field === "links" ? { ...older, to: newer.to } : older
   }
@@ -238,6 +261,8 @@ type WireChange =
       field: "recurrence"
       from: RecurrenceRule | null
       to: RecurrenceRule | null
+      fromAnchor: string
+      toAnchor: string
     }
   | { field: "links"; added: string[]; removed: string[] }
 
@@ -292,6 +317,39 @@ function wireChange(
         removed: change.from.filter((link) => !change.to.includes(link)),
       }
   }
+}
+
+/**
+ * What a viewer may keep of the entries: an entry made while the event sat
+ * in a calendar they cannot see would otherwise show up once it moves into
+ * one they can. "created" only says who and when, so it always stays. An
+ * entry that ended in a hidden calendar is dropped; one that came out of a
+ * hidden calendar keeps only the move, so no earlier value leaks. Entries
+ * without calendars (from before they were stored) count as visible.
+ */
+export function filterForViewer<
+  T extends { action: string; details: ActivityDetails },
+>(entries: readonly T[], visibleIds: ReadonlySet<string>): T[] {
+  const kept: T[] = []
+  for (const entry of entries) {
+    const moved = entry.details.calendars
+    if (entry.action === "created" || !moved) {
+      kept.push(entry)
+    } else if (!visibleIds.has(moved.to)) {
+      continue
+    } else if (!visibleIds.has(moved.from)) {
+      kept.push({
+        ...entry,
+        details: {
+          ...entry.details,
+          changes: [{ field: "calendar", ...moved }],
+        },
+      })
+    } else {
+      kept.push(entry)
+    }
+  }
+  return kept
 }
 
 function known<T extends string>(
@@ -351,7 +409,13 @@ type ActivityInput = {
   /** The occurrence a series action targeted. */
   occurrence?: { start: Date; allDay: boolean } | null
   changes?: StoredChange[]
+  calendars: ActivityCalendars
   snapshot?: EventSnapshot
+}
+
+/** Whether an entry started at `startedAt` still takes a follow-up edit. */
+export function withinBurst(startedAt: Date, now: Date) {
+  return now.getTime() - startedAt.getTime() <= COALESCE_WINDOW_MS
 }
 
 function sameInstant(a: Date | null, b: Date | null) {
@@ -379,7 +443,7 @@ export async function recordActivity(executor: Executor, input: ActivityInput) {
         scope: eventActivity.scope,
         occurrence: eventActivity.occurrence,
         details: eventActivity.details,
-        updatedAt: eventActivity.updatedAt,
+        createdAt: eventActivity.createdAt,
       })
       .from(eventActivity)
       .where(eq(eventActivity.eventId, input.eventId))
@@ -391,7 +455,8 @@ export async function recordActivity(executor: Executor, input: ActivityInput) {
       latest.actorId === input.actorId &&
       latest.scope === scope &&
       sameInstant(latest.occurrence, occurrence) &&
-      now.getTime() - latest.updatedAt.getTime() <= COALESCE_WINDOW_MS
+      // From the start of the burst, or continuous editing would merge forever.
+      withinBurst(latest.createdAt, now)
     ) {
       const merged = mergeChanges(latest.details.changes ?? [], changes)
       if (merged.length === 0) {
@@ -402,7 +467,14 @@ export async function recordActivity(executor: Executor, input: ActivityInput) {
         await executor
           .update(eventActivity)
           .set({
-            details: { ...latest.details, changes: merged },
+            details: {
+              ...latest.details,
+              changes: merged,
+              calendars: {
+                from: latest.details.calendars?.from ?? input.calendars.from,
+                to: input.calendars.to,
+              },
+            },
             updatedAt: now,
           })
           .where(eq(eventActivity.id, latest.id))
@@ -411,7 +483,7 @@ export async function recordActivity(executor: Executor, input: ActivityInput) {
     }
   }
 
-  const details: ActivityDetails = {}
+  const details: ActivityDetails = { calendars: input.calendars }
   if (changes.length > 0) details.changes = changes
   if (input.snapshot) details.snapshot = input.snapshot
   if (input.occurrence) details.allDay = input.occurrence.allDay
@@ -494,7 +566,11 @@ export async function purgeOrphans(executor: Executor, organizationId: string) {
   )
 }
 
-/** The latest deletion of a single event that can still be undone. */
+/**
+ * The snapshot of the latest deletion of an event, if it is within the
+ * restore window and was a single event's. A later deletion without one
+ * (a series) must not fall back to an older snapshot.
+ */
 export async function findRestorable(
   executor: Executor,
   organizationId: string,
@@ -509,13 +585,23 @@ export async function findRestorable(
         eq(eventActivity.organizationId, organizationId),
         eq(eventActivity.eventId, eventId),
         eq(eventActivity.action, "deleted"),
-        gt(eventActivity.createdAt, cutoff),
-        sql`${eventActivity.details} -> 'snapshot' is not null`
+        gt(eventActivity.createdAt, cutoff)
       )
     )
     .orderBy(desc(eventActivity.createdAt))
     .limit(1)
-  return entry?.details.snapshot ?? null
+  const snapshot = entry?.details.snapshot
+  if (!snapshot) return null
+  if (snapshot.createdBy) {
+    // The author's account may be gone since; the foreign key would refuse.
+    const [author] = await executor
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, snapshot.createdBy))
+      .limit(1)
+    if (!author) return { ...snapshot, createdBy: null }
+  }
+  return snapshot
 }
 
 // ---------------------------------------------------------------------------
@@ -539,6 +625,45 @@ async function visibleCalendarRefs(
   return refs
 }
 
+const activityColumns = {
+  id: eventActivity.id,
+  action: eventActivity.action,
+  scope: eventActivity.scope,
+  occurrence: eventActivity.occurrence,
+  details: eventActivity.details,
+  updatedAt: eventActivity.updatedAt,
+  actorId: users.id,
+  actorName: users.name,
+  actorImage: users.image,
+}
+
+type JoinedActivity = {
+  id: string
+  action: string
+  scope: string | null
+  occurrence: Date | null
+  details: ActivityDetails
+  updatedAt: Date
+  actorId: string | null
+  actorName: string | null
+  actorImage: string | null
+}
+
+function toActivityRow(row: JoinedActivity): ActivityRow {
+  return {
+    id: row.id,
+    action: row.action,
+    scope: row.scope,
+    occurrence: row.occurrence,
+    details: row.details,
+    updatedAt: row.updatedAt,
+    actor:
+      row.actorId && row.actorName !== null
+        ? { id: row.actorId, name: row.actorName, image: row.actorImage }
+        : null,
+  }
+}
+
 /** Newest first, at most 200 entries, with the event's creation always last. */
 export async function listActivity(
   executor: Executor,
@@ -547,17 +672,7 @@ export async function listActivity(
   viewer: Viewer
 ): Promise<WireActivity[]> {
   const rows = await executor
-    .select({
-      id: eventActivity.id,
-      action: eventActivity.action,
-      scope: eventActivity.scope,
-      occurrence: eventActivity.occurrence,
-      details: eventActivity.details,
-      updatedAt: eventActivity.updatedAt,
-      actorId: users.id,
-      actorName: users.name,
-      actorImage: users.image,
-    })
+    .select(activityColumns)
     .from(eventActivity)
     .leftJoin(users, eq(users.id, eventActivity.actorId))
     .where(
@@ -569,53 +684,27 @@ export async function listActivity(
     .orderBy(desc(eventActivity.updatedAt), desc(eventActivity.createdAt))
     .limit(MAXIMUM_ACTIVITY_ENTRIES)
 
-  const entries: ActivityRow[] = []
-  for (const row of rows) {
-    entries.push({
-      id: row.id,
-      action: row.action,
-      scope: row.scope,
-      occurrence: row.occurrence,
-      details: row.details,
-      updatedAt: row.updatedAt,
-      actor:
-        row.actorId && row.actorName !== null
-          ? { id: row.actorId, name: row.actorName, image: row.actorImage }
-          : null,
-    })
-  }
+  const entries = rows.map(toActivityRow)
 
-  const calendarIds = new Set<string>()
-  for (const entry of entries) {
-    for (const change of entry.details.changes ?? []) {
-      if (change.field === "calendar") {
-        calendarIds.add(change.from)
-        calendarIds.add(change.to)
-      }
-    }
-  }
-  const refs = await visibleCalendarRefs(executor, organizationId, viewer, [
-    ...calendarIds,
-  ])
-
-  const activity = entries.flatMap((entry) => {
-    const presented = presentActivity(entry, refs)
-    return presented ? [presented] : []
-  })
-
-  // Events from before the history existed have no "created" entry.
+  // The creation can fall off the 200 newest, or predate the history.
+  let created: WireActivity | null = null
   if (!entries.some((entry) => entry.action === "created")) {
     const [recorded] = await executor
-      .select({ id: eventActivity.id })
+      .select(activityColumns)
       .from(eventActivity)
+      .leftJoin(users, eq(users.id, eventActivity.actorId))
       .where(
         and(
+          eq(eventActivity.organizationId, organizationId),
           eq(eventActivity.eventId, eventId),
           eq(eventActivity.action, "created")
         )
       )
+      .orderBy(asc(eventActivity.createdAt))
       .limit(1)
-    if (!recorded) {
+    if (recorded) {
+      entries.push(toActivityRow(recorded))
+    } else {
       const [event] = await executor
         .select({
           createdAt: events.createdAt,
@@ -625,10 +714,12 @@ export async function listActivity(
         })
         .from(events)
         .leftJoin(users, eq(users.id, events.createdBy))
-        .where(eq(events.id, eventId))
+        .where(
+          and(eq(events.id, eventId), eq(events.organizationId, organizationId))
+        )
         .limit(1)
       if (event) {
-        activity.push({
+        created = {
           id: `created:${eventId}`,
           action: "created",
           at: event.createdAt.toISOString(),
@@ -643,9 +734,35 @@ export async function listActivity(
           scope: null,
           occurrence: null,
           changes: [],
-        })
+        }
       }
     }
   }
+
+  const calendarIds = new Set<string>()
+  for (const entry of entries) {
+    const { calendars: moved, changes } = entry.details
+    if (moved) {
+      calendarIds.add(moved.from)
+      calendarIds.add(moved.to)
+    }
+    for (const change of changes ?? []) {
+      if (change.field === "calendar") {
+        calendarIds.add(change.from)
+        calendarIds.add(change.to)
+      }
+    }
+  }
+  const refs = await visibleCalendarRefs(executor, organizationId, viewer, [
+    ...calendarIds,
+  ])
+
+  const activity = filterForViewer(entries, new Set(refs.keys())).flatMap(
+    (entry) => {
+      const presented = presentActivity(entry, refs)
+      return presented ? [presented] : []
+    }
+  )
+  if (created) activity.push(created)
   return activity
 }

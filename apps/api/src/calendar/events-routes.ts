@@ -494,6 +494,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         eventId: created.id,
         actorId: viewer.userId,
         action: "created",
+        calendars: { from: calendar.id, to: calendar.id },
       })
       return created
     })
@@ -595,6 +596,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         actorId: viewer.userId,
         action: "updated",
         changes: diffEvent(found.event, row),
+        calendars: { from: found.calendar.id, to: chosen.id },
       })
       return {
         found,
@@ -659,6 +661,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           eventId: found.event.id,
           actorId: viewer.userId,
           action: "deleted",
+          calendars: { from: found.calendar.id, to: found.calendar.id },
           snapshot: snapshotOf({ ...found.event, createdAt: stored.createdAt }),
         })
       }
@@ -692,7 +695,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   // Undo of deleting a single event: same id, author, creation time and
   // history. Only within the restore window, and only for what the viewer
-  // could edit today (the calendar may have changed since).
+  // could delete today (the calendar may have changed since).
   .post("/:id/restore", async (c) => {
     const { organizationId } = c.var.space
     const viewer = await loadViewer(c)
@@ -709,7 +712,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         viewer
       )
       assertWritable(calendar)
-      if (!canEditEvent(calendar, snapshot, viewer)) {
+      // Undoing a delete takes the right to delete it.
+      if (!canDeleteEvent(calendar, snapshot, viewer)) {
         throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
       }
 
@@ -730,6 +734,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         eventId,
         actorId: viewer.userId,
         action: "restored",
+        calendars: { from: calendar.id, to: calendar.id },
       })
       return { row, calendar }
     })

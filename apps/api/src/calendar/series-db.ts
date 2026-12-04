@@ -215,6 +215,7 @@ export async function editSeries(
     actorId,
     // Editing a cancelled occurrence brings it back.
     action: cancelled && scope === "this" ? "restored" : "updated",
+    calendars: { from: master.calendarId, to: input.calendarId },
     scope,
     occurrence: { start: occurrence, allDay: before.row.allDay },
     changes: diffEvent(
@@ -463,6 +464,7 @@ export async function deleteSeries(
       eventId: master.id,
       actorId,
       action: "deleted",
+      calendars: { from: master.calendarId, to: master.calendarId },
       scope: applied,
       occurrence: occurrence
         ? { start: occurrence, allDay: master.allDay }
@@ -484,10 +486,8 @@ export async function deleteSeries(
   }
 
   if (scope === "this") {
-    if (
-      !hasExdate(master.exdates, occurrence) &&
-      master.exdates.length >= MAXIMUM_EXDATES
-    ) {
+    const already = hasExdate(master.exdates, occurrence)
+    if (!already && master.exdates.length >= MAXIMUM_EXDATES) {
       throw new ApiError(
         409,
         "TOO_MANY_EXCEPTIONS",
@@ -505,7 +505,8 @@ export async function deleteSeries(
     await updateMaster(tx, master.id, {
       exdates: withExdate(master.exdates, occurrence),
     })
-    await log("this", occurrence)
+    // Deleting what was already gone changed nothing worth a line.
+    if (!already) await log("this", occurrence)
     return
   }
 
