@@ -38,6 +38,8 @@ type Options = {
   days: Date[]
   /** Opens the create sheet for a timed range. */
   onCreate: (start: Date, end: Date) => void
+  /** Off when there is no calendar to create in: the grid stays plain. */
+  enabled?: boolean
 }
 
 function samePreview(a: CreatePreview | null, b: CreatePreview | null) {
@@ -68,7 +70,12 @@ function samePreview(a: CreatePreview | null, b: CreatePreview | null) {
  * of travel, not every pixel), and pointer moves coalesce into one
  * `requestAnimationFrame`.
  */
-export function useGridGestures({ gridRef, days, onCreate }: Options) {
+export function useGridGestures({
+  gridRef,
+  days,
+  onCreate,
+  enabled = true,
+}: Options) {
   const [preview, setPreview] = useState<CreatePreview | null>(null)
   const latest = useRef({ days, onCreate })
 
@@ -78,7 +85,7 @@ export function useGridGestures({ gridRef, days, onCreate }: Options) {
 
   useEffect(() => {
     const grid = gridRef.current
-    if (!grid) {
+    if (!grid || !enabled) {
       return undefined
     }
 
@@ -379,7 +386,7 @@ export function useGridGestures({ gridRef, days, onCreate }: Options) {
       grid.removeEventListener("contextmenu", onContextMenu)
       end()
     }
-  }, [gridRef])
+  }, [gridRef, enabled])
 
   return preview
 }

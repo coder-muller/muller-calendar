@@ -130,6 +130,8 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const openCreate = useCallback((partial?: Partial<EventDraft>) => {
     const draft = resolveDraft(partial)
     const list = calendarsRef.current ?? []
+    // Safety net for any entry point: nowhere to put an event, nothing opens.
+    if (calendarsRef.current && writableCalendars(list).length === 0) return
     const calendarId = defaultCalendarId(list, draft.calendarId)
     dirtyRef.current = false
     keyRef.current += 1

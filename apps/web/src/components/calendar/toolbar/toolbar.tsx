@@ -13,6 +13,10 @@ import {
   SIDEBAR_COLLAPSE_ID,
   SIDEBAR_EXPAND_ID,
 } from "@/components/calendar/sidebar/calendar-sidebar"
+import {
+  NO_WRITABLE_CALENDAR,
+  useCanCreateEvent,
+} from "@/components/calendar/event-sheet/use-can-create-event"
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import {
@@ -132,16 +136,36 @@ function SidebarToggle() {
 }
 
 /**
+ * Off, but still focusable and still answering: `aria-disabled` instead of
+ * `disabled`, so the tooltip (and, on a phone, the toast) can say why.
+ */
+const DISABLED_LOOK =
+  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 aria-disabled:hover:bg-primary"
+
+/**
  * Ink, the page's one emphasis: a labelled button on a wide toolbar, a square
  * icon when the toolbar is narrow.
  */
-function NewEventButton({ onClick }: { onClick: () => void }) {
+function NewEventButton({
+  onClick,
+  enabled,
+}: {
+  onClick: () => void
+  enabled: boolean
+}) {
   return (
-    <ShortcutTooltip label="Novo evento" shortcut="N">
+    <ShortcutTooltip
+      label={enabled ? "Novo evento" : NO_WRITABLE_CALENDAR}
+      {...(enabled ? { shortcut: "N" } : {})}
+    >
       <Button
         type="button"
         onClick={onClick}
-        className="h-11 shrink-0 gap-1.5 rounded-lg px-3.5 max-md:hidden md:@max-3xl:w-11 md:@max-3xl:px-0 md:@max-3xl:pointer-fine:w-9"
+        aria-disabled={enabled ? undefined : true}
+        className={cn(
+          DISABLED_LOOK,
+          "h-11 shrink-0 gap-1.5 rounded-lg px-3.5 max-md:hidden md:@max-3xl:w-11 md:@max-3xl:px-0 md:@max-3xl:pointer-fine:w-9"
+        )}
       >
         <IconPlus aria-hidden />
         <span className="md:@max-3xl:sr-only">Novo evento</span>
@@ -155,13 +179,23 @@ function NewEventButton({ onClick }: { onClick: () => void }) {
  * out of the grid's way. It lives outside the toolbar's query container (which
  * would otherwise become the containing block of a fixed element).
  */
-function NewEventFab({ onClick }: { onClick: () => void }) {
+function NewEventFab({
+  onClick,
+  enabled,
+}: {
+  onClick: () => void
+  enabled: boolean
+}) {
   return (
     <Button
       type="button"
       aria-label="Novo evento"
+      aria-disabled={enabled ? undefined : true}
       onClick={onClick}
-      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full p-0 shadow-[0_8px_24px_-6px_rgb(0_0_0/0.35),0_2px_6px_rgb(0_0_0/0.15)] md:hidden [&_svg]:size-6"
+      className={cn(
+        DISABLED_LOOK,
+        "fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 size-14 rounded-full p-0 shadow-[0_8px_24px_-6px_rgb(0_0_0/0.35),0_2px_6px_rgb(0_0_0/0.15)] md:hidden [&_svg]:size-6"
+      )}
     >
       <IconPlus aria-hidden />
     </Button>
@@ -178,6 +212,7 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
   const { view, anchor, direction, compact, setView, goToday, go } = nav
   const today = useToday()
   const newEvent = useNewEvent(view, anchor, compact)
+  const canCreate = useCanCreateEvent()
 
   return (
     <>
@@ -207,10 +242,10 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
             className="h-11 max-md:w-full max-md:basis-full"
             itemClassName="min-w-12"
           />
-          <NewEventButton onClick={newEvent} />
+          <NewEventButton onClick={newEvent} enabled={canCreate} />
         </div>
       </div>
-      <NewEventFab onClick={newEvent} />
+      <NewEventFab onClick={newEvent} enabled={canCreate} />
     </>
   )
 }

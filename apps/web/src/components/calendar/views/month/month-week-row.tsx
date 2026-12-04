@@ -12,6 +12,7 @@ import {
   toDateKey,
 } from "@/lib/calendar/dates"
 
+import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { DayMorePopover } from "./day-more-popover"
 import { MonthEventCard } from "./month-event-card"
 import { layoutWeek, visibleSlotsFor } from "./month-items"
@@ -199,6 +200,7 @@ function DayCellSurface({
   onCreateAllDay: (day: Date) => void
 }) {
   const key = toDateKey(day)
+  const canCreate = useCanCreateEvent()
   const { setNodeRef, isOver } = useDroppable({
     id: `day:${key}`,
     data: { day },
@@ -209,8 +211,14 @@ function DayCellSurface({
       <button
         type="button"
         tabIndex={-1}
-        aria-label={`Clique duas vezes para criar um evento em ${formatDayLong(day)}`}
-        onDoubleClick={() => onCreateAllDay(day)}
+        aria-label={
+          canCreate
+            ? `Clique duas vezes para criar um evento em ${formatDayLong(day)}`
+            : formatDayLong(day)
+        }
+        onDoubleClick={() => {
+          if (canCreate) onCreateAllDay(day)
+        }}
         className={cn(
           CELL_BASE,
           inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
