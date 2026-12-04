@@ -12,9 +12,14 @@ export function jsonBody<T extends z.ZodType>(schema: T) {
     const parsed = schema.safeParse(value)
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
+      // A refine may name its own error code in `params.apiCode`.
+      const apiCode =
+        issue?.code === "custom" && typeof issue.params?.apiCode === "string"
+          ? issue.params.apiCode
+          : "INVALID_INPUT"
       throw new ApiError(
         400,
-        "INVALID_INPUT",
+        apiCode,
         issue
           ? `${issue.path.join(".") || "body"}: ${issue.message}`
           : "Invalid body"

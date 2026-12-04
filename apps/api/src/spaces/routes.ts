@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { consumeConfirmationCode } from "../account/confirmation-store"
+import { proofOf, withProof } from "../account/passkey-confirmation"
+import { consumeConfirmation } from "../account/passkey-store"
 import { calendarsRoutes } from "../calendar/calendars-routes"
 import { eventsRoutes } from "../calendar/events-routes"
 import { holidaysRoutes } from "../calendar/holidays-routes"
@@ -21,20 +22,14 @@ import { deleteSpaceAsOwner, leaveSpace, transferOwnership } from "./ownership"
 import { findSpaceMember, roleLabelFor } from "./queries"
 import { loadRoles } from "./roles"
 import { rolesRoutes } from "./roles-routes"
-import { CONFIRMATION_CODE_LENGTH, OWNER_ROLE } from "./shared"
+import { OWNER_ROLE } from "./shared"
 import { requireSameSpace } from "./space-header"
 
-const codeField = z
-  .string()
-  .trim()
-  .regex(new RegExp(`^\\d{${CONFIRMATION_CODE_LENGTH}}$`))
-
-const deleteBody = z.object({
+const deleteBody = withProof({
   confirmName: z.string().max(200),
-  code: codeField,
 })
 
-const transferBody = z.object({
+const transferBody = withProof({
   memberId: z.string().min(1).max(100),
   after: z.discriminatedUnion("type", [
     z.object({
@@ -43,7 +38,6 @@ const transferBody = z.object({
     }),
     z.object({ type: z.literal("leave") }),
   ]),
-  code: codeField,
 })
 
 async function loadSpace(organizationId: string) {
@@ -91,17 +85,17 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requireOwner(space)
 
-    const { confirmName, code } = c.req.valid("json")
+    const { confirmName, ...proofFields } = c.req.valid("json")
     const current = await loadSpace(space.organizationId)
     // Typing the name is checked before the code is spent.
     if (confirmName.trim() !== current.name) {
       throw new ApiError(400, "NAME_MISMATCH", "The name does not match")
     }
 
-    await consumeConfirmationCode({
+    await consumeConfirmation({
       userId: c.var.user.id,
       action: "delete-space",
-      code,
+      proof: proofOf(proofFields),
     })
 
     const db = getDb()
@@ -138,7 +132,7 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requireOwner(space)
 
-    const { memberId, after, code } = c.req.valid("json")
+    const { memberId, after, ...proofFields } = c.req.valid("json")
 
     // Cheap checks first, so a typo does not burn the code.
     const target = await findSpaceMember(space.organizationId, memberId)
@@ -165,10 +159,10 @@ export const spacesRoutes = new Hono<SpaceEnv>()
       }
     }
 
-    await consumeConfirmationCode({
+    await consumeConfirmation({
       userId: c.var.user.id,
       action: "transfer-ownership",
-      code,
+      proof: proofOf(proofFields),
     })
 
     const db = getDb()

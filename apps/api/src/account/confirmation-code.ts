@@ -3,7 +3,8 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto"
 import { CONFIRMATION_CODE_LENGTH } from "../spaces/shared"
 
 /**
- * Pure rules of the email code that confirms destructive actions. Storage
+ * Pure rules of the email code that confirms destructive actions (and the
+ * addition of a passkey, which is itself a way into the account). Storage
  * lives in `confirmation-store.ts`; keeping the rules apart lets them be
  * tested without a database.
  */
@@ -11,6 +12,7 @@ export const CONFIRMATION_ACTIONS = [
   "delete-account",
   "delete-space",
   "transfer-ownership",
+  "add-passkey",
 ] as const
 
 export type ConfirmationAction = (typeof CONFIRMATION_ACTIONS)[number]

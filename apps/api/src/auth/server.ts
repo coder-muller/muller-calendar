@@ -1,3 +1,4 @@
+import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
@@ -44,6 +45,13 @@ import {
   notifyOldEmail,
   rememberCurrentEmail,
 } from "./email-change"
+import {
+  finishPasskeyRegistration,
+  PASSKEY_REGISTER_OPTIONS_PATH,
+  PASSKEY_VERIFY_REGISTRATION_PATH,
+  requirePasskeyGrant,
+} from "./passkey-hooks"
+import { relyingParty } from "../account/passkey-confirmation"
 import {
   ACCEPT_INVITATION_PATH,
   rememberActiveSpace,
@@ -147,6 +155,12 @@ function createAuth() {
         "/email-otp/request-email-change": { window: 60, max: 3 },
         "/email-otp/change-email": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
+        // Passkeys: signing in (options, then the signed assertion) and
+        // registering one (options, then the attestation).
+        "/passkey/generate-authenticate-options": { window: 60, max: 10 },
+        "/passkey/verify-authentication": { window: 60, max: 5 },
+        "/passkey/generate-register-options": { window: 60, max: 5 },
+        "/passkey/verify-registration": { window: 60, max: 5 },
       },
     },
 
@@ -219,6 +233,14 @@ function createAuth() {
           return undefined
         }
 
+        if (
+          ctx.path === PASSKEY_REGISTER_OPTIONS_PATH ||
+          ctx.path === PASSKEY_VERIFY_REGISTRATION_PATH
+        ) {
+          await requirePasskeyGrant(ctx)
+          return undefined
+        }
+
         if (ctx.path === "/organization/update") {
           const data: unknown = record?.data
           const fields =
@@ -251,6 +273,10 @@ function createAuth() {
         }
         if (ctx.path === CHANGE_EMAIL_PATH) {
           await notifyOldEmail(ctx)
+          return
+        }
+        if (ctx.path === PASSKEY_VERIFY_REGISTRATION_PATH) {
+          await finishPasskeyRegistration(ctx)
           return
         }
         if (!OTP_ROUTES.has(ctx.path)) return
@@ -297,6 +323,23 @@ function createAuth() {
     },
 
     plugins: [
+      /**
+       * Passkeys sign people in and confirm destructive actions (see
+       * `account/passkey-store.ts`). The relying party follows the public
+       * URL, and the only accepted origin is that URL's origin. Registration
+       * keeps `requireSession` (the default) and, on top, needs a grant from
+       * confirming "add-passkey" (see `passkey-hooks.ts`).
+       */
+      passkey({
+        rpID: relyingParty(env.BETTER_AUTH_URL).rpID,
+        rpName: "Müller Calendar",
+        origin: relyingParty(env.BETTER_AUTH_URL).origin,
+        authenticatorSelection: {
+          residentKey: "required",
+          userVerification: "preferred",
+        },
+        registration: { requireSession: true },
+      }),
       organization({
         ac,
         // Only the owner is fixed in code; every other role lives per space.

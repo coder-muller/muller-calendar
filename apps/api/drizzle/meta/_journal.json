@@ -64,6 +64,13 @@
       "when": 1796312998909,
       "tag": "0008_recurring_events",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796386946582,
+      "tag": "0009_passkeys",
+      "breakpoints": true
     }
   ]
 }
