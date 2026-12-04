@@ -31,7 +31,10 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
-import { CalendarAccessSection } from "@/components/settings/roles/calendar-access-section"
+import {
+  CalendarAccessSection,
+  prefilledLevels,
+} from "@/components/settings/roles/calendar-access-section"
 import {
   memberCountLabel,
   toKey,
@@ -139,12 +142,7 @@ export function RoleEditor({
     if (canGrantAllCalendars) return { restricted: false, levels: {} }
     return {
       restricted: true,
-      levels: Object.fromEntries(
-        calendars.map((calendar) => [
-          calendar.id,
-          calendar.kind === "holidays" ? "read" : calendar.myAccess,
-        ])
-      ),
+      levels: prefilledLevels(calendars),
     }
   }
 

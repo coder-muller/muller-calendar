@@ -54,7 +54,7 @@ function optionsFor(
 }
 
 /** What each calendar gets when the section is first restricted: nothing vanishes. */
-function prefilledLevels(
+export function prefilledLevels(
   calendars: readonly RoleCalendar[]
 ): RoleCalendarAccess["levels"] {
   return Object.fromEntries(
@@ -95,6 +95,7 @@ export function CalendarAccessSection({
   canOpenAll: boolean
 }) {
   const switchId = useId()
+  const titleId = `${switchId}-title`
   const hintId = `${switchId}-hint`
   const listId = `${switchId}-list`
 
@@ -120,10 +121,9 @@ export function CalendarAccessSection({
     }
     onChange({
       restricted: true,
-      levels:
-        Object.keys(value.levels).length > 0
-          ? value.levels
-          : prefilledLevels(calendars),
+      // Only an unrestricted role starts from what the caller sees; an empty
+      // map on a restricted one means "sees nothing" and must not widen.
+      levels: saved.restricted ? value.levels : prefilledLevels(calendars),
     })
   }
 
@@ -169,7 +169,7 @@ export function CalendarAccessSection({
                 switchDisabled && "opacity-60"
               )}
             >
-              <span className="text-sm font-medium">
+              <span id={titleId} className="text-sm font-medium">
                 Acesso a todos os calendários
               </span>
               {/* Both texts share one cell: swapping them never resizes the card. */}
@@ -197,6 +197,7 @@ export function CalendarAccessSection({
               id={switchId}
               checked={all}
               disabled={switchDisabled}
+              aria-labelledby={titleId}
               aria-describedby={hintId}
               aria-controls={listId}
               onCheckedChange={toggleAll}

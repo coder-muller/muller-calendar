@@ -89,6 +89,8 @@ export type SpaceRoles = {
   catalog: readonly PermissionCatalogEntry[]
   /** The shared calendars I can see, standard ones first, holidays last. */
   calendars: RoleCalendar[]
+  /** My own effective access is every shared calendar (so I may hand that out). */
+  calendarAccessFull: boolean
 }
 
 export type InviteStatus =
