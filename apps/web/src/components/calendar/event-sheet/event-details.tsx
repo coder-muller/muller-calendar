@@ -14,6 +14,7 @@ import {
   HeaderWash,
 } from "@/components/calendar/event-sheet/event-sheet-frame"
 import { describeWhen } from "@/components/calendar/event-sheet/format"
+import { HistoryRow } from "@/components/calendar/event-sheet/history-row"
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { calendarColorStyle } from "@/lib/calendar/colors"
@@ -120,11 +121,15 @@ export function EventDetails({
           </FormRow>
         ) : null}
 
-        {event.createdBy ? (
-          <p className="pl-8 text-xs text-muted-foreground">
-            Criado por {event.createdBy.name}
-          </p>
-        ) : null}
+        {/* Bleeds to the sheet's edges and bottom; with no footer below it,
+            the phone's home indicator is its own to clear. */}
+        <HistoryRow
+          event={event}
+          className={cn(
+            "-mb-4",
+            !event.canDelete && "pb-[env(safe-area-inset-bottom,0px)]"
+          )}
+        />
       </div>
 
       {event.canDelete ? (

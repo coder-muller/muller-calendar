@@ -4,8 +4,9 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type Ref,
 } from "react"
-import { IconX } from "@tabler/icons-react"
+import { IconArrowLeft, IconX } from "@tabler/icons-react"
 import { CALENDAR_COLORS, type CalendarColor } from "api/calendar-shared"
 
 import { Button } from "@workspace/ui/components/button"
@@ -24,6 +25,11 @@ import {
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  DesktopDeck,
+  PhoneDeck,
+  type Deck,
+} from "@/components/calendar/event-sheet/event-sheet-deck"
 import { CALENDAR_COLOR_STYLES } from "@/lib/calendar/colors"
 
 type FrameProps = {
@@ -32,6 +38,8 @@ type FrameProps = {
   /** The exit animation is over: the content may be let go. */
   onOpenChangeComplete: (open: boolean) => void
   initialFocus: ComponentProps<typeof SheetContent>["initialFocus"]
+  /** A card dealt over the content (the history); none while creating. */
+  deck?: Deck
   children: ReactNode
 }
 
@@ -53,11 +61,11 @@ body:has([data-event-sheet]) [data-slot="sheet-overlay"] {
 `
 
 const DESKTOP_SHEET = cn(
-  // A floating card, 12px in from the top, right and bottom edges.
+  // A floating holder, 12px in from the top, right and bottom edges. It has
+  // no surface of its own: each card of the deck brings its own (see
+  // `DesktopDeck`), and the one underneath peeks out of the holder's left edge.
   "data-[side=right]:inset-y-3 data-[side=right]:right-3 data-[side=right]:h-auto data-[side=right]:w-[calc(100%-1.5rem)] data-[side=right]:border-0 data-[side=right]:sm:max-w-[42rem]",
-  "gap-0 overflow-hidden rounded-2xl bg-card p-0 text-card-foreground",
-  // Layered shadow with its own hairline, lighter than a border.
-  "shadow-[0_24px_64px_-16px_oklch(0_0_0/0.3),0_0_0_1px_oklch(0_0_0/0.06)] dark:shadow-[0_24px_64px_-16px_oklch(0_0_0/0.6),0_0_0_1px_oklch(1_0_0/0.08)]",
+  "gap-0 overflow-visible bg-transparent p-0 text-card-foreground shadow-none",
   // In from the right edge, all the way: 260ms in, 200ms out. Under reduced
   // motion `--motion-scale` is 0: no travel, a plain fade instead.
   "duration-[260ms] ease-out-strong data-ending-style:duration-200",
@@ -85,6 +93,7 @@ export function EventSheetFrame({
   onOpenChange,
   onOpenChangeComplete,
   initialFocus,
+  deck,
   children,
 }: FrameProps) {
   const live = useIsMobile()
@@ -95,21 +104,35 @@ export function EventSheetFrame({
   }
   const mobile = snapshot.mobile
 
+  // Esc steps back one card while the history is open; everything else
+  // (outside press, the close button) leaves the whole sheet.
+  function handleOpenChange(
+    next: boolean,
+    details: { reason: string; cancel: () => void }
+  ) {
+    if (!next && deck?.open && details.reason === "escape-key") {
+      details.cancel()
+      deck.onBack()
+      return
+    }
+    onOpenChange(next)
+  }
+
   if (mobile) {
     return (
       <MobileContext.Provider value>
         <Drawer
           open={open}
-          onOpenChange={onOpenChange}
+          onOpenChange={handleOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
           showSwipeHandle
         >
           <DrawerContent initialFocus={initialFocus} className={PHONE_DRAWER}>
             <div
               data-event-sheet
-              className="relative flex min-h-0 flex-1 flex-col"
+              className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
             >
-              {children}
+              <PhoneDeck deck={deck}>{children}</PhoneDeck>
             </div>
           </DrawerContent>
         </Drawer>
@@ -121,7 +144,7 @@ export function EventSheetFrame({
     <MobileContext.Provider value={false}>
       <Sheet
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={handleOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
       >
         <style>{LIGHT_VEIL}</style>
@@ -131,9 +154,7 @@ export function EventSheetFrame({
           data-event-sheet
           className={DESKTOP_SHEET}
         >
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            {children}
-          </div>
+          <DesktopDeck deck={deck}>{children}</DesktopDeck>
         </SheetContent>
       </Sheet>
     </MobileContext.Provider>
@@ -179,6 +200,34 @@ export function FrameClose({ className }: { className?: string }) {
     >
       <IconX aria-hidden />
     </Close>
+  )
+}
+
+/** Round back button, the left twin of `FrameClose`: one card back, not out. */
+export function FrameBack({
+  onClick,
+  ref,
+  className,
+}: {
+  onClick: () => void
+  ref?: Ref<HTMLButtonElement>
+  className?: string
+}) {
+  return (
+    <Button
+      ref={ref}
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Voltar"
+      onClick={onClick}
+      className={cn(
+        "size-9 rounded-full text-muted-foreground hover:text-foreground pointer-coarse:size-11",
+        className
+      )}
+    >
+      <IconArrowLeft aria-hidden />
+    </Button>
   )
 }
 

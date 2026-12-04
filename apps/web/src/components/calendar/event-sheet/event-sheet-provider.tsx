@@ -34,11 +34,19 @@ import {
   type FormInitial,
 } from "@/components/calendar/event-sheet/event-form"
 import { EventSheetFrame } from "@/components/calendar/event-sheet/event-sheet-frame"
+import {
+  HISTORY_TITLE_ID,
+  HistoryCard,
+} from "@/components/calendar/event-sheet/history-card"
+import {
+  HistoryContext,
+  useHistoryDeck,
+} from "@/components/calendar/event-sheet/use-history-deck"
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
 import { NO_WRITABLE_CALENDAR } from "@/components/calendar/event-sheet/use-can-create-event"
 import { useCalendars } from "@/lib/calendar/queries"
 import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
-import { useCreateEvent, useUpdateEvent } from "@/lib/calendar/mutations"
+import { useRestoreEvent, useUpdateEvent } from "@/lib/calendar/mutations"
 import type { VisibleEvent } from "@/lib/calendar/types"
 import { apiErrorMessage } from "@/lib/api"
 import { toast } from "@/lib/toast"
@@ -109,13 +117,17 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
 
 export function EventSheetProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars()
-  const { mutateAsync: createEvent } = useCreateEvent()
+  const { mutateAsync: restoreEvent } = useRestoreEvent()
   const { mutateAsync: updateEvent } = useUpdateEvent()
 
   const [open, setOpen] = useState(false)
   const [content, setContent] = useState<Content | null>(null)
   const [live, setLive] = useState<Live>({ draft: null, activeEventId: null })
   const [discardOpen, setDiscardOpen] = useState(false)
+  // The history card dealt over the event: closed whenever the sheet closes
+  // or shows another event.
+  const history = useHistoryDeck()
+  const historyActions = useMemo(() => ({ show: history.show }), [history.show])
   const keepEditingRef = useRef<HTMLButtonElement>(null)
 
   // Read inside the stable actions, so they never change identity.
@@ -128,63 +140,73 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   // keystroke and nothing on screen depends on it.
   const dirtyRef = useRef(false)
 
-  const openCreate = useCallback((partial?: Partial<EventDraft>) => {
-    const draft = resolveDraft(partial)
-    const list = calendarsRef.current ?? []
-    // Safety net for any entry point: nowhere to put an event, nothing opens.
-    if (calendarsRef.current && writableCalendars(list).length === 0) return
-    const calendarId = defaultCalendarId(list, draft.calendarId)
-    dirtyRef.current = false
-    keyRef.current += 1
-    const key = keyRef.current
-    setContent((previous) => ({
-      mode: "create",
-      key,
-      swap: previous !== null,
-      initial: {
-        title: "",
-        description: "",
-        calendarId,
-        schedule: draft,
-        links: [],
-        recurrence: null,
-      },
-    }))
-    // The ghost shows up with the sheet, before the form has mounted.
-    setLive({ draft: { ...draft, calendarId }, activeEventId: null })
-    setOpen(true)
-  }, [])
+  const resetHistory = history.reset
 
-  const openEvent = useCallback((event: VisibleEvent) => {
-    dirtyRef.current = false
-    keyRef.current += 1
-    const key = keyRef.current
-    setContent((previous) => {
-      const swap = previous !== null
-      return event.canEdit
-        ? {
-            mode: "edit",
-            key,
-            swap,
-            event,
-            initial: {
-              title: event.title,
-              description: event.description ?? "",
-              calendarId: event.calendarId,
-              schedule: {
-                start: event.start,
-                end: event.end,
-                allDay: event.allDay,
+  const openCreate = useCallback(
+    (partial?: Partial<EventDraft>) => {
+      const draft = resolveDraft(partial)
+      const list = calendarsRef.current ?? []
+      // Safety net for any entry point: nowhere to put an event, nothing opens.
+      if (calendarsRef.current && writableCalendars(list).length === 0) return
+      const calendarId = defaultCalendarId(list, draft.calendarId)
+      dirtyRef.current = false
+      resetHistory()
+      keyRef.current += 1
+      const key = keyRef.current
+      setContent((previous) => ({
+        mode: "create",
+        key,
+        swap: previous !== null,
+        initial: {
+          title: "",
+          description: "",
+          calendarId,
+          schedule: draft,
+          links: [],
+          recurrence: null,
+        },
+      }))
+      // The ghost shows up with the sheet, before the form has mounted.
+      setLive({ draft: { ...draft, calendarId }, activeEventId: null })
+      setOpen(true)
+    },
+    [resetHistory]
+  )
+
+  const openEvent = useCallback(
+    (event: VisibleEvent) => {
+      dirtyRef.current = false
+      resetHistory()
+      keyRef.current += 1
+      const key = keyRef.current
+      setContent((previous) => {
+        const swap = previous !== null
+        return event.canEdit
+          ? {
+              mode: "edit",
+              key,
+              swap,
+              event,
+              initial: {
+                title: event.title,
+                description: event.description ?? "",
+                calendarId: event.calendarId,
+                schedule: {
+                  start: event.start,
+                  end: event.end,
+                  allDay: event.allDay,
+                },
+                links: event.links,
+                recurrence: event.series?.rule ?? null,
               },
-              links: event.links,
-              recurrence: event.series?.rule ?? null,
-            },
-          }
-        : { mode: "read", key, swap, event }
-    })
-    setLive({ draft: null, activeEventId: event.id })
-    setOpen(true)
-  }, [])
+            }
+          : { mode: "read", key, swap, event }
+      })
+      setLive({ draft: null, activeEventId: event.id })
+      setOpen(true)
+    },
+    [resetHistory]
+  )
 
   const actions = useMemo<Actions>(
     () => ({ openCreate, openEvent }),
@@ -214,16 +236,20 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   }, [close])
 
   /** After the exit animation: only now is the content let go. */
-  const afterToggle = useCallback((next: boolean) => {
-    if (next) return
-    setContent(null)
-    setLive({ draft: null, activeEventId: null })
-    dirtyRef.current = false
-  }, [])
+  const afterToggle = useCallback(
+    (next: boolean) => {
+      if (next) return
+      setContent(null)
+      setLive({ draft: null, activeEventId: null })
+      dirtyRef.current = false
+      resetHistory()
+    },
+    [resetHistory]
+  )
 
-  // "Desfazer" on the deletion toast: a single event is created again, an
-  // occurrence is put back (an edit of just that date, which also clears its
-  // exception).
+  // "Desfazer" on the deletion toast: a single event is restored by id (same
+  // id, author and history), an occurrence is put back (an edit of just that
+  // date, which also clears its exception).
   const restoring = useRef(new WeakSet<DeleteUndo>())
   const restore = useCallback(
     async (undo: DeleteUndo) => {
@@ -232,8 +258,9 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       if (restoring.current.has(undo)) return
       restoring.current.add(undo)
       try {
-        if (undo.kind === "create") await createEvent(undo.input)
-        else {
+        if (undo.kind === "restore") {
+          await restoreEvent({ eventId: undo.eventId })
+        } else {
           await updateEvent({
             ...undo.input,
             id: undo.id,
@@ -250,13 +277,17 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         )
       }
     },
-    [createEvent, updateEvent]
+    [restoreEvent, updateEvent]
   )
 
   const writable = useMemo(
     () => (calendars.data ? writableCalendars(calendars.data) : undefined),
     [calendars.data]
   )
+
+  // Only an existing event has a history to deal.
+  const historyEvent =
+    content && content.mode !== "create" ? content.event : null
 
   const draftColor = useMemo<CalendarColor | null>(() => {
     const id = live.draft?.calendarId
@@ -272,62 +303,83 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         </ColorContext.Provider>
       </LiveContext.Provider>
 
-      <EventSheetFrame
-        open={open}
-        onOpenChange={(next) => {
-          if (!next) requestClose()
-        }}
-        onOpenChangeComplete={afterToggle}
-        initialFocus={(openType) => {
-          // A new event starts at the title. On a phone, an existing one
-          // does not raise the keyboard until asked to.
-          const wantsTitle =
-            content?.mode === "create" ||
-            (content?.mode === "edit" && openType !== "touch")
-          return (wantsTitle && document.getElementById(EVENT_TITLE_ID)) || true
-        }}
-      >
-        {content ? (
-          <div
-            key={content.key}
-            className={
-              content.swap
-                ? "flex min-h-0 flex-1 animate-quiet-fade flex-col"
-                : "flex min-h-0 flex-1 flex-col"
-            }
-          >
-            {content.mode === "read" ? (
-              <EventDetails
-                event={content.event}
-                onClose={close}
-                onRestore={restore}
-              />
-            ) : content.mode === "create" && writable?.length === 0 ? (
-              // Opened while the calendars were still loading, and none takes
-              // events: a form with nowhere to save would be a dead end.
-              <p className="flex flex-1 items-center justify-center p-10 text-center text-sm text-pretty text-muted-foreground">
-                {NO_WRITABLE_CALENDAR}
-              </p>
-            ) : writable ? (
-              <EventForm
-                mode={content.mode}
-                event={content.mode === "edit" ? content.event : undefined}
-                initial={content.initial}
-                calendars={writable}
-                onDraftChange={setDraft}
-                onDirtyChange={setDirty}
-                onClose={close}
-                onRequestClose={requestClose}
-                onRestore={restore}
-              />
-            ) : (
-              <div className="flex flex-1 items-center justify-center p-10">
-                <Spinner aria-hidden />
-              </div>
-            )}
-          </div>
-        ) : null}
-      </EventSheetFrame>
+      <HistoryContext.Provider value={historyActions}>
+        <EventSheetFrame
+          open={open}
+          onOpenChange={(next) => {
+            if (!next) requestClose()
+          }}
+          onOpenChangeComplete={afterToggle}
+          deck={
+            content && historyEvent
+              ? {
+                  open: history.open,
+                  scope: content.key,
+                  labelledBy: HISTORY_TITLE_ID,
+                  onBack: history.back,
+                  card: (
+                    <HistoryCard
+                      event={historyEvent}
+                      open={history.open}
+                      onBack={history.back}
+                    />
+                  ),
+                }
+              : undefined
+          }
+          initialFocus={(openType) => {
+            // A new event starts at the title. On a phone, an existing one
+            // does not raise the keyboard until asked to.
+            const wantsTitle =
+              content?.mode === "create" ||
+              (content?.mode === "edit" && openType !== "touch")
+            return (
+              (wantsTitle && document.getElementById(EVENT_TITLE_ID)) || true
+            )
+          }}
+        >
+          {content ? (
+            <div
+              key={content.key}
+              className={
+                content.swap
+                  ? "flex min-h-0 flex-1 animate-quiet-fade flex-col"
+                  : "flex min-h-0 flex-1 flex-col"
+              }
+            >
+              {content.mode === "read" ? (
+                <EventDetails
+                  event={content.event}
+                  onClose={close}
+                  onRestore={restore}
+                />
+              ) : content.mode === "create" && writable?.length === 0 ? (
+                // Opened while the calendars were still loading, and none takes
+                // events: a form with nowhere to save would be a dead end.
+                <p className="flex flex-1 items-center justify-center p-10 text-center text-sm text-pretty text-muted-foreground">
+                  {NO_WRITABLE_CALENDAR}
+                </p>
+              ) : writable ? (
+                <EventForm
+                  mode={content.mode}
+                  event={content.mode === "edit" ? content.event : undefined}
+                  initial={content.initial}
+                  calendars={writable}
+                  onDraftChange={setDraft}
+                  onDirtyChange={setDirty}
+                  onClose={close}
+                  onRequestClose={requestClose}
+                  onRestore={restore}
+                />
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-10">
+                  <Spinner aria-hidden />
+                </div>
+              )}
+            </div>
+          ) : null}
+        </EventSheetFrame>
+      </HistoryContext.Provider>
 
       <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
         <AlertDialogContent size="sm" initialFocus={keepEditingRef}>

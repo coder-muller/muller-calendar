@@ -9,9 +9,12 @@ import {
 } from "@/lib/calendar/types"
 import { toast } from "@/lib/toast"
 
-/** How a deletion is taken back: a new event, or the occurrence put back. */
+/**
+ * How a deletion is taken back: the event restored by id (same id, author and
+ * history), or the occurrence put back.
+ */
 export type DeleteUndo =
-  | { kind: "create"; input: EventInput }
+  | { kind: "restore"; eventId: string }
   | {
       kind: "occurrence"
       input: EventInput
@@ -34,8 +37,9 @@ const DELETED: Record<SeriesScope, string> = {
 /**
  * Deleting an event: the grid drops it at once (the mutation is optimistic).
  * An occurrence of a series asks which ones go (that dialog is the
- * confirmation). The toast offers "Desfazer" for a single event (created
- * again) and for one occurrence (put back); a wider delete has no undo.
+ * confirmation). The toast offers "Desfazer" for a single event (restored,
+ * history included) and for one occurrence (put back); a wider delete has no
+ * undo.
  */
 export function useDeleteFlow({
   event,
@@ -76,7 +80,7 @@ export function useDeleteFlow({
     }
 
     const undo: DeleteUndo | null = !series
-      ? { kind: "create", input: toEventInput(event) }
+      ? { kind: "restore", eventId: event.eventId }
       : scope === "this"
         ? {
             kind: "occurrence",
