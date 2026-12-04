@@ -1,10 +1,31 @@
-import { and, eq, gt } from "drizzle-orm"
+import { and, asc, eq, gt } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import { invitations, members, organizationRoles } from "../db/schema"
+import {
+  accessOfRole,
+  applyCalendarAccess,
+  assertCanGrantCalendarAccess,
+  calendarAccessCovers,
+  capLevel,
+  levelOn,
+  loadCalendarAccess,
+  loadRoleCalendarData,
+  planCalendarAccess,
+  roleCalendarAccessOf,
+  type CalendarAccess,
+  type RoleCalendarData,
+} from "../calendar/role-access"
+import { CALENDAR_ACCESS_LEVELS, type CalendarColor } from "../calendar/shared"
+import { isCalendarColor } from "../calendar/shared"
+import {
+  calendars,
+  invitations,
+  members,
+  organizationRoles,
+} from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
@@ -39,28 +60,109 @@ const permissionsField = z
     message: `At most ${MAX_PERMISSION_RESOURCES} resources`,
   })
 
+/** Shared calendars are capped per space; one more key is tolerated as noise. */
+const MAX_CALENDAR_ACCESS_KEYS = 101
+const calendarAccessField = z.object({
+  restricted: z.boolean(),
+  levels: z
+    .record(z.string().max(64), z.enum(CALENDAR_ACCESS_LEVELS))
+    .refine((value) => Object.keys(value).length <= MAX_CALENDAR_ACCESS_KEYS, {
+      message: `At most ${MAX_CALENDAR_ACCESS_KEYS} calendars`,
+    }),
+})
+
 const createBody = z.object({
   label: labelField,
   permissions: permissionsField,
+  calendarAccess: calendarAccessField.optional(),
 })
 
 const updateBody = z
   .object({
     label: labelField.optional(),
     permissions: permissionsField.optional(),
+    calendarAccess: calendarAccessField.optional(),
   })
   .refine(
-    (value) => value.label !== undefined || value.permissions !== undefined,
+    (value) =>
+      value.label !== undefined ||
+      value.permissions !== undefined ||
+      value.calendarAccess !== undefined,
     {
       message: "Nothing to update",
     }
   )
 
+type SharedCalendar = {
+  id: string
+  name: string
+  color: CalendarColor
+  kind: "standard" | "holidays"
+}
+
+/**
+ * What the caller's roles can see of calendars, and what each role reaches:
+ * the context every role response is built from.
+ */
+type CalendarContext = {
+  actor: CalendarAccess
+  /** The shared calendars the caller sees: standard ones, then holidays. */
+  visible: SharedCalendar[]
+  visibleIds: ReadonlySet<string>
+  data: RoleCalendarData
+}
+
+async function loadCalendarContext(
+  space: SpaceContext
+): Promise<CalendarContext> {
+  const db = getDb()
+  const [actor, rows, data] = await Promise.all([
+    loadCalendarAccess(db, space),
+    db
+      .select({
+        id: calendars.id,
+        name: calendars.name,
+        color: calendars.color,
+        kind: calendars.kind,
+      })
+      .from(calendars)
+      .where(
+        and(
+          eq(calendars.organizationId, space.organizationId),
+          eq(calendars.visibility, "space")
+        )
+      )
+      .orderBy(asc(calendars.createdAt), asc(calendars.id)),
+    loadRoleCalendarData(db, space.organizationId),
+  ])
+
+  const shared = rows
+    .filter((row) => actor.full || actor.levels.has(row.id))
+    .map((row): SharedCalendar => ({
+      id: row.id,
+      name: row.name,
+      color: isCalendarColor(row.color) ? row.color : "blue",
+      kind: row.kind === "holidays" ? "holidays" : "standard",
+    }))
+  const visible = [
+    ...shared.filter((row) => row.kind === "standard"),
+    ...shared.filter((row) => row.kind === "holidays"),
+  ]
+  return {
+    actor,
+    visible,
+    visibleIds: new Set(visible.map((row) => row.id)),
+    data,
+  }
+}
+
 function summarize(
   role: StoredRole,
   space: SpaceContext,
-  memberCounts: ReadonlyMap<string, number>
+  memberCounts: ReadonlyMap<string, number>,
+  calendarContext: CalendarContext
 ) {
+  const { actor, data, visibleIds } = calendarContext
   return {
     id: role.id,
     role: role.key,
@@ -69,8 +171,13 @@ function summarize(
     isOwner: false,
     isDefault: DEFAULT_ROLE_KEYS.includes(role.key),
     memberCount: memberCounts.get(role.key) ?? 0,
-    // The owner can hand out anything; others only what they hold.
-    assignable: space.isOwner || canGrant(space.permissions, role.permissions),
+    calendarAccess: roleCalendarAccessOf(role, data, visibleIds),
+    // The owner can hand out anything; others only what they hold, calendar
+    // access included.
+    assignable:
+      space.isOwner ||
+      (canGrant(space.permissions, role.permissions) &&
+        calendarAccessCovers(actor, accessOfRole(role.key, role, data))),
   }
 }
 
@@ -124,9 +231,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requireAnyPermission(space)
 
-    const [roles, counts] = await Promise.all([
+    const [roles, counts, calendarContext] = await Promise.all([
       loadRoles(getDb(), space.organizationId),
       countMembersByRole(space.organizationId),
+      loadCalendarContext(space),
     ])
 
     const owner = {
@@ -139,6 +247,7 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       memberCount: counts.get(OWNER_ROLE) ?? 0,
       // Nobody receives the owner role except through the transfer flow.
       assignable: false,
+      calendarAccess: { restricted: false, levels: {} },
     }
 
     return c.json({
@@ -146,9 +255,19 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         owner,
         ...[...roles.values()]
           .toSorted((a, b) => a.label.localeCompare(b.label, "pt-BR"))
-          .map((role) => summarize(role, space, counts)),
+          .map((role) => summarize(role, space, counts, calendarContext)),
       ],
       catalog: PERMISSION_CATALOG,
+      calendars: calendarContext.visible.map((calendar) => ({
+        id: calendar.id,
+        name: calendar.name,
+        color: calendar.color,
+        kind: calendar.kind,
+        myAccess: capLevel(
+          calendar.kind,
+          levelOn(calendarContext.actor, calendar.id) ?? "read"
+        ),
+      })),
     })
   })
 
@@ -162,6 +281,19 @@ export const rolesRoutes = new Hono<SpaceEnv>()
 
     const roles = await loadRoles(getDb(), space.organizationId)
     assertLabelFree(roles, label)
+
+    // Judged before anything is created. Left out means "not restricted",
+    // which only someone who reaches every calendar may hand out.
+    const calendarContext = await loadCalendarContext(space)
+    const plan = planCalendarAccess({
+      actor: calendarContext.actor,
+      visible: calendarContext.visible,
+      next: c.req.valid("json").calendarAccess ?? {
+        restricted: false,
+        levels: {},
+      },
+      currentlyRestricted: true,
+    })
 
     const key = generateRoleKey(label)
     // better-auth enforces the per-space role limit and re-checks ac:create.
@@ -178,9 +310,28 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     const created = (await loadRoles(getDb(), space.organizationId)).get(key)
     if (!created) throw new Error("Role was not created")
 
-    void publishFromRequest(c, space.organizationId, ["space"])
+    // The role exists only now; a failure here leaves it unrestricted, the
+    // same as one created without access, and the request errors out.
+    if (plan.restricted) {
+      await getDb().transaction((tx) =>
+        applyCalendarAccess(tx, space.organizationId, created.id, plan)
+      )
+    }
 
-    return c.json({ role: summarize(created, space, new Map()) })
+    void publishFromRequest(c, space.organizationId, [
+      "space",
+      "calendars",
+      "events",
+    ])
+
+    return c.json({
+      role: summarize(
+        created,
+        space,
+        new Map(),
+        await loadCalendarContext(space)
+      ),
+    })
   })
 
   .patch("/:id", jsonBody(updateBody), async (c) => {
@@ -204,21 +355,40 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       // be a way around the privilege rule.
       assertCanGrant(space, role.permissions)
       if (nextPermissions) assertCanGrant(space, nextPermissions)
+      // A role reaching calendars you cannot is above you too.
+      await assertCanGrantCalendarAccess(getDb(), space, role.key)
     }
     if (body.label !== undefined) assertLabelFree(roles, body.label, role.key)
 
+    const before = await loadCalendarContext(space)
+    const plan = body.calendarAccess
+      ? planCalendarAccess({
+          actor: before.actor,
+          visible: before.visible,
+          next: body.calendarAccess,
+          currentlyRestricted: before.data.restrictedRoleIds.has(role.id),
+        })
+      : undefined
+
     // The key is never sent: renaming it would orphan the members using it.
-    await auth.api.updateOrgRole({
-      headers: c.req.raw.headers,
-      body: {
-        roleId: role.id,
-        organizationId: space.organizationId,
-        data: {
-          ...(nextPermissions ? { permission: nextPermissions } : {}),
-          ...(body.label === undefined ? {} : { label: body.label }),
+    if (nextPermissions || body.label !== undefined) {
+      await auth.api.updateOrgRole({
+        headers: c.req.raw.headers,
+        body: {
+          roleId: role.id,
+          organizationId: space.organizationId,
+          data: {
+            ...(nextPermissions ? { permission: nextPermissions } : {}),
+            ...(body.label === undefined ? {} : { label: body.label }),
+          },
         },
-      },
-    })
+      })
+    }
+    if (plan) {
+      await getDb().transaction((tx) =>
+        applyCalendarAccess(tx, space.organizationId, role.id, plan)
+      )
+    }
 
     const updated = (await loadRoles(getDb(), space.organizationId)).get(
       role.key
@@ -231,8 +401,11 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       "calendars",
       "events",
     ])
-    const counts = await countMembersByRole(space.organizationId)
-    return c.json({ role: summarize(updated, space, counts) })
+    const [counts, calendarContext] = await Promise.all([
+      countMembersByRole(space.organizationId),
+      loadCalendarContext(space),
+    ])
+    return c.json({ role: summarize(updated, space, counts, calendarContext) })
   })
 
   .delete("/:id", async (c) => {
@@ -248,7 +421,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     if (DEFAULT_ROLE_KEYS.includes(role.key)) {
       throw new ApiError(409, "ROLE_DEFAULT", "Default roles cannot be deleted")
     }
-    if (!space.isOwner) assertCanGrant(space, role.permissions)
+    if (!space.isOwner) {
+      assertCanGrant(space, role.permissions)
+      await assertCanGrantCalendarAccess(getDb(), space, role.key)
+    }
 
     // One transaction under a row lock: the in-use count and the delete see
     // the same state, and a member being moved to this role (which takes a

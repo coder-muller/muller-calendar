@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm"
 
 import { deletePrivateCalendars } from "../calendar/db"
+import { assertCanGrantCalendarAccess } from "../calendar/role-access"
 import { members, organizationRoles } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { assertCanGrant, requirePermission, type SpaceContext } from "./context"
@@ -97,6 +98,8 @@ export async function changeMemberRole(
     // Neither hand out more than you hold, nor touch someone above you.
     assertCanGrant(fresh, next.permissions)
     assertCanGrant(fresh, permissionsFor(target.role, roles))
+    await assertCanGrantCalendarAccess(tx, fresh, next.key)
+    await assertCanGrantCalendarAccess(tx, fresh, target.role)
   }
 
   // Shared lock: a concurrent role delete waits for this change to commit and
@@ -143,6 +146,7 @@ export async function removeMember(
   }
   if (!fresh.isOwner) {
     assertCanGrant(fresh, permissionsFor(target.role, roles))
+    await assertCanGrantCalendarAccess(tx, fresh, target.role)
   }
 
   await tx.delete(members).where(eq(members.id, target.id))

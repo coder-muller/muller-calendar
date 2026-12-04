@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 
 import type { RolePermissions } from "../spaces/shared"
 import {
+  calendarLevel,
   canCreateCalendar,
+  canCreateEventIn,
   canDeleteCalendar,
   canDeleteEvent,
   canEditCalendar,
@@ -10,10 +12,22 @@ import {
   canSeeCalendar,
   type CalendarRow,
 } from "./access"
+import type { CalendarAccess } from "./role-access"
 
-const me = (permissions: RolePermissions = {}) => ({
+const me = (
+  permissions: RolePermissions = {},
+  access: CalendarAccess = { full: true }
+) => ({
   userId: "me",
   permissions,
+  access,
+})
+
+const restricted = (
+  levels: Record<string, "write" | "read">
+): CalendarAccess => ({
+  full: false,
+  levels: new Map(Object.entries(levels)),
 })
 
 const shared: CalendarRow = {
@@ -85,5 +99,55 @@ describe("event access", () => {
   test("in my private calendar I always may", () => {
     expect(canEditEvent(mine, { createdBy: "me" }, me())).toBe(true)
     expect(canDeleteEvent(mine, { createdBy: "me" }, me())).toBe(true)
+  })
+})
+
+const holidays: CalendarRow = {
+  id: "h1",
+  visibility: "space",
+  ownerId: null,
+  createdBy: null,
+  kind: "holidays",
+}
+
+describe("restricted calendar access", () => {
+  const writer = me({}, restricted({ c1: "write" }))
+  const reader = me({}, restricted({ c1: "read", h1: "write" }))
+  const nothing = me({}, restricted({}))
+
+  test("a shared calendar is seen only where a level exists", () => {
+    expect(canSeeCalendar(shared, writer)).toBe(true)
+    expect(canSeeCalendar(shared, nothing)).toBe(false)
+    expect(canSeeCalendar({ ...shared, id: "c9" }, writer)).toBe(false)
+  })
+
+  test("private calendars ignore restrictions", () => {
+    expect(calendarLevel(mine, nothing)).toBe("write")
+    expect(canSeeCalendar(theirs, writer)).toBe(false)
+    expect(canEditEvent(mine, { createdBy: "me" }, nothing)).toBe(true)
+  })
+
+  test("holidays reach at most read", () => {
+    expect(calendarLevel(holidays, reader)).toBe("read")
+    expect(canCreateEventIn(holidays, me())).toBe(false)
+  })
+
+  test("creating needs write on the calendar", () => {
+    expect(canCreateEventIn(shared, writer)).toBe(true)
+    expect(canCreateEventIn(shared, reader)).toBe(false)
+    expect(canCreateEventIn(shared, nothing)).toBe(false)
+    expect(canCreateEventIn(mine, nothing)).toBe(true)
+    expect(canCreateEventIn(theirs, me())).toBe(false)
+  })
+
+  test("read-only is read-only, even for the author or event permission", () => {
+    const perms: RolePermissions = { event: ["update", "delete"] }
+    const author = me(perms, restricted({ c1: "read" }))
+    expect(canEditEvent(shared, { createdBy: "me" }, author)).toBe(false)
+    expect(canDeleteEvent(shared, { createdBy: "me" }, author)).toBe(false)
+    const writes = me(perms, restricted({ c1: "write" }))
+    expect(canEditEvent(shared, { createdBy: "other" }, writes)).toBe(true)
+    expect(canDeleteEvent(shared, { createdBy: "other" }, writes)).toBe(true)
+    expect(canEditEvent(shared, { createdBy: "other" }, nothing)).toBe(false)
   })
 })

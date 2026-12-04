@@ -10,6 +10,7 @@ import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
+import { assertCanGrantCalendarAccess } from "../calendar/role-access"
 import { assertCanGrant, requirePermission, type SpaceEnv } from "./context"
 import {
   INVITE_EMAILS_PER_USER_WINDOW,
@@ -82,7 +83,10 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     const roles = await loadRoles(db, space.organizationId)
     const target = roles.get(role)
     if (!target) throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
-    if (!space.isOwner) assertCanGrant(space, target.permissions)
+    if (!space.isOwner) {
+      assertCanGrant(space, target.permissions)
+      await assertCanGrantCalendarAccess(db, space, target.key)
+    }
 
     const normalized = normalizeEmails(emails)
     const valid = normalized.filter(isValidEmail)
@@ -249,6 +253,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!space.isOwner) {
       const roles = await loadRoles(getDb(), space.organizationId)
       assertCanGrant(space, permissionsFor(invitation.role, roles))
+      await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
     }
 
     // Cooldown and daily cap are judged and recorded under one lock, so two
@@ -313,6 +318,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!space.isOwner) {
       const roles = await loadRoles(getDb(), space.organizationId)
       assertCanGrant(space, permissionsFor(invitation.role, roles))
+      await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
     }
 
     await auth.api.cancelInvitation({
