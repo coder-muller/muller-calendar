@@ -351,6 +351,14 @@ export async function applyCalendarAccess(
   roleId: string,
   plan: CalendarAccessPlan
 ) {
+  // Concurrent saves of one role take turns: otherwise their deletes and
+  // inserts interleave into merged grants or a primary key violation.
+  await tx
+    .select({ id: organizationRoles.id })
+    .from(organizationRoles)
+    .where(eq(organizationRoles.id, roleId))
+    .for("update")
+
   if (plan.restricted) {
     await tx
       .insert(roleCalendarRestrictions)

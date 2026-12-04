@@ -258,6 +258,8 @@ export const rolesRoutes = new Hono<SpaceEnv>()
           .map((role) => summarize(role, space, counts, calendarContext)),
       ],
       catalog: PERMISSION_CATALOG,
+      // The caller's own reach, so the web need not re-derive it from roles.
+      calendarAccessFull: calendarContext.actor.full,
       calendars: calendarContext.visible.map((calendar) => ({
         id: calendar.id,
         name: calendar.name,
@@ -310,12 +312,24 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     const created = (await loadRoles(getDb(), space.organizationId)).get(key)
     if (!created) throw new Error("Role was not created")
 
-    // The role exists only now; a failure here leaves it unrestricted, the
-    // same as one created without access, and the request errors out.
+    // The role exists only now; if its restriction cannot be written it must
+    // not survive unrestricted (fail-open), so it is removed again.
     if (plan.restricted) {
-      await getDb().transaction((tx) =>
-        applyCalendarAccess(tx, space.organizationId, created.id, plan)
-      )
+      try {
+        await getDb().transaction((tx) =>
+          applyCalendarAccess(tx, space.organizationId, created.id, plan)
+        )
+      } catch (error) {
+        await getDb()
+          .delete(organizationRoles)
+          .where(
+            and(
+              eq(organizationRoles.id, created.id),
+              eq(organizationRoles.organizationId, space.organizationId)
+            )
+          )
+        throw error
+      }
     }
 
     void publishFromRequest(c, space.organizationId, [
@@ -370,6 +384,14 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         })
       : undefined
 
+    // Applied first: if it fails, permissions have not changed yet, so a
+    // restriction is never left un-applied next to new permissions.
+    if (plan) {
+      await getDb().transaction((tx) =>
+        applyCalendarAccess(tx, space.organizationId, role.id, plan)
+      )
+    }
+
     // The key is never sent: renaming it would orphan the members using it.
     if (nextPermissions || body.label !== undefined) {
       await auth.api.updateOrgRole({
@@ -383,11 +405,6 @@ export const rolesRoutes = new Hono<SpaceEnv>()
           },
         },
       })
-    }
-    if (plan) {
-      await getDb().transaction((tx) =>
-        applyCalendarAccess(tx, space.organizationId, role.id, plan)
-      )
     }
 
     const updated = (await loadRoles(getDb(), space.organizationId)).get(
