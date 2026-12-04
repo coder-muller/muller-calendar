@@ -53,10 +53,10 @@ export type PasskeyErrorKind = "cancelled" | "unsupported" | "failed"
 /**
  * Codes better-auth's client puts on `{ error }` when the browser ceremony
  * ends without a credential: the person dismissed the prompt, it timed out,
- * or another ceremony replaced it. The original DOMException is lost there.
+ * or another ceremony replaced it. `AUTH_CANCELLED` is not here: the client
+ * also uses it for non-WebAuthn throws and a failed verify request.
  */
 const CANCELLED_CODES = new Set([
-  "AUTH_CANCELLED",
   "ERROR_CEREMONY_ABORTED",
   "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY",
 ])

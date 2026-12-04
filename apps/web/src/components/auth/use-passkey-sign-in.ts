@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { WebAuthnAbortService } from "@simplewebauthn/browser"
 
-import { useFinishSignIn } from "@/components/auth/use-finish-sign-in"
+import { useFinishSignInOrReload } from "@/components/auth/use-finish-sign-in"
 import { authClient } from "@/lib/auth/client"
 import {
   passkeyErrorKind,
@@ -20,7 +20,7 @@ export type PasskeyOutcome = "signed-in" | "cancelled" | "failed"
  * Leaving the step ends a prompt that is still open.
  */
 export function usePasskeySignIn() {
-  const finish = useFinishSignIn()
+  const finish = useFinishSignInOrReload()
   const [pending, setPending] = useState(false)
   const mounted = useRef(true)
 
@@ -33,6 +33,8 @@ export function usePasskeySignIn() {
   }, [])
 
   const signIn = useCallback(async (): Promise<PasskeyOutcome> => {
+    // A pending autofill ceremony must not also finish while this one runs.
+    WebAuthnAbortService.cancelCeremony()
     setPending(true)
     let outcome: PasskeyOutcome = "failed"
 
@@ -67,7 +69,7 @@ export function usePasskeySignIn() {
  * caller asks for `rearm()` once that one is over.
  */
 export function usePasskeyAutofill() {
-  const finish = useFinishSignIn()
+  const finish = useFinishSignInOrReload()
   const [round, setRound] = useState(0)
 
   useEffect(() => {
