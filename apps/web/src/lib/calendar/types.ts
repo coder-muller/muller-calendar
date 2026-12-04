@@ -48,6 +48,15 @@ type EventSeries = Omit<WireSeries, "occurrence"> & {
   occurrence: Date
 }
 
+/** When an event happens, as the API sends it. */
+export type WireTimes = {
+  allDay: boolean
+  /** ISO instant, or "YYYY-MM-DD" for all-day events. */
+  start: string
+  /** ISO instant (exclusive), or the LAST day "YYYY-MM-DD" (inclusive). */
+  end: string
+}
+
 /** An event as the API sends it. */
 export type WireEvent = {
   /** Unique per occurrence: the key for the screens and the cache. */
@@ -131,19 +140,23 @@ function formatLocalDay(date: Date, addDays = 0): string {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * `WireTimes` in the convention of the screens (see `CalendarEvent`): an
+ * all-day span starts at local midnight and ends at local midnight of the
+ * day AFTER its last day.
+ */
+export function parseTimes(wire: WireTimes): { start: Date; end: Date } {
+  return wire.allDay
+    ? { start: parseLocalDay(wire.start), end: parseLocalDay(wire.end, 1) }
+    : { start: new Date(wire.start), end: new Date(wire.end) }
+}
+
 export function parseEvent(wire: WireEvent): CalendarEvent {
-  const { start, end, series, ...rest } = wire
+  const { start: _start, end: _end, series, ...rest } = wire
   const parsed = series
     ? { ...series, occurrence: new Date(series.occurrence) }
     : null
-  return wire.allDay
-    ? {
-        ...rest,
-        series: parsed,
-        start: parseLocalDay(start),
-        end: parseLocalDay(end, 1),
-      }
-    : { ...rest, series: parsed, start: new Date(start), end: new Date(end) }
+  return { ...rest, series: parsed, ...parseTimes(wire) }
 }
 
 /** Everything needed to create the event again, or to put it back as it was. */
