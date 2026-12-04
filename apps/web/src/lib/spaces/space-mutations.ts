@@ -5,7 +5,7 @@ import { api, unwrap, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { queryKeys } from "@/lib/query-keys"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
-import type { TransferAfter } from "@/lib/spaces/types"
+import type { ConfirmationProof, TransferAfter } from "@/lib/spaces/types"
 
 /**
  * better-auth requires a slug; the server only fills it in when absent, so we
@@ -137,12 +137,12 @@ export function useLeaveSpace() {
   })
 }
 
-/** Deletes the active space (owner only), after the e-mailed code. */
+/** Deletes the active space (owner only), after the e-mailed code or a passkey. */
 export function useDeleteSpace() {
   const refresh = useRefreshSpaces()
 
   return useMutation({
-    mutationFn: async (input: { confirmName: string; code: string }) => {
+    mutationFn: async (input: { confirmName: string } & ConfirmationProof) => {
       const result = await unwrap(
         api.api.spaces.current.$delete({ json: input })
       )
@@ -159,18 +159,19 @@ export function useDeleteSpace() {
 }
 
 /**
- * Hands the active space to another member, after the e-mailed code. `after`
+ * Hands the active space to another member, after the e-mailed code or a passkey. `after`
  * says what happens to me: keep a role, or leave.
  */
 export function useTransferOwnership() {
   const refresh = useRefreshSpaces()
 
   return useMutation({
-    mutationFn: async (input: {
-      memberId: string
-      after: TransferAfter
-      code: string
-    }) => {
+    mutationFn: async (
+      input: {
+        memberId: string
+        after: TransferAfter
+      } & ConfirmationProof
+    ) => {
       const result = await unwrap(
         api.api.spaces["transfer-ownership"].$post({ json: input })
       )

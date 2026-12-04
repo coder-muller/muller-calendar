@@ -1,4 +1,5 @@
 import type { PermissionCatalogEntry } from "api/spaces-shared"
+import type { AuthenticationResponseJSON } from "@simplewebauthn/browser"
 
 /** Per resource, the actions a role allows (the shape the API sends). */
 export type PermissionMap = Record<string, string[]>
@@ -92,6 +93,18 @@ export type ConfirmationAction =
   | "delete-space"
   | "transfer-ownership"
   | "add-passkey"
+
+/**
+ * The same shape with type aliases instead of interfaces, so it is accepted
+ * where the API's schema expects an object with free keys (an interface has
+ * no implicit index signature).
+ */
+type PlainJSON<T> = T extends object ? { [K in keyof T]: PlainJSON<T[K]> } : T
+
+/** What proves it is me on a destructive action: the e-mailed code or a passkey. */
+export type ConfirmationProof =
+  | { code: string }
+  | { passkey: PlainJSON<AuthenticationResponseJSON> }
 
 export type OwnedSpace = {
   id: string

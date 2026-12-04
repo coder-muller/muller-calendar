@@ -233,8 +233,8 @@ export function DangerSection() {
                 }
               : undefined
           }
-          onConfirm={({ code }) =>
-            deleteAccount.mutateAsync({ plan: snapshot.plan, code })
+          onConfirm={({ proof }) =>
+            deleteAccount.mutateAsync({ plan: snapshot.plan, ...proof })
           }
         >
           <Outcomes snapshot={snapshot} />

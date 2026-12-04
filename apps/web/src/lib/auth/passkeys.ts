@@ -141,12 +141,3 @@ export async function promptPasskey(
 
   return { passkey }
 }
-
-/** Both steps at once, for callers that do not prefetch. */
-export async function requestPasskeyProof(
-  action: ConfirmationAction
-): Promise<{ passkey: AuthenticationResponseJSON }> {
-  const { options } = await fetchPasskeyChallenge(action)
-
-  return promptPasskey(options)
-}
