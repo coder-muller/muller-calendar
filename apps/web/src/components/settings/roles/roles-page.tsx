@@ -26,10 +26,23 @@ import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 import { useCan, useCurrentSpace, useSpaceRoles } from "@/lib/spaces/queries"
-import type { SpaceRole } from "@/lib/spaces/types"
+import type { CurrentSpace, SpaceRole } from "@/lib/spaces/types"
 
 /** What the panel is showing: a new role, or one role by its key. */
 type Selection = { kind: "create" } | { kind: "edit"; key: string }
+
+/**
+ * Full calendar access is only handed out by someone who has it: the owner,
+ * anyone who manages calendars, or a role that is not restricted.
+ */
+function reachesAllCalendars(
+  me: CurrentSpace["me"],
+  roles: readonly SpaceRole[]
+): boolean {
+  if (me.isOwner || (me.permissions.calendar?.length ?? 0) > 0) return true
+  const mine = roles.find((role) => role.role === me.role)
+  return mine ? !mine.calendarAccess.restricted : false
+}
 
 export function RolesPage() {
   const current = useCurrentSpace()
@@ -177,6 +190,8 @@ export function RolesPage() {
           target={target}
           open={open}
           catalog={data.catalog}
+          calendars={data.calendars}
+          canGrantAllCalendars={reachesAllCalendars(me, data.roles)}
           me={me}
           onClose={() => setOpen(false)}
           onDeleted={() => {

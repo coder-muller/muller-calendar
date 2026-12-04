@@ -4,6 +4,7 @@ import { api, unwrap } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import type { PermissionMap } from "@/lib/spaces/types"
+import type { RoleCalendarAccess } from "api/spaces-shared"
 
 /** A role change can alter labels in the members list and my own rights. */
 function useInvalidateRoles() {
@@ -26,8 +27,11 @@ export function useCreateRole() {
   const invalidate = useInvalidateRoles()
 
   return useMutation({
-    mutationFn: async (input: { label: string; permissions: PermissionMap }) =>
-      (await unwrap(api.api.spaces.roles.$post({ json: input }))).role,
+    mutationFn: async (input: {
+      label: string
+      permissions: PermissionMap
+      calendarAccess: RoleCalendarAccess
+    }) => (await unwrap(api.api.spaces.roles.$post({ json: input }))).role,
     onSuccess: () => invalidate(),
   })
 }
@@ -41,6 +45,7 @@ export function useUpdateRole() {
       id: string
       label?: string
       permissions?: PermissionMap
+      calendarAccess?: RoleCalendarAccess
     }) => {
       const { id, ...json } = input
       return unwrap(api.api.spaces.roles[":id"].$patch({ param: { id }, json }))

@@ -1,4 +1,8 @@
-import type { PermissionCatalogEntry } from "api/spaces-shared"
+import type { CalendarAccessLevel, CalendarColor } from "api/calendar-shared"
+import type {
+  PermissionCatalogEntry,
+  RoleCalendarAccess,
+} from "api/spaces-shared"
 
 /** Per resource, the actions a role allows (the shape the API sends). */
 export type PermissionMap = Record<string, string[]>
@@ -65,12 +69,26 @@ export type SpaceRole = {
   memberCount: number
   /** Whether I may invite with, assign or put someone in this role. */
   assignable: boolean
+  /** Which shared calendars the role reaches (only those I can see). */
+  calendarAccess: RoleCalendarAccess
+}
+
+/** A shared calendar I can see, as the roles screen lists it. */
+export type RoleCalendar = {
+  id: string
+  name: string
+  color: CalendarColor
+  kind: "standard" | "holidays"
+  /** My own level on it: the most I may grant. */
+  myAccess: CalendarAccessLevel
 }
 
 /** `GET /api/spaces/roles`. */
 export type SpaceRoles = {
   roles: SpaceRole[]
   catalog: readonly PermissionCatalogEntry[]
+  /** The shared calendars I can see, standard ones first, holidays last. */
+  calendars: RoleCalendar[]
 }
 
 export type InviteStatus =
