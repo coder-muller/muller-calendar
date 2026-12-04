@@ -1,3 +1,4 @@
+import { sanitizePasskeyName } from "../auth/passkey-name"
 import { APP_NAME, emailPage, escapeHtml, INK, MUTED } from "./layout"
 
 export const PASSKEY_ADDED_SUBJECT = "Um passkey foi adicionado à sua conta"
@@ -33,7 +34,7 @@ export function passkeyAddedText({
     "Passkey adicionado",
     lead(),
     "",
-    `Nome: ${name}`,
+    `Nome: ${sanitizePasskeyName(name)}`,
     `Data: ${formatPasskeyAddedAt(addedAt)}`,
     "",
     WARNING,

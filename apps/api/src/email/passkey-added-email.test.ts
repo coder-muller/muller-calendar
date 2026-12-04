@@ -26,6 +26,12 @@ describe("passkey added notice", () => {
     }
   })
 
+  test("keeps control characters out of the plain-text name", () => {
+    const text = passkeyAddedText({ name: "Mac\r\nBcc: x@y.z", addedAt })
+    expect(text).toContain("Nome: Mac  Bcc: x@y.z\n")
+    expect(text).not.toContain("\r")
+  })
+
   test("formats the date in Brasília time", () => {
     expect(formatPasskeyAddedAt(addedAt)).toContain("12:30")
   })

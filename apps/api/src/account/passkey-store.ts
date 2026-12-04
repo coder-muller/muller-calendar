@@ -140,18 +140,23 @@ async function consumePasskeyConfirmation({
       return false
     }
 
-    // Scoped to the user: another person's credential never confirms this.
-    const [passkey] = await tx
-      .select()
-      .from(passkeys)
-      .where(
-        and(eq(passkeys.credentialID, response.id), eq(passkeys.userId, userId))
-      )
-      .limit(1)
-      .for("update")
-    if (!passkey) return false
-
+    // Everything below is contained, so the challenge delete above always
+    // commits even when the lookup or the verification fails.
     try {
+      // Scoped to the user: another person's credential never confirms this.
+      const [passkey] = await tx
+        .select()
+        .from(passkeys)
+        .where(
+          and(
+            eq(passkeys.credentialID, response.id),
+            eq(passkeys.userId, userId)
+          )
+        )
+        .limit(1)
+        .for("update")
+      if (!passkey) return false
+
       const result = await verifyAuthenticationResponse({
         response,
         expectedChallenge: row.value,

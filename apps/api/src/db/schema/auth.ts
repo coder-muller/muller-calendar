@@ -108,7 +108,7 @@ export const passkeys = pgTable(
   },
   (table) => [
     index("passkeys_userId_idx").on(table.userId),
-    index("passkeys_credentialID_idx").on(table.credentialID),
+    uniqueIndex("passkeys_credentialID_idx").on(table.credentialID),
   ]
 )
 

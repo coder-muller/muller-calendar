@@ -2,10 +2,22 @@ import { APIError, getSessionFromCtx } from "better-auth/api"
 
 import { deletePasskeyGrant, hasPasskeyGrant } from "../account/passkey-store"
 import { sendPasskeyAddedEmail } from "../email/send-passkey-added-email"
+import { isValidPasskeyName } from "./passkey-name"
 
 export const PASSKEY_REGISTER_OPTIONS_PATH =
   "/passkey/generate-register-options"
 export const PASSKEY_VERIFY_REGISTRATION_PATH = "/passkey/verify-registration"
+export const PASSKEY_UPDATE_PATH = "/passkey/update-passkey"
+
+/** Rejects a passkey name the notice email should never carry. */
+export function requireValidPasskeyName(name: unknown) {
+  if (typeof name === "string" && !isValidPasskeyName(name)) {
+    throw APIError.from("BAD_REQUEST", {
+      code: "INVALID_PASSKEY_NAME",
+      message: "The passkey name is too long or has control characters",
+    })
+  }
+}
 
 type HookContext = Parameters<typeof getSessionFromCtx>[0]
 
@@ -51,7 +63,12 @@ export async function finishPasskeyRegistration(
     return
   }
 
-  await deletePasskeyGrant(pending.sessionId)
+  try {
+    await deletePasskeyGrant(pending.sessionId)
+  } catch (error) {
+    // The passkey is already stored; the grant expires on its own.
+    console.error("[auth] could not delete the passkey grant", error)
+  }
 
   const name =
     "name" in returned && typeof returned.name === "string" && returned.name

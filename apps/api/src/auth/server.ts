@@ -48,8 +48,10 @@ import {
 import {
   finishPasskeyRegistration,
   PASSKEY_REGISTER_OPTIONS_PATH,
+  PASSKEY_UPDATE_PATH,
   PASSKEY_VERIFY_REGISTRATION_PATH,
   requirePasskeyGrant,
+  requireValidPasskeyName,
 } from "./passkey-hooks"
 import { relyingParty } from "../account/passkey-confirmation"
 import {
@@ -237,7 +239,15 @@ function createAuth() {
           ctx.path === PASSKEY_REGISTER_OPTIONS_PATH ||
           ctx.path === PASSKEY_VERIFY_REGISTRATION_PATH
         ) {
+          if (ctx.path === PASSKEY_VERIFY_REGISTRATION_PATH) {
+            requireValidPasskeyName(record?.name)
+          }
           await requirePasskeyGrant(ctx)
+          return undefined
+        }
+
+        if (ctx.path === PASSKEY_UPDATE_PATH) {
+          requireValidPasskeyName(record?.name)
           return undefined
         }
 
