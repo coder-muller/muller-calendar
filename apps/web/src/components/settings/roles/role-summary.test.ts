@@ -96,7 +96,7 @@ describe("summarizePermissions with calendars", () => {
         },
         []
       )
-    ).toBe("Só acesso, não vê calendários")
+    ).toBe("Não vê calendários")
     expect(
       summarizePermissions(
         {
@@ -106,7 +106,7 @@ describe("summarizePermissions with calendars", () => {
         },
         []
       )
-    ).toBe("Só acesso, vê 1 calendário")
+    ).toBe("Vê 1 calendário")
   })
 
   test("a calendar manager is never restricted", () => {

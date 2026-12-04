@@ -101,7 +101,7 @@ export function summarizePermissions(
   const calendars = calendarPhrase(role)
   const granted = new Set(toKeys(role.permissions, catalog))
   if (granted.size === 0) {
-    return calendars ? `Só acesso, ${calendars}` : "Só acesso"
+    return calendars ? sentence([calendars]) : "Só acesso"
   }
 
   const all = catalog.flatMap((entry) =>

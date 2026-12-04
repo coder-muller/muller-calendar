@@ -105,7 +105,10 @@ export function CalendarAccessSection({
     : levels.filter((level) => level !== "hidden").length
   const hint = locked ? LOCKED_HINT : canOpenAll ? null : CANNOT_OPEN_HINT
   const switchDisabled = disabled || locked || (!canOpenAll && !all)
-  const limited = calendars.some((calendar) => calendar.myAccess === "read")
+  // Holidays are read-only for everyone, so they never count as a limit.
+  const limited = calendars.some(
+    (calendar) => calendar.kind === "standard" && calendar.myAccess === "read"
+  )
 
   function toggleAll(next: boolean) {
     if (next) {
