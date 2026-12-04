@@ -18,9 +18,11 @@ import {
 } from "./access"
 import {
   diffEvent,
+  findRestorable,
   listActivity,
   purgeOrphans,
   recordActivity,
+  rowOfSnapshot,
   snapshotOf,
 } from "./activity"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
@@ -685,5 +687,66 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const found = await findEvent(db, organizationId, c.req.param("id"), viewer)
     return c.json({
       activity: await listActivity(db, organizationId, found.event.id, viewer),
+    })
+  })
+
+  // Undo of deleting a single event: same id, author, creation time and
+  // history. Only within the restore window, and only for what the viewer
+  // could edit today (the calendar may have changed since).
+  .post("/:id/restore", async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = await loadViewer(c)
+    const eventId = c.req.param("id")
+
+    const restored = await getDb().transaction(async (tx) => {
+      const snapshot = await findRestorable(tx, organizationId, eventId)
+      if (!snapshot) throw new ApiError(404, "NOT_FOUND", "Event not found")
+
+      const calendar = await findVisibleCalendar(
+        tx,
+        organizationId,
+        snapshot.calendarId,
+        viewer
+      )
+      assertWritable(calendar)
+      if (!canEditEvent(calendar, snapshot, viewer)) {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
+
+      const [row] = await tx
+        .insert(events)
+        .values({ ...rowOfSnapshot(snapshot), id: eventId })
+        .onConflictDoNothing()
+        .returning(eventColumns)
+      if (!row) {
+        throw new ApiError(
+          409,
+          "ALREADY_RESTORED",
+          "This event already exists again"
+        )
+      }
+      await recordActivity(tx, {
+        organizationId,
+        eventId,
+        actorId: viewer.userId,
+        action: "restored",
+      })
+      return { row, calendar }
+    })
+
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["events"],
+      audienceOf(restored.calendar)
+    )
+    return c.json({
+      event: toDto(
+        restored.row,
+        await findAuthor(restored.row.createdBy),
+        restored.calendar,
+        viewer,
+        seriesOfRow(restored.row)
+      ),
     })
   })
