@@ -134,11 +134,11 @@ export function TransferSection({ spaceName }: { spaceName: string }) {
                 : "Você continua no espaço, mas deixa de ter a propriedade. Só quem assumir a propriedade pode desfazer isso."
           }
           confirmLabel="Transferir propriedade"
-          onConfirm={async ({ code }) => {
+          onConfirm={async ({ proof }) => {
             const result = await transfer.mutateAsync({
               memberId: choice.member.id,
               after: choice.after,
-              code,
+              ...proof,
             })
             toast.success(
               result.left

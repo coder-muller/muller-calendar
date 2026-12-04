@@ -9,6 +9,7 @@ import {
   members,
   organizationRoles,
   organizations,
+  sessions,
   users,
   verifications,
 } from "../db/schema"
@@ -18,17 +19,24 @@ import { jsonBody } from "../http/validate"
 import type { Executor } from "../spaces/db"
 import { hasOwnerRole } from "../spaces/permissions"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
-import { CONFIRMATION_CODE_LENGTH } from "../spaces/shared"
 import { clearBuckets } from "../send-events"
 import {
   CONFIRMATION_ACTIONS,
   confirmationIdentifier,
 } from "./confirmation-code"
+import { confirmationBucket, issueConfirmationCode } from "./confirmation-store"
 import {
-  confirmationBucket,
-  consumeConfirmationCode,
-  issueConfirmationCode,
-} from "./confirmation-store"
+  createPasskeyGrant,
+  consumeConfirmation,
+  issuePasskeyChallenge,
+} from "./passkey-store"
+import {
+  passkeyChallengeBucket,
+  passkeyChallengeIdentifier,
+  passkeyGrantIdentifier,
+  proofOf,
+  withProof,
+} from "./passkey-confirmation"
 import {
   mapUserInvitations,
   roleLabelKey,
@@ -39,7 +47,7 @@ const MAX_PLAN_ITEMS = 100
 
 const codeBody = z.object({ action: z.enum(CONFIRMATION_ACTIONS) })
 
-const deleteAccountBody = z.object({
+const deleteAccountBody = withProof({
   plan: z
     .array(
       z.discriminatedUnion("action", [
@@ -55,11 +63,10 @@ const deleteAccountBody = z.object({
       ])
     )
     .max(MAX_PLAN_ITEMS),
-  code: z
-    .string()
-    .trim()
-    .regex(new RegExp(`^\\d{${CONFIRMATION_CODE_LENGTH}}$`)),
 })
+
+/** Proof of "add-passkey": the emailed code, or a passkey already on file. */
+const passkeyGrantBody = withProof({})
 
 /** Spaces where the user is an owner; `lock` serializes against transfers. */
 async function ownedMemberships(
@@ -93,6 +100,33 @@ export const accountRoutes = new Hono<SessionEnv>()
       action,
     })
     return c.json(result)
+  })
+
+  /**
+   * Asks the user's passkeys to confirm `action`: the options go to
+   * `startAuthentication`, and the signed result comes back as the `passkey`
+   * proof of the action itself.
+   */
+  .post("/passkey-challenge", jsonBody(codeBody), async (c) => {
+    const { action } = c.req.valid("json")
+    const options = await issuePasskeyChallenge({
+      userId: c.var.user.id,
+      action,
+    })
+    return c.json({ options })
+  })
+
+  /**
+   * Confirms "add-passkey" and lets THIS session register one passkey for a
+   * few minutes (the better-auth hooks check the grant).
+   */
+  .post("/passkey-grant", jsonBody(passkeyGrantBody), async (c) => {
+    await consumeConfirmation({
+      userId: c.var.user.id,
+      action: "add-passkey",
+      proof: proofOf(c.req.valid("json")),
+    })
+    return c.json(await createPasskeyGrant(c.var.session.id))
   })
 
   /** The signed-in user's pending, unexpired invitations (the inbox). */
@@ -206,7 +240,7 @@ export const accountRoutes = new Hono<SessionEnv>()
 
   .delete("/", jsonBody(deleteAccountBody), async (c) => {
     const userId = c.var.user.id
-    const { plan, code } = c.req.valid("json")
+    const { plan, ...proofFields } = c.req.valid("json")
     const db = getDb()
 
     // Validate the whole plan before spending the code.
@@ -247,7 +281,11 @@ export const accountRoutes = new Hono<SessionEnv>()
       }
     }
 
-    await consumeConfirmationCode({ userId, action: "delete-account", code })
+    await consumeConfirmation({
+      userId,
+      action: "delete-account",
+      proof: proofOf(proofFields),
+    })
 
     await db.transaction(async (tx) => {
       // Re-read under lock: a transfer to this user while the request ran
@@ -276,20 +314,30 @@ export const accountRoutes = new Hono<SessionEnv>()
       }
 
       // Exact identifiers: a LIKE pattern would treat `%` and `_` in an id as
-      // wildcards and could delete another user's codes.
-      await tx.delete(verifications).where(
-        inArray(
-          verifications.identifier,
-          CONFIRMATION_ACTIONS.map((action) =>
-            confirmationIdentifier(action, userId)
-          )
+      // wildcards and could delete another user's codes. Grants are per
+      // session, so the sessions are listed before they cascade away.
+      const sessionRows = await tx
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(eq(sessions.userId, userId))
+      await tx
+        .delete(verifications)
+        .where(
+          inArray(verifications.identifier, [
+            ...CONFIRMATION_ACTIONS.flatMap((action) => [
+              confirmationIdentifier(action, userId),
+              passkeyChallengeIdentifier(action, userId),
+            ]),
+            ...sessionRows.map((row) => passkeyGrantIdentifier(row.id)),
+          ])
         )
-      )
-      await clearBuckets(
-        tx,
-        CONFIRMATION_ACTIONS.map((action) => confirmationBucket(action, userId))
-      )
-      // Sessions, accounts and remaining memberships cascade.
+      await clearBuckets(tx, [
+        ...CONFIRMATION_ACTIONS.map((action) =>
+          confirmationBucket(action, userId)
+        ),
+        passkeyChallengeBucket(userId),
+      ])
+      // Sessions, accounts, passkeys and remaining memberships cascade.
       await tx.delete(users).where(eq(users.id, userId))
     })
 

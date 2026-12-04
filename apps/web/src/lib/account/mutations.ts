@@ -8,6 +8,7 @@ import { queryKeys } from "@/lib/query-keys"
 import type {
   AccountDeletionStep,
   ConfirmationAction,
+  ConfirmationProof,
 } from "@/lib/spaces/types"
 
 /** Drops everything cached for the person who just left and goes to sign-in. */
@@ -158,7 +159,7 @@ export function useRevokeOtherSessions() {
 }
 
 /**
- * Deletes the account after the e-mailed code. `plan` must cover every owned
+ * Deletes the account after the e-mailed code or a passkey. `plan` must cover every owned
  * space. On success the session is gone: the cache is dropped and the user
  * is sent to sign-in.
  */
@@ -166,7 +167,7 @@ export function useDeleteAccount() {
   const leave = useLeaveAccount()
 
   return useMutation({
-    mutationFn: (input: { plan: AccountDeletionStep[]; code: string }) =>
+    mutationFn: (input: { plan: AccountDeletionStep[] } & ConfirmationProof) =>
       unwrap(api.api.account.$delete({ json: input })),
     onSuccess: () => leave(),
   })

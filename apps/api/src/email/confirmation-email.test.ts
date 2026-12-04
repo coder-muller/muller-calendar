@@ -17,6 +17,9 @@ describe("confirmation email", () => {
     expect(confirmationEmailSubject("transfer-ownership")).toBe(
       "Seu código para transferir o espaço"
     )
+    expect(confirmationEmailSubject("add-passkey")).toBe(
+      "Seu código para adicionar um passkey"
+    )
   })
 
   test("includes the code and the expiry in both versions", () => {

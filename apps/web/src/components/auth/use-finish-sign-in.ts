@@ -19,6 +19,24 @@ async function clearQueryCache() {
 }
 
 /**
+ * Like `useFinishSignIn`, but a failed client-side finish (e.g. the query
+ * client chunk cannot load) falls back to a full navigation: the session
+ * already exists on the server, so the destination loads either way.
+ */
+export function useFinishSignInOrReload() {
+  const finish = useFinishSignIn()
+  const next = authRoute.useSearch({ select: (search) => search.next })
+
+  return useCallback(async () => {
+    try {
+      await finish()
+    } catch {
+      window.location.assign(next ?? DEFAULT_AFTER_SIGN_IN)
+    }
+  }, [finish, next])
+}
+
+/**
  * After a successful sign-in or verification: forget the cached (signed-out)
  * session and any query cache left by a previous user, then replace this page
  * with `next`. The promise settles once the destination has loaded, so the

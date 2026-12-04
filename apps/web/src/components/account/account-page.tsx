@@ -1,4 +1,5 @@
 import { DangerSection } from "@/components/account/danger-section"
+import { PasskeysSection } from "@/components/account/passkeys-section"
 import { PasswordSection } from "@/components/account/password-section"
 import { ProfileSection } from "@/components/account/profile-section"
 import { SessionsSection } from "@/components/account/sessions-section"
@@ -33,6 +34,7 @@ export function AccountPage() {
       />
       <ProfileSection />
       <PasswordSection />
+      <PasskeysSection />
       <SessionsSection />
       <DangerSection />
     </PageContainer>

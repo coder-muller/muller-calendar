@@ -52,10 +52,10 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
           expected: spaceName,
           label: `Digite "${spaceName}" para confirmar`,
         }}
-        onConfirm={async ({ code, confirmName }) => {
+        onConfirm={async ({ proof, confirmName }) => {
           await deleteSpace.mutateAsync({
             confirmName: confirmName ?? spaceName,
-            code,
+            ...proof,
           })
           toast.success("Espaço excluído.")
         }}

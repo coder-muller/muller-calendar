@@ -1,3 +1,4 @@
+import type { AuthenticationResponseJSON } from "@simplewebauthn/browser"
 import type { CalendarAccessLevel, CalendarColor } from "api/calendar-shared"
 import type {
   PermissionCatalogEntry,
@@ -111,6 +112,19 @@ export type ConfirmationAction =
   | "delete-account"
   | "delete-space"
   | "transfer-ownership"
+  | "add-passkey"
+
+/**
+ * The same shape with type aliases instead of interfaces, so it is accepted
+ * where the API's schema expects an object with free keys (an interface has
+ * no implicit index signature).
+ */
+type PlainJSON<T> = T extends object ? { [K in keyof T]: PlainJSON<T[K]> } : T
+
+/** What proves it is me on a destructive action: the e-mailed code or a passkey. */
+export type ConfirmationProof =
+  | { code: string }
+  | { passkey: PlainJSON<AuthenticationResponseJSON> }
 
 export type OwnedSpace = {
   id: string

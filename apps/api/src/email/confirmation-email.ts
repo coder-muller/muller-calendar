@@ -25,6 +25,11 @@ const COPY: Record<
     description:
       "Use o código abaixo para confirmar a transferência do espaço para outro membro.",
   },
+  "add-passkey": {
+    subject: "Seu código para adicionar um passkey",
+    heading: "Confirme para adicionar um passkey",
+    description: `Use o código abaixo para confirmar a adição de um passkey à sua conta no ${APP_NAME}. Com ele, qualquer pessoa que tenha esse dispositivo e consiga desbloqueá-lo poderá entrar na conta.`,
+  },
 }
 
 const EXPIRES = `O código expira em ${CONFIRMATION_CODE_TTL_MINUTES} minutos e só vale uma vez.`

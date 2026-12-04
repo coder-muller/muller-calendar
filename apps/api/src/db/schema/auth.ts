@@ -84,6 +84,34 @@ export const verifications = pgTable(
   (table) => [index("verifications_identifier_idx").on(table.identifier)]
 )
 
+/**
+ * Passkeys of the `@better-auth/passkey` plugin. `publicKey` is the base64 of
+ * the COSE key and `transports` a comma-separated list, exactly as the plugin
+ * writes them; `credentialID` is the base64url id the browser reports.
+ */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: timestamp("created_at"),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("passkeys_userId_idx").on(table.userId),
+    uniqueIndex("passkeys_credentialID_idx").on(table.credentialID),
+  ]
+)
+
 export const organizations = pgTable(
   "organizations",
   {
@@ -184,6 +212,14 @@ export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
   members: many(members),
   invitations: many(invitations),
+  passkeys: many(passkeys),
+}))
+
+export const passkeysRelations = relations(passkeys, ({ one }) => ({
+  users: one(users, {
+    fields: [passkeys.userId],
+    references: [users.id],
+  }),
 }))
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
