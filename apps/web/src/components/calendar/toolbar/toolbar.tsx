@@ -140,7 +140,7 @@ function SidebarToggle() {
  * `disabled`, so the tooltip (and, on a phone, the toast) can say why.
  */
 const DISABLED_LOOK =
-  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100 aria-disabled:hover:bg-primary"
+  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:active:scale-100! aria-disabled:hover:bg-primary"
 
 /**
  * Ink, the page's one emphasis: a labelled button on a wide toolbar, a square

@@ -385,6 +385,8 @@ export function useGridGestures({
       grid.removeEventListener("dblclick", onDoubleClick)
       grid.removeEventListener("contextmenu", onContextMenu)
       end()
+      // `end` stops the gesture but not the drag-create ghost it left behind.
+      setPreview(null)
     }
   }, [gridRef, enabled])
 

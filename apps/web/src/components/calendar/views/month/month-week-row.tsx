@@ -206,25 +206,26 @@ function DayCellSurface({
     data: { day },
   })
 
+  const cellClass = cn(
+    CELL_BASE,
+    inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
+    isWeekend(day) && "bg-hatch"
+  )
+
   return (
     <div ref={setNodeRef} data-day={key} className="relative">
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={
-          canCreate
-            ? `Clique duas vezes para criar um evento em ${formatDayLong(day)}`
-            : formatDayLong(day)
-        }
-        onDoubleClick={() => {
-          if (canCreate) onCreateAllDay(day)
-        }}
-        className={cn(
-          CELL_BASE,
-          inMonth ? CELL_IN_MONTH : CELL_OUT_MONTH,
-          isWeekend(day) && "bg-hatch"
-        )}
-      />
+      {canCreate ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Clique duas vezes para criar um evento em ${formatDayLong(day)}`}
+          onDoubleClick={() => onCreateAllDay(day)}
+          className={cellClass}
+        />
+      ) : (
+        // Nothing to create here: a plain cell, not a button that does nothing.
+        <div aria-hidden className={cellClass} />
+      )}
       <span
         aria-hidden
         className={cn(
