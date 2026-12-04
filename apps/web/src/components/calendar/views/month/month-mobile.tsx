@@ -5,6 +5,10 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { cn } from "@workspace/ui/lib/utils"
 import { useMemo, useState } from "react"
 
+import {
+  NO_WRITABLE_CALENDAR,
+  useCanCreateEvent,
+} from "@/components/calendar/event-sheet/use-can-create-event"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import {
   atMinutes,
@@ -46,6 +50,7 @@ export function MonthMobile({
   onOpenDay: (day: Date) => void
 }) {
   const { openCreate, openEvent, activeEventId } = useEventSheet()
+  const canCreate = useCanCreateEvent()
   const today = useToday()
 
   // A pick is only valid in the month it was made in: navigating resets it
@@ -124,20 +129,26 @@ export function MonthMobile({
             <p className="text-sm text-muted-foreground">
               Nada marcado neste dia
             </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-11 px-3 text-sm"
-              onClick={() =>
-                openCreate({
-                  allDay: false,
-                  start: atMinutes(selected, 9 * 60),
-                  end: atMinutes(selected, 10 * 60),
-                })
-              }
-            >
-              Novo evento
-            </Button>
+            {canCreate ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-11 px-3 text-sm"
+                onClick={() =>
+                  openCreate({
+                    allDay: false,
+                    start: atMinutes(selected, 9 * 60),
+                    end: atMinutes(selected, 10 * 60),
+                  })
+                }
+              >
+                Novo evento
+              </Button>
+            ) : (
+              <p className="max-w-56 text-xs text-pretty text-muted-foreground">
+                {NO_WRITABLE_CALENDAR}
+              </p>
+            )}
           </div>
         ) : (
           <ul className="flex flex-col px-2 pb-3">

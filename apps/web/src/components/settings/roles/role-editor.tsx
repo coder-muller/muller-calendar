@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { CALENDAR_ACCESS_LEVELS } from "api/calendar-shared"
 import type { PermissionCatalogEntry } from "api/spaces-shared"
 import { IconCheck, IconX } from "@tabler/icons-react"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 
 import {
@@ -31,6 +32,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import { SubmitButton } from "@/components/auth/submit-button"
 import { FormError, TextField } from "@/components/auth/text-field"
 import {
+  CalendarAccessSection,
+  prefilledLevels,
+} from "@/components/settings/roles/calendar-access-section"
+import {
   memberCountLabel,
   toKey,
   toKeys,
@@ -44,12 +49,16 @@ import {
   useUpdateRole,
 } from "@/lib/spaces/role-mutations"
 import { roleLabelSchema } from "@/lib/spaces/schemas"
-import type { CurrentSpace, SpaceRole } from "@/lib/spaces/types"
+import type { CurrentSpace, RoleCalendar, SpaceRole } from "@/lib/spaces/types"
 import { toast } from "@/lib/toast"
 
 const schema = z.object({
   label: roleLabelSchema,
   permissions: z.array(z.string()),
+  calendarAccess: z.object({
+    restricted: z.boolean(),
+    levels: z.record(z.string(), z.enum(CALENDAR_ACCESS_LEVELS)),
+  }),
 })
 type Input = z.input<typeof schema>
 type Output = z.output<typeof schema>
@@ -86,6 +95,8 @@ export function RoleEditor({
   target,
   open,
   catalog,
+  calendars,
+  canGrantAllCalendars,
   me,
   onClose,
   onDeleted,
@@ -93,6 +104,10 @@ export function RoleEditor({
   target: EditorTarget
   open: boolean
   catalog: readonly PermissionCatalogEntry[]
+  /** The shared calendars I can see: what a restricted role can be given. */
+  calendars: readonly RoleCalendar[]
+  /** I reach every calendar myself, so I may hand that out. */
+  canGrantAllCalendars: boolean
   me: CurrentSpace["me"]
   /** The panel finished closing for any reason. */
   onClose: () => void
@@ -118,6 +133,17 @@ export function RoleEditor({
   const initial: Input = {
     label: role?.label ?? "",
     permissions: role ? toKeys(role.permissions, catalog) : [],
+    calendarAccess: role?.calendarAccess ?? newRoleCalendarAccess(),
+  }
+
+  // Someone who does not reach every calendar cannot create an unrestricted
+  // role (the API answers 403), so theirs start restricted to what they see.
+  function newRoleCalendarAccess(): Input["calendarAccess"] {
+    if (canGrantAllCalendars) return { restricted: false, levels: {} }
+    return {
+      restricted: true,
+      levels: prefilledLevels(calendars),
+    }
   }
 
   const {
@@ -131,6 +157,10 @@ export function RoleEditor({
     resolver: zodResolver(schema),
     defaultValues: initial,
   })
+
+  // Whoever manages calendars always reaches all of them: the section locks.
+  const checked = useWatch({ control, name: "permissions" })
+  const managesCalendars = checked.some((key) => key.startsWith("calendar:"))
 
   // "Salvo" fades after a moment; editing again takes it away at once.
   useEffect(() => {
@@ -153,11 +183,20 @@ export function RoleEditor({
           id: role.id,
           label: values.label,
           permissions,
+          calendarAccess: values.calendarAccess,
         })
-        reset({ label: values.label, permissions: values.permissions })
+        reset({
+          label: values.label,
+          permissions: values.permissions,
+          calendarAccess: values.calendarAccess,
+        })
         setSaved(true)
       } else {
-        await create.mutateAsync({ label: values.label, permissions })
+        await create.mutateAsync({
+          label: values.label,
+          permissions,
+          calendarAccess: values.calendarAccess,
+        })
         // The new row entering the list is the confirmation.
         reset(values)
         onClose()
@@ -254,6 +293,25 @@ export function RoleEditor({
                     me={me}
                     value={field.value}
                     disabled={!canWrite}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="calendarAccess"
+                render={({ field }) => (
+                  <CalendarAccessSection
+                    calendars={calendars}
+                    value={field.value}
+                    locked={managesCalendars}
+                    disabled={!canWrite}
+                    saved={initial.calendarAccess}
+                    canOpenAll={
+                      canGrantAllCalendars ||
+                      (!isCreate && !initial.calendarAccess.restricted)
+                    }
                     onChange={field.onChange}
                   />
                 )}

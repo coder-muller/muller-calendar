@@ -9,6 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useState } from "react"
 import type { CSSProperties } from "react"
 
+import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 
 import { RepeatGlyph } from "../repeat-glyph"
@@ -43,6 +44,7 @@ export function DayMorePopover({
   onCreate: (day: Date) => void
 }) {
   const [open, setOpen] = useState(false)
+  const canCreate = useCanCreateEvent()
   const dayItems = open
     ? itemsForDay(
         items.filter((item) => !item.ghost),
@@ -109,19 +111,21 @@ export function DayMorePopover({
             )
           })}
         </ul>
-        <div className="border-t p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              onCreate(day)
-            }}
-            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted active:scale-[0.99]"
-          >
-            <IconPlus className="size-4" />
-            Novo evento
-          </button>
-        </div>
+        {canCreate ? (
+          <div className="border-t p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onCreate(day)
+              }}
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted active:scale-[0.99]"
+            >
+              <IconPlus className="size-4" />
+              Novo evento
+            </button>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   )

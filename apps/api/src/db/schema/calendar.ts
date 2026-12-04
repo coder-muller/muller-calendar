@@ -14,11 +14,12 @@ import {
 
 import type { RecurrenceRule } from "../../calendar/recurrence"
 import {
+  CALENDAR_ACCESS_LEVELS,
   CALENDAR_COLORS,
   CALENDAR_KINDS,
   CALENDAR_VISIBILITIES,
 } from "../../calendar/shared"
-import { organizations, users } from "./auth"
+import { organizationRoles, organizations, users } from "./auth"
 
 /**
  * A calendar belongs to a space. `visibility` is "space" (everyone in it) or
@@ -114,6 +115,46 @@ export const calendarPreferences = pgTable(
   (table) => [
     primaryKey({ columns: [table.calendarId, table.userId] }),
     index("calendarPreferences_userId_idx").on(table.userId),
+  ]
+)
+
+/** A row means the role is restricted: it reaches only calendars granted below. */
+export const roleCalendarRestrictions = pgTable("role_calendar_restrictions", {
+  roleId: text("role_id")
+    .primaryKey()
+    .references(() => organizationRoles.id, { onDelete: "cascade" }),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+})
+
+/** What a restricted role reaches in a shared calendar; no row = hidden. */
+export const roleCalendarAccess = pgTable(
+  "role_calendar_access",
+  {
+    roleId: text("role_id")
+      .notNull()
+      .references(() => organizationRoles.id, { onDelete: "cascade" }),
+    calendarId: text("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    level: text("level").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.roleId, table.calendarId] }),
+    index("roleCalendarAccess_calendarId_idx").on(table.calendarId),
+    index("roleCalendarAccess_organizationId_idx").on(table.organizationId),
+    check(
+      "role_calendar_access_level_known",
+      sql`${table.level} in (${sql.join(
+        CALENDAR_ACCESS_LEVELS.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
   ]
 )
 

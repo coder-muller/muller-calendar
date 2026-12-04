@@ -1,5 +1,7 @@
 import { createAccessControl } from "better-auth/plugins/access"
 
+import type { CalendarAccessLevel } from "../calendar/shared"
+
 /**
  * Shared by the API and the web (`api/spaces-shared`): the server enforces
  * these rules and the client mirrors them, so this file must never import
@@ -243,6 +245,18 @@ export function canGrant(
   return Object.entries(target).every(([resource, actions]) =>
     (actions ?? []).every((action) => held[resource]?.includes(action) === true)
   )
+}
+
+/** Roles that manage shared calendars always reach all of them. */
+export function managesCalendars(permissions: RolePermissions): boolean {
+  return (permissions.calendar?.length ?? 0) > 0
+}
+
+/** Which shared calendars a role reaches (see `role_calendar_access`). */
+export type RoleCalendarAccess = {
+  restricted: boolean
+  /** calendarId -> level; a shared calendar missing here is hidden. */
+  levels: Record<string, CalendarAccessLevel>
 }
 
 /**

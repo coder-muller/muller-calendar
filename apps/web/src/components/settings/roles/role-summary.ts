@@ -1,6 +1,10 @@
-import type { PermissionCatalogEntry } from "api/spaces-shared"
+import {
+  managesCalendars,
+  type PermissionCatalogEntry,
+  type RoleCalendarAccess,
+} from "api/spaces-shared"
 
-import type { PermissionMap, SpaceRole } from "@/lib/spaces/types"
+import type { PermissionMap, RoleCalendar, SpaceRole } from "@/lib/spaces/types"
 
 /** "invitation:create": one checkbox of the editor. */
 export type PermissionKey = `${string}:${string}`
@@ -39,15 +43,66 @@ function sentence(parts: string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+function plural(count: number, one: string, many: string): string {
+  return count === 1 ? one : many
+}
+
+/** "vê 3 calendários" / "não vê calendários"; null when nothing is restricted. */
+function calendarPhrase(
+  role: Pick<SpaceRole, "permissions" | "calendarAccess">
+): string | null {
+  const { restricted, levels } = role.calendarAccess
+  if (!restricted || managesCalendars(role.permissions)) return null
+  const count = Object.keys(levels).length
+  if (count === 0) return "não vê calendários"
+  return `vê ${count} ${plural(count, "calendário", "calendários")}`
+}
+
+/**
+ * The level a calendar row shows. A holiday calendar is never "write", even
+ * when a stale one is stored.
+ */
+export function levelOf(
+  access: RoleCalendarAccess,
+  calendar: Pick<RoleCalendar, "id" | "kind">
+): "write" | "read" | "hidden" {
+  const level = access.levels[calendar.id]
+  if (!level) return "hidden"
+  return calendar.kind === "holidays" ? "read" : level
+}
+
+/**
+ * The sentence under the calendar list, in plain words:
+ * "Vê 3 de 4 calendários e cria eventos em 1."
+ */
+export function summarizeCalendarAccess(
+  calendars: readonly RoleCalendar[],
+  access: RoleCalendarAccess
+): string {
+  const levels = calendars.map((calendar) => levelOf(access, calendar))
+  const seen = levels.filter((level) => level !== "hidden").length
+  const writes = levels.filter((level) => level === "write").length
+  const total = calendars.length
+
+  if (seen === 0) return "Não vê nenhum calendário do espaço."
+  const head = `Vê ${seen} de ${total} ${plural(total, "calendário", "calendários")}`
+  return writes === 0
+    ? `${head}, sem criar eventos.`
+    : `${head} e cria eventos em ${writes}.`
+}
+
 /** One short line: "Convida e remove membros", "Só acesso", "Pode tudo". */
 export function summarizePermissions(
-  role: Pick<SpaceRole, "isOwner" | "permissions">,
+  role: Pick<SpaceRole, "isOwner" | "permissions" | "calendarAccess">,
   catalog: readonly PermissionCatalogEntry[]
 ): string {
   if (role.isOwner) return "Pode tudo"
 
+  const calendars = calendarPhrase(role)
   const granted = new Set(toKeys(role.permissions, catalog))
-  if (granted.size === 0) return "Só acesso"
+  if (granted.size === 0) {
+    return calendars ? sentence([calendars]) : "Só acesso"
+  }
 
   const all = catalog.flatMap((entry) =>
     entry.actions.map(({ action }) => toKey(entry.resource, action))
@@ -75,6 +130,7 @@ export function summarizePermissions(
   }
 
   if (has("organization:update")) parts.push("edita o espaço")
+  if (calendars) parts.push(calendars)
 
   return sentence(parts)
 }

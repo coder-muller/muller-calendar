@@ -4,9 +4,12 @@ import { z } from "zod"
 
 import { getDb } from "../db"
 import { calendars } from "../db/schema"
+import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
 import { requirePermission, type SpaceEnv } from "../spaces/context"
+import type { Viewer } from "./access"
+import { loadViewer, visibleTo } from "./queries"
 import {
   DEFAULT_HOLIDAY_CATEGORIES,
   HOLIDAY_CATEGORIES,
@@ -35,15 +38,16 @@ const holidaysBody = z
     path: ["categories"],
   })
 
-async function readState(organizationId: string) {
+/**
+ * The holidays settings as `viewer` sees them: a holidays calendar their
+ * roles do not reach reads as not enabled, so it never leaks.
+ */
+async function readState(organizationId: string, viewer: Viewer) {
   const [row] = await getDb()
     .select({ holidayCategories: calendars.holidayCategories })
     .from(calendars)
     .where(
-      and(
-        eq(calendars.organizationId, organizationId),
-        eq(calendars.kind, "holidays")
-      )
+      and(visibleTo(organizationId, viewer), eq(calendars.kind, "holidays"))
     )
     .limit(1)
   if (!row?.holidayCategories) {
@@ -60,7 +64,9 @@ async function readState(organizationId: string) {
 
 /** The "Feriados no Brasil" calendar of a space, managed from its settings. */
 export const holidaysRoutes = new Hono<SpaceEnv>()
-  .get("/", async (c) => c.json(await readState(c.var.space.organizationId)))
+  .get("/", async (c) =>
+    c.json(await readState(c.var.space.organizationId, await loadViewer(c)))
+  )
 
   .put("/", jsonBody(holidaysBody), async (c) => {
     const { organizationId } = c.var.space
@@ -68,6 +74,29 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
     requirePermission(c.var.space, { organization: ["update"] })
     const body = c.req.valid("json")
     const db = getDb()
+
+    // Turning off, or changing, a calendar the caller's roles cannot see
+    // would act on something that does not exist for them.
+    const viewer = await loadViewer(c)
+    const [existing] = await db
+      .select({ id: calendars.id })
+      .from(calendars)
+      .where(
+        and(
+          eq(calendars.organizationId, organizationId),
+          eq(calendars.kind, "holidays")
+        )
+      )
+      .limit(1)
+    if (existing) {
+      const [seen] = await db
+        .select({ id: calendars.id })
+        .from(calendars)
+        .where(
+          and(visibleTo(organizationId, viewer), eq(calendars.id, existing.id))
+        )
+      if (!seen) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+    }
 
     if (!body.enabled) {
       await db
@@ -100,5 +129,5 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
     }
 
     void publishFromRequest(c, organizationId, ["calendars", "events"], "space")
-    return c.json(await readState(organizationId))
+    return c.json(await readState(organizationId, viewer))
   })

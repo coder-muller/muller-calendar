@@ -1,5 +1,9 @@
 import type { RecurrenceRule } from "api/calendar-recurrence"
-import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
+import type {
+  CalendarAccessLevel,
+  CalendarColor,
+  CalendarVisibility,
+} from "api/calendar-shared"
 
 type CalendarKind = "standard" | "holidays"
 
@@ -20,6 +24,8 @@ export type Calendar = {
   hidden: boolean
   canEdit: boolean
   canDelete: boolean
+  /** What I may do with its events: "read" cannot create, move or edit any. */
+  access: CalendarAccessLevel
 }
 
 /** Which occurrences of a series an edit or a delete reaches. */

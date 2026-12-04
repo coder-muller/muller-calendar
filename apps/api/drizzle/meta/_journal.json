@@ -64,6 +64,13 @@
       "when": 1796312998909,
       "tag": "0008_recurring_events",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796387452583,
+      "tag": "0009_role_calendar_access",
+      "breakpoints": true
     }
   ]
 }
