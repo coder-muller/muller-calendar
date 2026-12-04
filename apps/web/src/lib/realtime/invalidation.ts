@@ -18,14 +18,22 @@ export function keysForTopics(
   for (const topic of topics) {
     if (topic === "calendars") {
       // The holidays setting lives with the calendars: turning it on or off
-      // adds or removes a calendar.
-      keys.push(queryKeys.calendars(spaceId), queryKeys.holidays(spaceId))
-    } else if (topic === "events") keys.push(queryKeys.events(spaceId))
-    else {
+      // adds or removes a calendar. A history names calendars, so it follows.
+      keys.push(
+        queryKeys.calendars(spaceId),
+        queryKeys.holidays(spaceId),
+        queryKeys.eventActivities(spaceId)
+      )
+    } else if (topic === "events") {
+      // A change to an event is also a new line in its history.
+      keys.push(queryKeys.events(spaceId), queryKeys.eventActivities(spaceId))
+    } else {
       keys.push(
         queryKeys.current(spaceId),
         queryKeys.members(spaceId),
         queryKeys.roles(spaceId),
+        // A history names members, with their avatars.
+        queryKeys.eventActivities(spaceId),
         queryKeys.mySpaces
       )
     }

@@ -217,7 +217,17 @@ function useEventsCache() {
         })
       }
     },
-    settle: () => queryClient.invalidateQueries({ queryKey: prefix }),
+    /**
+     * Every write is also a line in some event's history, so the histories go
+     * stale with the windows. They are not awaited: the mutation ends with the
+     * grid, and a history that is on screen refetches by itself.
+     */
+    settle: () => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.eventActivities(spaceId),
+      })
+      return queryClient.invalidateQueries({ queryKey: prefix })
+    },
   }
 }
 
@@ -448,6 +458,30 @@ export function useDeleteEvent() {
       })
     },
     onError: (_error, _input, undo) => cache.rollback(undo),
+    onSettled: () => cache.settle(),
+  })
+}
+
+/**
+ * Puts a deleted single event back with the SAME id, author and history (the
+ * undo of its deletion). The window and the history refresh on settle.
+ */
+export function useRestoreEvent() {
+  const cache = useEventsCache()
+  const spaceId = useActiveSpaceId()
+
+  return useMutation({
+    mutationFn: async (input: { eventId: string }) =>
+      parseEvent(
+        (
+          await unwrap(
+            api.api.spaces.events[":id"].restore.$post(
+              { param: { id: input.eventId } },
+              spaceRequest(spaceId)
+            )
+          )
+        ).event
+      ),
     onSettled: () => cache.settle(),
   })
 }

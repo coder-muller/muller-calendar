@@ -12,13 +12,16 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core"
 
+import type { ActivityDetails } from "../../calendar/activity"
 import type { RecurrenceRule } from "../../calendar/recurrence"
 import {
   CALENDAR_ACCESS_LEVELS,
   CALENDAR_COLORS,
   CALENDAR_KINDS,
   CALENDAR_VISIBILITIES,
+  EVENT_ACTIVITY_ACTIONS,
 } from "../../calendar/shared"
+import { SERIES_SCOPES } from "../../calendar/series"
 import { organizationRoles, organizations, users } from "./auth"
 
 /**
@@ -239,6 +242,63 @@ export const events = pgTable(
     check(
       "events_timed_series_has_zone",
       sql`${table.recurrence} is null or ${table.allDay} or ${table.timeZone} is not null`
+    ),
+  ]
+)
+
+/**
+ * What happened to an event, newest last. `eventId` is deliberately not a
+ * foreign key: the history of a deleted event must survive it, so an undo can
+ * put the event back with its history. A series is keyed by its master's id.
+ * Rows of events gone for good are purged (see `purgeOrphans`).
+ */
+export const eventActivity = pgTable(
+  "event_activity",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    eventId: text("event_id").notNull(),
+    actorId: text("actor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    action: text("action").notNull(),
+    /** Set for series edits and deletes; null for a single event. */
+    scope: text("scope"),
+    /** Original start of the occurrence the action targeted, if any. */
+    occurrence: timestamp("occurrence", { withTimezone: true }),
+    details: jsonb("details")
+      .$type<ActivityDetails>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    /** Moves when a quick follow-up edit is merged into the entry. */
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("eventActivity_eventId_createdAt_idx").on(
+      table.eventId,
+      table.createdAt
+    ),
+    index("eventActivity_organizationId_idx").on(table.organizationId),
+    check(
+      "event_activity_action_known",
+      sql`${table.action} in (${sql.join(
+        EVENT_ACTIVITY_ACTIONS.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
+    check(
+      "event_activity_scope_known",
+      sql`${table.scope} is null or ${table.scope} in (${sql.join(
+        SERIES_SCOPES.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
     ),
   ]
 )

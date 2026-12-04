@@ -36,6 +36,7 @@ import {
   KbdHint,
   SUBMIT_SHORTCUT,
 } from "@/components/calendar/event-sheet/kbd-hint"
+import { HistoryRow } from "@/components/calendar/event-sheet/history-row"
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { LinksSection } from "@/components/calendar/event-sheet/links-section"
@@ -423,6 +424,11 @@ export function EventForm({
             })
           }
         />
+
+        {/* Only an event that exists has a history; bleeds to the bottom. */}
+        {!isCreate && event ? (
+          <HistoryRow event={event} className="-mb-3" />
+        ) : null}
       </div>
 
       <footer className="flex shrink-0 items-center gap-2 border-t bg-card px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:px-6 sm:pb-3">

@@ -16,6 +16,15 @@ import {
   canEditEvent,
   type Viewer,
 } from "./access"
+import {
+  diffEvent,
+  findRestorable,
+  listActivity,
+  purgeOrphans,
+  recordActivity,
+  rowOfSnapshot,
+  snapshotOf,
+} from "./activity"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
 import { expandSeries, recurrenceRuleSchema } from "./recurrence"
@@ -465,20 +474,30 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     assertWritable(calendar)
     assertCanCreateIn(calendar, viewer)
 
-    const [row] = await getDb()
-      .insert(events)
-      .values({
-        id: crypto.randomUUID(),
+    const row = await getDb().transaction(async (tx) => {
+      const [created] = await tx
+        .insert(events)
+        .values({
+          id: crypto.randomUUID(),
+          organizationId,
+          calendarId: calendar.id,
+          createdBy: viewer.userId,
+          ...values,
+          recurrence: columns.recurrence,
+          timeZone: columns.timeZone,
+          recurrenceEndsAt: columns.recurrenceEndsAt,
+        })
+        .returning(eventColumns)
+      if (!created) throw new Error("Event was not created")
+      await recordActivity(tx, {
         organizationId,
-        calendarId: calendar.id,
-        createdBy: viewer.userId,
-        ...values,
-        recurrence: columns.recurrence,
-        timeZone: columns.timeZone,
-        recurrenceEndsAt: columns.recurrenceEndsAt,
+        eventId: created.id,
+        actorId: viewer.userId,
+        action: "created",
+        calendars: { from: calendar.id, to: calendar.id },
       })
-      .returning(eventColumns)
-    if (!row) throw new Error("Event was not created")
+      return created
+    })
 
     void publishFromRequest(c, organizationId, ["events"], audienceOf(calendar))
 
@@ -536,15 +555,19 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       }
 
       if (isMaster(found.event)) {
-        const edited = await editSeries(tx, {
-          master: found.event,
-          calendarId: chosen.id,
-          values,
-          rule: body.recurrence,
-          timeZone: body.timeZone,
-          scope: requireScope(body.scope),
-          occurrence: parseOccurrence(body.occurrence),
-        })
+        const edited = await editSeries(
+          tx,
+          {
+            master: found.event,
+            calendarId: chosen.id,
+            values,
+            rule: body.recurrence,
+            timeZone: body.timeZone,
+            scope: requireScope(body.scope),
+            occurrence: parseOccurrence(body.occurrence),
+          },
+          viewer.userId
+        )
         return { found, chosen, edited }
       }
 
@@ -567,6 +590,14 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         .where(eq(events.id, found.event.id))
         .returning(eventColumns)
       if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
+      await recordActivity(tx, {
+        organizationId,
+        eventId: row.id,
+        actorId: viewer.userId,
+        action: "updated",
+        changes: diffEvent(found.event, row),
+        calendars: { from: found.calendar.id, to: chosen.id },
+      })
       return {
         found,
         chosen,
@@ -608,15 +639,40 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
       }
       if (isMaster(found.event)) {
-        await deleteSeries(tx, {
-          master: found.event,
-          scope: requireScope(query.scope),
-          occurrence: parseOccurrence(query.occurrence),
-        })
+        await deleteSeries(
+          tx,
+          {
+            master: found.event,
+            scope: requireScope(query.scope),
+            occurrence: parseOccurrence(query.occurrence),
+          },
+          viewer.userId
+        )
       } else {
+        // The whole row goes into the history, so an undo can put it back.
+        const [stored] = await tx
+          .select({ createdAt: events.createdAt })
+          .from(events)
+          .where(eq(events.id, found.event.id))
+        if (!stored) throw new ApiError(404, "NOT_FOUND", "Event not found")
         await tx.delete(events).where(eq(events.id, found.event.id))
+        await recordActivity(tx, {
+          organizationId,
+          eventId: found.event.id,
+          actorId: viewer.userId,
+          action: "deleted",
+          calendars: { from: found.calendar.id, to: found.calendar.id },
+          snapshot: snapshotOf({ ...found.event, createdAt: stored.createdAt }),
+        })
       }
       return found
+    })
+    // Housekeeping only: a failure must not fail the delete.
+    void purgeOrphans(getDb(), organizationId).catch((error: unknown) => {
+      console.error(
+        "[activity] purge failed:",
+        error instanceof Error ? error.name : "unknown"
+      )
     })
     void publishFromRequest(
       c,
@@ -625,4 +681,77 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       audienceOf(deleted.calendar)
     )
     return c.json({ ok: true })
+  })
+
+  .get("/:id/activity", async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = await loadViewer(c)
+    const db = getDb()
+    const found = await findEvent(db, organizationId, c.req.param("id"), viewer)
+    return c.json({
+      activity: await listActivity(db, organizationId, found.event.id, viewer),
+    })
+  })
+
+  // Undo of deleting a single event: same id, author, creation time and
+  // history. Only within the restore window, and only for what the viewer
+  // could delete today (the calendar may have changed since).
+  .post("/:id/restore", async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = await loadViewer(c)
+    const eventId = c.req.param("id")
+
+    const restored = await getDb().transaction(async (tx) => {
+      const snapshot = await findRestorable(tx, organizationId, eventId)
+      if (!snapshot) throw new ApiError(404, "NOT_FOUND", "Event not found")
+
+      const calendar = await findVisibleCalendar(
+        tx,
+        organizationId,
+        snapshot.calendarId,
+        viewer
+      )
+      assertWritable(calendar)
+      // Undoing a delete takes the right to delete it.
+      if (!canDeleteEvent(calendar, snapshot, viewer)) {
+        throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+      }
+
+      const [row] = await tx
+        .insert(events)
+        .values({ ...rowOfSnapshot(snapshot), id: eventId })
+        .onConflictDoNothing()
+        .returning(eventColumns)
+      if (!row) {
+        throw new ApiError(
+          409,
+          "ALREADY_RESTORED",
+          "This event already exists again"
+        )
+      }
+      await recordActivity(tx, {
+        organizationId,
+        eventId,
+        actorId: viewer.userId,
+        action: "restored",
+        calendars: { from: calendar.id, to: calendar.id },
+      })
+      return { row, calendar }
+    })
+
+    void publishFromRequest(
+      c,
+      organizationId,
+      ["events"],
+      audienceOf(restored.calendar)
+    )
+    return c.json({
+      event: toDto(
+        restored.row,
+        await findAuthor(restored.row.createdBy),
+        restored.calendar,
+        viewer,
+        seriesOfRow(restored.row)
+      ),
+    })
   })

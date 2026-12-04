@@ -292,6 +292,86 @@
   }
 }
 
+/*
+ * The event sheet's deck: the history opens as a second card dealt over the
+ * event (see event-sheet-deck.tsx, which sets `data-covered` on the card
+ * underneath and `data-open` on the one dealt). Everything is a transition on
+ * those attributes, never a keyframe, so opening and going back can be spammed
+ * and each press retargets from where the card is. The card in is the lead
+ * (360ms); the event stepping back moves with it on the same curve; going back
+ * is the same paths all at once, shorter (240ms). `--motion-scale` is 0 under
+ * reduced motion: no travel and no step back, so the card only crossfades (150ms) while
+ * the event's dim keeps its own 240ms / 340ms.
+ */
+@layer components {
+  /* Floating sheet: the event steps back to the left, its content dims. */
+  .deck-base {
+    transform-origin: left center;
+    transition: transform 240ms var(--ease-out-strong);
+    &[data-covered] {
+      transform: translateX(calc(-1.25rem * var(--motion-scale, 1)))
+        scale(calc(1 - 0.04 * var(--motion-scale, 1)));
+      transition-duration: 360ms;
+    }
+  }
+  .deck-dim {
+    transition: opacity 240ms var(--ease-out-strong);
+  }
+  .deck-base[data-covered] > .deck-dim {
+    opacity: 0.45;
+  }
+
+  /* Floating sheet: the history card comes in from the right edge. */
+  .deck-top {
+    transition:
+      transform 240ms var(--ease-out-strong),
+      opacity 150ms var(--ease-out-strong);
+    &:not([data-open]) {
+      transform: translateX(calc((100% + 1rem) * var(--motion-scale, 1)));
+      opacity: var(--motion-scale, 1);
+    }
+    &[data-open] {
+      transition-duration: 360ms, 150ms;
+    }
+  }
+  @starting-style {
+    .deck-top[data-open] {
+      transform: translateX(calc((100% + 1rem) * var(--motion-scale, 1)));
+      opacity: var(--motion-scale, 1);
+    }
+  }
+
+  /* Phone drawer: a native push. The event parallaxes left and dims. */
+  .deck-under {
+    transition:
+      transform 240ms var(--ease-drawer),
+      opacity 240ms var(--ease-drawer);
+    &[data-covered] {
+      transform: translateX(calc(-24% * var(--motion-scale, 1)));
+      opacity: 0.45;
+      transition-duration: 340ms;
+    }
+  }
+  .deck-layer {
+    transition:
+      transform 240ms var(--ease-drawer),
+      opacity 150ms var(--ease-out-strong);
+    &:not([data-open]) {
+      transform: translateX(calc(100% * var(--motion-scale, 1)));
+      opacity: var(--motion-scale, 1);
+    }
+    &[data-open] {
+      transition-duration: 340ms, 150ms;
+    }
+  }
+  @starting-style {
+    .deck-layer[data-open] {
+      transform: translateX(calc(100% * var(--motion-scale, 1)));
+      opacity: var(--motion-scale, 1);
+    }
+  }
+}
+
 /* A quiet diagonal hatch for non-working days (weekend columns). */
 @utility bg-hatch {
   background-image: repeating-linear-gradient(

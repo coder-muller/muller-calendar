@@ -12,12 +12,17 @@ describe("keysForTopics", () => {
     expect(keysForTopics("s1", ["calendars"])).toEqual([
       ["space", "s1", "calendars"],
       ["space", "s1", "holidays"],
+      ["space", "s1", "event-activity"],
     ])
-    expect(keysForTopics("s1", ["events"])).toEqual([["space", "s1", "events"]])
+    expect(keysForTopics("s1", ["events"])).toEqual([
+      ["space", "s1", "events"],
+      ["space", "s1", "event-activity"],
+    ])
     expect(keysForTopics("s1", ["space"])).toEqual([
       ["space", "s1", "current"],
       ["space", "s1", "members"],
       ["space", "s1", "roles"],
+      ["space", "s1", "event-activity"],
       ["spaces", "mine"],
     ])
   })

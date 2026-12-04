@@ -1,7 +1,13 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  queryOptions,
+  skipToken,
+  useQuery,
+} from "@tanstack/react-query"
 import { useMemo } from "react"
 
 import { api, unwrap } from "@/lib/api"
+import { parseActivity, type ActivityEntry } from "@/lib/calendar/activity"
 import { parseEvent } from "@/lib/calendar/types"
 import type {
   Calendar,
@@ -119,4 +125,35 @@ export function useVisibleEvents(range: EventsRange) {
     isError: events.isError || calendars.isError,
     error: events.error ?? calendars.error,
   }
+}
+
+/** A history is cheap to keep for a moment: reopening the sheet reuses it. */
+const ACTIVITY_STALE_MS = 30_000
+
+/**
+ * The history of an event, newest first (at most 200 entries). `null` asks for
+ * nothing. `eventId` is what the API addresses, so any occurrence of a series
+ * shares one history. Realtime and the event mutations invalidate it, so an
+ * open card stays current.
+ */
+export function useEventActivity(eventId: string | null) {
+  const spaceId = useActiveSpaceId()
+
+  return useQuery({
+    queryKey: queryKeys.eventActivity(spaceId, eventId),
+    queryFn:
+      eventId === null
+        ? skipToken
+        : async ({ signal }): Promise<ActivityEntry[]> =>
+            parseActivity(
+              await unwrap(
+                api.api.spaces.events[":id"].activity.$get(
+                  { param: { id: eventId } },
+                  spaceRequest(spaceId, signal)
+                )
+              )
+            ),
+    enabled: spaceId !== null,
+    staleTime: ACTIVITY_STALE_MS,
+  })
 }

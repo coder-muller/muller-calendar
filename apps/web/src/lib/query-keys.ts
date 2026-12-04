@@ -17,6 +17,16 @@ export const queryKeys = {
   events: (spaceId: string | null) => ["space", spaceId, "events"] as const,
   eventsRange: (spaceId: string | null, from: string, to: string) =>
     ["space", spaceId, "events", from, to] as const,
+  /**
+   * Prefix of every event history of the space. Deliberately NOT under
+   * `events`: the event mutations read every query under that prefix as a
+   * list of events.
+   */
+  eventActivities: (spaceId: string | null) =>
+    ["space", spaceId, "event-activity"] as const,
+  /** One event's history; a series' id stands for any of its occurrences. */
+  eventActivity: (spaceId: string | null, eventId: string | null) =>
+    ["space", spaceId, "event-activity", eventId] as const,
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,
