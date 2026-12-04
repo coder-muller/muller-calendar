@@ -94,3 +94,15 @@ export const MAXIMUM_EVENTS_PER_QUERY = 2000
 /** Video-call links and the like; each must be an http(s) URL. */
 export const MAXIMUM_EVENT_LINKS = 5
 export const EVENT_LINK_MAX = 2048
+
+/** What an entry of an event's history records. */
+export const EVENT_ACTIVITY_ACTIONS = [
+  "created",
+  "updated",
+  "deleted",
+  "restored",
+] as const
+
+export type EventActivityAction = (typeof EVENT_ACTIVITY_ACTIONS)[number]
+/** How long a deleted event can be brought back (and its history kept). */
+export const EVENT_RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000

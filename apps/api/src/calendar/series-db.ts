@@ -3,6 +3,7 @@ import { and, eq, gte, inArray } from "drizzle-orm"
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../spaces/db"
+import { copyHistory, diffEvent, recordActivity } from "./activity"
 import {
   isOccurrence,
   MAXIMUM_EXDATES,
@@ -181,24 +182,51 @@ type EditInput = {
 }
 
 /**
- * Edits an occurrence, the ones after it, or the whole series. Run inside
- * the transaction that locked `master`.
+ * Edits an occurrence, the ones after it, or the whole series, and logs it
+ * in the series' history. Run inside the transaction that locked `master`.
  */
 export async function editSeries(
   tx: Executor,
-  request: Omit<EditInput, "occurrence"> & { occurrence: Date | undefined }
+  request: Omit<EditInput, "occurrence"> & { occurrence: Date | undefined },
+  actorId: string
 ): Promise<Edited> {
   const occurrence = requireOccurrence(request.master, request.occurrence)
   const input = { ...request, occurrence }
-  const isFirst = occurrence.getTime() === input.master.startsAt.getTime()
-  switch (planScope(input.scope, isFirst)) {
-    case "this":
-      return editThis(tx, input)
-    case "all":
-      return editAll(tx, input)
-    default:
-      return editFollowing(tx, input)
+  const { master } = input
+  const isFirst = occurrence.getTime() === master.startsAt.getTime()
+  const plan = planScope(input.scope, isFirst)
+  // The occurrence as it was shown, before the edit changes it.
+  const before = await presentOccurrence(tx, master, occurrence)
+  const cancelled = hasExdate(master.exdates, occurrence)
+
+  const edited =
+    plan === "this"
+      ? await editThis(tx, input)
+      : plan === "all"
+        ? await editAll(tx, input)
+        : await editFollowing(tx, input)
+
+  // The scope actually applied: "following" on the first occurrence is "all".
+  const scope: SeriesScope = plan === "split" ? "following" : plan
+  const rule = input.rule === undefined ? master.recurrence : input.rule
+  await recordActivity(tx, {
+    organizationId: master.organizationId,
+    eventId: master.id,
+    actorId,
+    // Editing a cancelled occurrence brings it back.
+    action: cancelled && scope === "this" ? "restored" : "updated",
+    scope,
+    occurrence: { start: occurrence, allDay: before.row.allDay },
+    changes: diffEvent(
+      { ...before.row, recurrence: master.recurrence },
+      { ...edited.row, recurrence: rule }
+    ),
+  })
+  // A split continues as a new series, which carries the whole history.
+  if (plan === "split") {
+    await copyHistory(tx, master.id, edited.series?.id ?? edited.row.id)
   }
+  return edited
 }
 
 async function editThis(tx: Executor, input: EditInput): Promise<Edited> {
@@ -419,11 +447,31 @@ type DeleteInput = {
   occurrence: Date | undefined
 }
 
-/** Deletes an occurrence, the ones after it, or the whole series. */
-export async function deleteSeries(tx: Executor, input: DeleteInput) {
+/**
+ * Deletes an occurrence, the ones after it, or the whole series, and logs it
+ * in the series' history.
+ */
+export async function deleteSeries(
+  tx: Executor,
+  input: DeleteInput,
+  actorId: string
+) {
   const { master, scope } = input
+  const log = (applied: SeriesScope, occurrence?: Date) =>
+    recordActivity(tx, {
+      organizationId: master.organizationId,
+      eventId: master.id,
+      actorId,
+      action: "deleted",
+      scope: applied,
+      occurrence: occurrence
+        ? { start: occurrence, allDay: master.allDay }
+        : null,
+    })
+
   if (scope === "all") {
     await tx.delete(events).where(eq(events.id, master.id))
+    await log("all")
     return
   }
 
@@ -431,6 +479,7 @@ export async function deleteSeries(tx: Executor, input: DeleteInput) {
   const isFirst = occurrence.getTime() === master.startsAt.getTime()
   if (planScope(scope, isFirst) === "all") {
     await tx.delete(events).where(eq(events.id, master.id))
+    await log("all")
     return
   }
 
@@ -456,6 +505,7 @@ export async function deleteSeries(tx: Executor, input: DeleteInput) {
     await updateMaster(tx, master.id, {
       exdates: withExdate(master.exdates, occurrence),
     })
+    await log("this", occurrence)
     return
   }
 
@@ -471,6 +521,7 @@ export async function deleteSeries(tx: Executor, input: DeleteInput) {
     .where(
       and(eq(events.seriesId, master.id), gte(events.originalStart, occurrence))
     )
+  await log("following", occurrence)
 }
 
 /** Original starts that have an override, per series. */
