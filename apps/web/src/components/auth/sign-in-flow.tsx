@@ -11,12 +11,18 @@ import { AuthLink, AuthTextButton } from "@/components/auth/auth-link"
 import { AuthEmail } from "@/components/auth/auth-shell"
 import { AuthStage } from "@/components/auth/auth-stage"
 import { CodeEntry } from "@/components/auth/code-entry"
+import { PasskeyButton } from "@/components/auth/passkey-button"
 import { runResend } from "@/components/auth/run-resend"
 import type { StepDirection } from "@/components/auth/step-transition"
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
-import { TextField } from "@/components/auth/text-field"
+import { FormError, TextField } from "@/components/auth/text-field"
 import { useFinishSignIn } from "@/components/auth/use-finish-sign-in"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
+import {
+  PASSKEY_SIGN_IN_ERROR,
+  usePasskeyAutofill,
+  usePasskeySignIn,
+} from "@/components/auth/use-passkey-sign-in"
 import {
   VerifyCodeStep,
   verifyHeading,
@@ -27,6 +33,7 @@ import {
   signInPasswordSchema,
 } from "@/lib/auth/credential-schemas"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
+import { supportsPasskeys } from "@/lib/auth/passkeys"
 import { siteName } from "@/lib/site"
 
 type Step = "email" | "password" | "code" | "verify"
@@ -123,8 +130,20 @@ function EmailStep({
     defaultValues: { email },
   })
   const { errors } = form.formState
+  const passkeys = useState(supportsPasskeys)[0]
+  const passkey = usePasskeySignIn()
+  const [passkeyError, setPasskeyError] = useState<string>()
 
   useFocusFirstField(() => form.setFocus("email"), { touchSafe: true })
+  const rearmAutofill = usePasskeyAutofill()
+
+  async function signInWithPasskey() {
+    setPasskeyError(undefined)
+    const outcome = await passkey.signIn()
+
+    if (outcome === "failed") setPasskeyError(PASSKEY_SIGN_IN_ERROR)
+    if (outcome !== "signed-in") rearmAutofill()
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -140,14 +159,31 @@ function EmailStep({
             hideLabel
             type="email"
             placeholder="nome@exemplo.com"
-            autoComplete="username"
+            autoComplete="username webauthn"
             inputMode="email"
             error={errors.email}
             {...form.register("email")}
           />
         </FieldGroup>
-        <SubmitButton>Continuar</SubmitButton>
+        <SubmitButton disabled={passkey.pending}>Continuar</SubmitButton>
       </form>
+
+      {passkeys ? (
+        <div className="flex flex-col gap-4">
+          <AuthDivider />
+          <div className="flex flex-col gap-2">
+            <PasskeyButton
+              pending={passkey.pending}
+              onClick={signInWithPasskey}
+            >
+              Entrar com passkey
+            </PasskeyButton>
+            <FormError
+              error={passkeyError ? { message: passkeyError } : undefined}
+            />
+          </div>
+        </div>
+      ) : null}
 
       <p className="pt-2 text-center text-sm text-muted-foreground">
         Novo por aqui?{" "}
@@ -177,6 +213,8 @@ function PasswordStep({
   const next = authRoute.useSearch({ select: (search) => search.next })
   const finish = useFinishSignIn()
   const [sendingCode, setSendingCode] = useState(false)
+  const passkeys = useState(supportsPasskeys)[0]
+  const passkey = usePasskeySignIn()
   const form = useForm<
     z.input<typeof signInPasswordSchema>,
     unknown,
@@ -221,6 +259,15 @@ function PasswordStep({
     }
 
     form.setFocus("password")
+  }
+
+  async function signInWithPasskey() {
+    form.clearErrors()
+    const outcome = await passkey.signIn()
+
+    if (outcome === "failed") {
+      form.setError("root", { message: PASSKEY_SIGN_IN_ERROR })
+    }
   }
 
   async function sendCode() {
@@ -275,7 +322,7 @@ function PasswordStep({
         </span>
         <AuthTextButton
           onClick={onChangeEmail}
-          disabled={isSubmitting || sendingCode}
+          disabled={isSubmitting || sendingCode || passkey.pending}
           className="shrink-0 font-medium text-foreground"
         >
           Trocar
@@ -303,17 +350,31 @@ function PasswordStep({
       </FieldGroup>
 
       <div className="flex flex-col gap-4">
-        <SubmitButton pending={isSubmitting} disabled={sendingCode}>
+        <SubmitButton
+          pending={isSubmitting}
+          disabled={sendingCode || passkey.pending}
+        >
           Entrar
         </SubmitButton>
         <AuthDivider />
-        <OutlineButton
-          pending={sendingCode}
-          disabled={isSubmitting}
-          onClick={sendCode}
-        >
-          Receber um código por e-mail
-        </OutlineButton>
+        <div className="flex flex-col gap-2">
+          {passkeys ? (
+            <PasskeyButton
+              pending={passkey.pending}
+              disabled={isSubmitting || sendingCode}
+              onClick={signInWithPasskey}
+            >
+              Usar passkey
+            </PasskeyButton>
+          ) : null}
+          <OutlineButton
+            pending={sendingCode}
+            disabled={isSubmitting || passkey.pending}
+            onClick={sendCode}
+          >
+            Receber um código por e-mail
+          </OutlineButton>
+        </div>
       </div>
     </form>
   )

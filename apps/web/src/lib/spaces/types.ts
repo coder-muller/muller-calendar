@@ -91,6 +91,7 @@ export type ConfirmationAction =
   | "delete-account"
   | "delete-space"
   | "transfer-ownership"
+  | "add-passkey"
 
 export type OwnedSpace = {
   id: string

@@ -27,4 +27,6 @@ export const queryKeys = {
 
   ownedSpaces: ["account", "owned-spaces"] as const,
   sessions: ["account", "sessions"] as const,
+  /** My registered passkeys (better-auth `passkey.listUserPasskeys`). */
+  passkeys: ["account", "passkeys"] as const,
 } as const
