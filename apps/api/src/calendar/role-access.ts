@@ -25,14 +25,14 @@ export type CalendarAccess =
   | { full: true }
   | { full: false; levels: ReadonlyMap<string, CalendarAccessLevel> }
 
-export const FULL_ACCESS: CalendarAccess = { full: true }
-export const NO_ACCESS: CalendarAccess = { full: false, levels: new Map() }
+const FULL_ACCESS: CalendarAccess = { full: true }
+const NO_ACCESS: CalendarAccess = { full: false, levels: new Map() }
 
 type RoleRef = { id: string; permissions: RolePermissions }
 
 const RANK: Record<CalendarAccessLevel, number> = { read: 1, write: 2 }
 
-export function maxLevel(
+function maxLevel(
   a: CalendarAccessLevel | undefined,
   b: CalendarAccessLevel | undefined
 ): CalendarAccessLevel | undefined {
