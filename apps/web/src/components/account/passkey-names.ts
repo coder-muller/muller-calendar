@@ -7,17 +7,22 @@ const FALLBACK_NAME = "Passkey"
 
 /**
  * A name for the passkey about to be created, from the device in hand:
- * "iPhone", "MacBook", "Windows", "Android". The person can rename it later.
+ * "iPhone", "iPad", "MacBook", "Windows", "Android". The person can rename it later.
  */
 export function defaultPasskeyName(
   userAgent: string | undefined = typeof navigator === "undefined"
     ? undefined
-    : navigator.userAgent
+    : navigator.userAgent,
+  touchPoints: number = typeof navigator === "undefined"
+    ? 0
+    : navigator.maxTouchPoints
 ): string {
   const agent = userAgent ?? ""
 
   if (/iPhone|iPod/.test(agent)) return "iPhone"
   if (/iPad/.test(agent)) return "iPad"
+  // iPadOS in desktop mode reports a Mac; only a Mac with a touch screen is an iPad.
+  if (/Macintosh/.test(agent) && touchPoints > 1) return "iPad"
   if (/Android/.test(agent)) return "Android"
   if (/Windows/.test(agent)) return "Windows"
   if (/CrOS/.test(agent)) return "Chromebook"

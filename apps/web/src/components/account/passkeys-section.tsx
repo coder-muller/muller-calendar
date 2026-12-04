@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import {
   AnimatePresence,
   LazyMotion,
@@ -68,6 +68,12 @@ export function PasskeysSection() {
   const passkeys = usePasskeys()
   const [adding, setAdding] = useState(false)
   const [supported] = useState(supportsPasskeys)
+  // Lives here, not in the list: the list unmounts with the last passkey, and
+  // the dialog must outlive that to finish its exit. The passkey stays set
+  // while the dialog fades out, so its name does too.
+  const [removing, setRemoving] = useState<PasskeyItem | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const addRef = useRef<HTMLButtonElement>(null)
 
   const count = passkeys.data?.length ?? 0
   const empty = passkeys.isSuccess && count === 0
@@ -86,6 +92,7 @@ export function PasskeysSection() {
         footer={
           supported ? (
             <Button
+              ref={addRef}
               type="button"
               variant={empty ? "default" : "outline"}
               className="h-11 shrink-0 rounded-lg sm:h-8 sm:px-3"
@@ -116,10 +123,24 @@ export function PasskeysSection() {
           </div>
         ) : count > 0 ? (
           <LazyMotion features={domAnimation} strict>
-            <PasskeyList passkeys={passkeys.data} />
+            <PasskeyList
+              passkeys={passkeys.data}
+              onRemove={(passkey) => {
+                setRemoving(passkey)
+                setRemoveOpen(true)
+              }}
+            />
           </LazyMotion>
         ) : null}
       </SettingsSection>
+
+      <RemovePasskeyDialog
+        passkey={removing}
+        open={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        // The row's menu is gone with the passkey: focus the add button.
+        finalFocus={addRef}
+      />
 
       {supported ? (
         <AddPasskeyDialog open={adding} onOpenChange={setAdding} />
@@ -128,49 +149,47 @@ export function PasskeysSection() {
   )
 }
 
-/** Same height as a real row, so loading never shifts the page. */
+/** Same padding and lines as a real row, so loading never shifts the page. */
 function PasskeysSkeleton() {
   return (
     <div aria-hidden>
-      <div className="flex h-16 items-center gap-3 px-4 sm:px-5">
-        <div className="flex flex-1 flex-col gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-3 w-44 max-w-full" />
+      <div className="flex min-h-16 items-center gap-3 px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex h-5 items-center">
+            <Skeleton className="h-3.5 w-32" />
+          </div>
+          <div className="flex h-[1.5em] items-center text-[13px]">
+            <Skeleton className="h-3 w-44 max-w-full" />
+          </div>
         </div>
+        <Skeleton className="size-9 shrink-0 rounded-lg max-sm:size-11" />
       </div>
     </div>
   )
 }
 
-function PasskeyList({ passkeys }: { passkeys: PasskeyItem[] }) {
+function PasskeyList({
+  passkeys,
+  onRemove,
+}: {
+  passkeys: PasskeyItem[]
+  onRemove: (passkey: PasskeyItem) => void
+}) {
   const reduce = useReducedMotion() ?? false
-  // The passkey stays set while the dialog fades out, so its name does too.
-  const [removing, setRemoving] = useState<PasskeyItem | null>(null)
-  const [removeOpen, setRemoveOpen] = useState(false)
 
   return (
-    <>
-      <ul className="relative">
-        <AnimatePresence mode="popLayout" initial={false}>
-          {passkeys.map((passkey) => (
-            <PasskeyRow
-              key={passkey.id}
-              passkey={passkey}
-              reduce={reduce}
-              onRemove={() => {
-                setRemoving(passkey)
-                setRemoveOpen(true)
-              }}
-            />
-          ))}
-        </AnimatePresence>
-      </ul>
-      <RemovePasskeyDialog
-        passkey={removing}
-        open={removeOpen}
-        onClose={() => setRemoveOpen(false)}
-      />
-    </>
+    <ul className="relative">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {passkeys.map((passkey) => (
+          <PasskeyRow
+            key={passkey.id}
+            passkey={passkey}
+            reduce={reduce}
+            onRemove={() => onRemove(passkey)}
+          />
+        ))}
+      </AnimatePresence>
+    </ul>
   )
 }
 
@@ -189,6 +208,11 @@ function PasskeyRow({
   const created = formatCreated(passkey.createdAt)
   // Choosing "Renomear" must not hand focus back to the menu's trigger.
   const renameChosen = useRef(false)
+
+  // Once editing ends, later menu closes return focus to the trigger again.
+  useEffect(() => {
+    if (!editing) renameChosen.current = false
+  }, [editing])
 
   return (
     <m.li
@@ -299,6 +323,8 @@ function RenameField({
       onDone()
     } catch (failure) {
       settled.current = false
+      // The field was disabled while saving; give focus back once enabled.
+      requestAnimationFrame(() => inputRef.current?.focus())
       toast.error(
         apiErrorMessage(
           failure,
@@ -344,11 +370,15 @@ function RemovePasskeyDialog({
   passkey,
   open,
   onClose,
+  finalFocus,
 }: {
   passkey: PasskeyItem | null
   open: boolean
   onClose: () => void
+  /** Where focus goes after a removal (the row that held the trigger is gone). */
+  finalFocus: RefObject<HTMLElement | null>
 }) {
+  const removed = useRef(false)
   const remove = useDeletePasskey()
 
   async function confirm() {
@@ -356,6 +386,7 @@ function RemovePasskeyDialog({
 
     try {
       await remove.mutateAsync({ id: passkey.id })
+      removed.current = true
       onClose()
       toast.success("Passkey removido.")
     } catch (failure) {
@@ -375,7 +406,13 @@ function RemovePasskeyDialog({
         if (!next && !remove.isPending) onClose()
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent
+        finalFocus={() => {
+          if (!removed.current) return true
+          removed.current = false
+          return finalFocus.current ?? true
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">
             Remover o passkey ‘{passkey ? passkeyName(passkey) : ""}’?

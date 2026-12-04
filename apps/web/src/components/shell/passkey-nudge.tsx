@@ -115,7 +115,9 @@ function Nudge({ userId }: { userId: string }) {
                 transition: { duration: 0.15, ease: EASE_OUT_STRONG },
               }}
               // Phone: the right side stays clear of the calendar's add button.
-              className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-30 w-[min(20rem,calc(100vw-6.5rem))] rounded-xl border bg-card p-4 text-card-foreground shadow-sm md:bottom-4 md:left-4 md:w-80"
+              // Desktop: bottom-right, the left is the sidebar's calendar list.
+              // Toasts (also bottom-right) draw above the card.
+              className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-30 w-[min(20rem,calc(100vw-6.5rem))] rounded-xl border bg-card p-4 text-card-foreground shadow-sm md:right-4 md:bottom-4 md:left-auto md:w-80"
             >
               <button
                 type="button"
