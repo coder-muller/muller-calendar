@@ -94,6 +94,7 @@ export function DesktopDeck({
           <button
             type="button"
             tabIndex={-1}
+            aria-hidden
             aria-label="Voltar"
             onClick={deck?.onBack}
             className="absolute inset-y-0 left-0 z-10 w-5 cursor-w-resize outline-none hover:bg-foreground/[0.04]"

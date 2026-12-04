@@ -84,7 +84,7 @@ export function HistoryCard({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
         {activity.data ? (
           <div className={cn(arrivesLate && "animate-quiet-fade")}>
-            <ActivityTimeline entries={activity.data} anchor={event.start} />
+            <ActivityTimeline entries={activity.data} />
           </div>
         ) : activity.isError ? (
           <HistoryError

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
+import type { RecurrenceRule } from "api/calendar-recurrence"
+
 import type { ActivityActor, ActivityChange, ActivityEntry } from "./activity"
 import {
   actorLabel,
@@ -144,9 +146,15 @@ describe("describeEntry", () => {
     expect(updated({ field: "calendar", from: null, to: null })).toBe(
       "moveu para outro calendário"
     )
-    expect(updated({ field: "recurrence", from: null, to: null })).toBe(
-      "mudou a repetição"
-    )
+    expect(
+      updated({
+        field: "recurrence",
+        from: null,
+        to: null,
+        fromAnchor: "2026-12-02",
+        toAnchor: "2026-12-02",
+      })
+    ).toBe("mudou a repetição")
     expect(updated({ field: "description" })).toBe("editou a descrição")
   })
 
@@ -313,15 +321,33 @@ describe("describeTimeChange", () => {
 
 describe("describeRepeat", () => {
   test("no rule is not repeating", () => {
-    expect(describeRepeat(null, NOW)).toBe("Não repete")
+    expect(describeRepeat(null, "2026-12-02")).toBe("Não repete")
   })
 
   test("a rule is described", () => {
     expect(
       describeRepeat(
         { freq: "daily", interval: 1, ends: { kind: "never" } },
-        NOW
+        "2026-12-02"
       )
     ).toBe("Todo dia")
+  })
+
+  test("each side is described from its own anchor", () => {
+    const monthly: RecurrenceRule = {
+      freq: "monthly",
+      interval: 1,
+      ends: { kind: "never" },
+      monthly: { kind: "day" },
+    }
+    const before = describeRepeat(monthly, "2026-12-05")
+    const after = describeRepeat(monthly, "2026-12-20")
+    expect(before).not.toBe(after)
+    expect(before).toContain("5")
+    expect(after).toContain("20")
+    // An instant is read as the local day it falls on.
+    expect(
+      describeRepeat(monthly, new Date(2026, 11, 5, 9).toISOString())
+    ).toBe(before)
   })
 })

@@ -1,7 +1,6 @@
 import { useState } from "react"
 import { IconChevronRight, IconHistory } from "@tabler/icons-react"
 
-import { Skeleton } from "@workspace/ui/components/skeleton"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { ActorAvatar } from "@/components/calendar/event-sheet/actor-avatar"
@@ -57,10 +56,13 @@ export function HistoryRow({
       <button
         type="button"
         onClick={(click) => show(click.currentTarget)}
-        className="group/history flex min-h-11 w-full touch-manipulation items-center gap-3 px-4 py-2 text-left transition-[background-color,scale] duration-[160ms] ease-out-strong outline-none select-none hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset active:scale-[0.99] sm:px-6 pointer-coarse:min-h-12"
+        className="group/history flex min-h-11 w-full touch-manipulation items-center gap-3 px-4 py-2 text-left transition-[background-color,scale] duration-[160ms] ease-out-strong outline-none select-none hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset motion-safe:active:scale-[0.99] sm:px-6 pointer-coarse:min-h-12"
       >
         {activity.isPending ? (
-          <Skeleton className="size-6 shrink-0 rounded-full" />
+          <span
+            aria-hidden
+            className="block size-6 shrink-0 animate-pulse rounded-full bg-muted"
+          />
         ) : actors.length > 0 ? (
           <span className={cn("flex shrink-0 items-center", fade)}>
             {actors.map((actor, index) => (
@@ -92,7 +94,10 @@ export function HistoryRow({
           </span>
           {activity.isPending ? (
             <span className="flex h-4 items-center">
-              <Skeleton className="h-3 w-36 max-w-full" />
+              <span
+                aria-hidden
+                className="block h-3 w-36 max-w-full animate-pulse rounded-md bg-muted"
+              />
             </span>
           ) : (
             <span
@@ -112,7 +117,7 @@ export function HistoryRow({
 
         <IconChevronRight
           aria-hidden
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-[160ms] ease-out-strong pointer-fine:group-hover/history:translate-x-0.5"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-[160ms] ease-out-strong motion-safe:pointer-fine:group-hover/history:translate-x-0.5"
         />
       </button>
     </div>

@@ -36,14 +36,11 @@ export function ActivityEntryView({
   entry,
   position,
   viewerId,
-  anchor,
   now,
 }: {
   entry: ActivityEntry
   position: EntryPosition
   viewerId: string | null
-  /** The date a repetition is described from. */
-  anchor: Date
   now: Date
 }) {
   const at = new Date(entry.at)
@@ -93,7 +90,7 @@ export function ActivityEntryView({
           </p>
         ) : null}
 
-        <ActivityChanges changes={entry.changes} anchor={anchor} now={now} />
+        <ActivityChanges changes={entry.changes} now={now} />
       </div>
     </div>
   )

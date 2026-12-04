@@ -94,16 +94,7 @@ function LinkLine({
   )
 }
 
-function ChangeLine({
-  change,
-  anchor,
-  now,
-}: {
-  change: ActivityChange
-  /** The date a repetition is described from. */
-  anchor: Date
-  now: Date
-}) {
+function ChangeLine({ change, now }: { change: ActivityChange; now: Date }) {
   switch (change.field) {
     case "title":
       return (
@@ -138,9 +129,9 @@ function ChangeLine({
     case "recurrence":
       return (
         <Line icon={<IconRepeat aria-hidden className={ICON} />}>
-          <Before>{describeRepeat(change.from, anchor)}</Before>
+          <Before>{describeRepeat(change.from, change.fromAnchor)}</Before>
           <Arrow />
-          <After>{describeRepeat(change.to, anchor)}</After>
+          <After>{describeRepeat(change.to, change.toAnchor)}</After>
         </Line>
       )
     case "links":
@@ -179,11 +170,9 @@ function ChangeLine({
  */
 export function ActivityChanges({
   changes,
-  anchor,
   now,
 }: {
   changes: readonly ActivityChange[]
-  anchor: Date
   now: Date
 }) {
   const shown =
@@ -195,12 +184,7 @@ export function ActivityChanges({
   return (
     <ul className="mt-1.5 flex flex-col gap-1">
       {shown.map((change) => (
-        <ChangeLine
-          key={change.field}
-          change={change}
-          anchor={anchor}
-          now={now}
-        />
+        <ChangeLine key={change.field} change={change} now={now} />
       ))}
     </ul>
   )

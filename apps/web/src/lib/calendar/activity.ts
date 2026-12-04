@@ -40,6 +40,13 @@ export type ActivityChange =
       field: "recurrence"
       from: RecurrenceRule | null
       to: RecurrenceRule | null
+      /**
+       * The event's start on each side, which a rule is described from
+       * ("todo dia 5", "toda 2ª segunda"): "YYYY-MM-DD" when all-day, else an
+       * ISO instant.
+       */
+      fromAnchor: string
+      toAnchor: string
     }
   | { field: "links"; added: string[]; removed: string[] }
 

@@ -300,7 +300,8 @@
  * and each press retargets from where the card is. The card in is the lead
  * (360ms); the event stepping back moves with it on the same curve; going back
  * is the same paths all at once, shorter (240ms). `--motion-scale` is 0 under
- * reduced motion: no travel and no step back, only a 150ms opacity crossfade.
+ * reduced motion: no travel and no step back, so the card only crossfades (150ms) while
+ * the event's dim keeps its own 240ms / 340ms.
  */
 @layer components {
   /* Floating sheet: the event steps back to the left, its content dims. */

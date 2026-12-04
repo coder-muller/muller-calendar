@@ -48,7 +48,7 @@ import { useCalendars } from "@/lib/calendar/queries"
 import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
 import { useRestoreEvent, useUpdateEvent } from "@/lib/calendar/mutations"
 import type { VisibleEvent } from "@/lib/calendar/types"
-import { apiErrorMessage } from "@/lib/api"
+import { apiErrorMessage, isApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
 export type { EventDraft }
@@ -271,6 +271,11 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         }
         toast.success("Evento restaurado")
       } catch (error) {
+        // Someone else put it back first: it is there, which is what was asked.
+        if (isApiError(error) && error.code === "ALREADY_RESTORED") {
+          toast.success(apiErrorMessage(error, "Evento restaurado"))
+          return
+        }
         restoring.current.delete(undo)
         toast.error(
           apiErrorMessage(error, "Não foi possível restaurar o evento.")

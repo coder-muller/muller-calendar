@@ -20,8 +20,8 @@ import { EASE_OUT_STRONG } from "@/lib/motion"
  * else, over realtime): it opens its height and fades in over 220ms, and the
  * lines below are carried down with it, since the height is in the flow. Not
  * on the lines that are there when the card opens: the card carries them.
- * Overflow is clipped only while it opens, so the avatar rings and the sticky
- * day headings are never cut. Reduced motion: opacity only.
+ * Overflow is clipped only while it opens, and never on the day heading's
+ * section, so the avatar rings and the sticky headings are never cut. Reduced motion: opacity only.
  */
 function arrival(reduce: boolean) {
   const transition = { duration: reduce ? 0.15 : 0.22, ease: EASE_OUT_STRONG }
@@ -61,11 +61,8 @@ function positionOf(
  */
 export function ActivityTimeline({
   entries,
-  anchor,
 }: {
   entries: readonly ActivityEntry[]
-  /** The date a repetition is described from. */
-  anchor: Date
 }) {
   const viewerId = useSessionUser()?.id ?? null
   const now = minuteToDate(useMinute())
@@ -78,7 +75,7 @@ export function ActivityTimeline({
     <div className="pb-2">
       <AnimatePresence initial={false}>
         {groups.map((group, index) => (
-          <m.section key={group.key} {...motion}>
+          <section key={group.key}>
             <h3 className="sticky top-0 z-20 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 bg-card px-4 sm:px-6">
               {/* The rail goes on through the heading, from the group above. */}
               <span
@@ -89,22 +86,25 @@ export function ActivityTimeline({
                 {group.label}
               </span>
             </h3>
-            <ol>
-              <AnimatePresence initial={false}>
-                {group.entries.map((entry) => (
-                  <m.li key={entry.id} {...motion}>
-                    <ActivityEntryView
-                      entry={entry}
-                      position={positionOf(entry, entries)}
-                      viewerId={viewerId}
-                      anchor={anchor}
-                      now={now}
-                    />
-                  </m.li>
-                ))}
-              </AnimatePresence>
-            </ol>
-          </m.section>
+            {/* The day arrives on its list, never on the section holding the
+                sticky heading: clipping that would break the stick. */}
+            <m.div {...motion}>
+              <ol>
+                <AnimatePresence initial={false}>
+                  {group.entries.map((entry) => (
+                    <m.li key={entry.id} {...motion}>
+                      <ActivityEntryView
+                        entry={entry}
+                        position={positionOf(entry, entries)}
+                        viewerId={viewerId}
+                        now={now}
+                      />
+                    </m.li>
+                  ))}
+                </AnimatePresence>
+              </ol>
+            </m.div>
+          </section>
         ))}
       </AnimatePresence>
 

@@ -24,6 +24,7 @@ import { parseTimes, type WireTimes } from "@/lib/calendar/types"
  */
 
 const LOCALE = "pt-BR"
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
 /** Past this, "há 7 h" stops helping and the clock time takes over. */
@@ -340,10 +341,22 @@ export function describeTimeChange(
   }
 }
 
-/** A repetition rule in words; no rule is "Não repete". */
+/** An anchor as the wire sends it: "YYYY-MM-DD" is a local day, else an instant. */
+function parseAnchor(value: string): Date | null {
+  const date = DATE_ONLY.test(value) ? parseDateKey(value) : new Date(value)
+  return date && !Number.isNaN(date.getTime()) ? date : null
+}
+
+/**
+ * A repetition rule in words; no rule is "Não repete". `anchor` is the event's
+ * start on that side of the change (wire format), which the rule reads its
+ * day from. An anchor that cannot be read leaves the rule unnamed.
+ */
 export function describeRepeat(
   rule: RecurrenceRule | null,
-  start: Date
+  anchor: string
 ): string {
-  return rule ? describeRule(rule, start) : "Não repete"
+  if (!rule) return "Não repete"
+  const start = parseAnchor(anchor)
+  return start ? describeRule(rule, start) : "Repete"
 }
