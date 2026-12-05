@@ -39,9 +39,13 @@ describe("renderXlsx", () => {
       expect(files["xl/workbook.xml"]).toContain('name="Agenda"')
       // A frozen pane below the header and a filter over the table.
       expect(sheet).toContain('state="frozen"')
-      expect(sheet).toContain('ySplit="5"')
+      expect(sheet).toContain(`ySplit="${doc.periodLabel === null ? 3 : 4}"`)
       const strings = sharedStrings(files)
-      expect(strings).toContain("Agenda de Muller")
+      expect(strings).toContain("Muller")
+      expect(strings.some((text) => text.includes("Agenda de"))).toBe(false)
+      expect(strings.some((text) => text.includes("Gerado em"))).toBe(false)
+      expect(strings.some((text) => /\d+ eventos?$/.test(text))).toBe(false)
+      if (doc.periodLabel) expect(strings).toContain(doc.periodLabel)
       expect(strings).toContain("Data")
       if (doc.isEmpty) expect(strings).toContain("Nenhum evento neste período.")
       else expect(sheet).toContain("<autoFilter")
@@ -76,7 +80,7 @@ describe("renderXlsx", () => {
     }
     const sheet = files["xl/worksheets/sheet1.xml"]
     // Header "Título" is column C after Data and Dia; its cells are t="s".
-    for (let row = 6; row <= 9; row++) {
+    for (let row = 5; row <= 8; row++) {
       expect(sheet).toMatch(new RegExp(`<c r="C${row}"[^>]* t="s"`))
     }
   })
@@ -89,10 +93,10 @@ describe("renderXlsx", () => {
     const styles = files["xl/styles.xml"]
     expect(styles).toContain('formatCode="dd/mm/yyyy"')
     expect(styles).toContain('formatCode="hh:mm"')
-    // Data (A6) is the day alone: 2026-12-07 is serial 46363, no fraction.
-    expect(sheet).toMatch(/<c r="A6"[^>]*><v>46363<\/v>/)
-    // Início (C6) keeps the wall clock: 08:00 = .3333…
-    expect(sheet).toMatch(/<c r="C6"[^>]*><v>46363\.33/)
+    // Data (A5) is the day alone: 2026-12-07 is serial 46363, no fraction.
+    expect(sheet).toMatch(/<c r="A5"[^>]*><v>46363<\/v>/)
+    // Início (C5) keeps the wall clock: 08:00 = .3333…
+    expect(sheet).toMatch(/<c r="C5"[^>]*><v>46363\.33/)
   })
 
   test("each link has its own hyperlink", async () => {

@@ -53,9 +53,9 @@ function makeEntry(
   return {
     key: `e${index}`,
     calendarId: calendar.id,
-    timeLabel: `${pad(hour)}:00 – ${pad(hour + 1)}:30`,
+    timeLabel: `${pad(hour)}:00`,
     timeShort: `${pad(hour)}:00`,
-    timeShortEnd: `${pad(hour + 1)}:30`,
+    timeShortEnd: null,
     dateLabel: `seg., ${day.slice(8)}/12/2026`,
     allDay: false,
     continuation: null,
@@ -171,12 +171,8 @@ export function makeDocument(shape: Shape = {}): ExportDocument {
     format: shape.format ?? "pdf",
     layout: shape.layout ?? "agenda",
     orientation: shape.orientation ?? "portrait",
-    title: "Agenda de Muller",
+    title: "Muller",
     periodLabel: "7 de dezembro a 3 de janeiro de 2027",
-    calendarsLabel: "Geral, Só eu e Feriados no Brasil",
-    generatedLabel:
-      "Gerado em 5 de dezembro de 2026 às 11:30 · Horário de Brasília",
-    countLabel: `${count} eventos`,
     fields: [...(shape.fields ?? EXPORT_FIELDS)],
     headers: HEADERS,
     calendars: CALENDARS,
@@ -324,6 +320,27 @@ export const CASES: { name: string; shape: Shape }[] = [
         endCell: `2026-12-${String(9 + i).padStart(2, "0")}`,
       }),
     },
+  },
+  {
+    name: "a description with several typed lines",
+    shape: {
+      entries: 3,
+      entry: () => ({
+        description:
+          "Interrogatório da ré: Fulana\nTestemunhas de acusação:\n1. Policial A\n2. Policial B",
+      }),
+    },
+  },
+  {
+    name: "a long title with a long unbroken number",
+    shape: {
+      entries: 3,
+      entry: () => ({ title: "Aud. Una Proc. 12345678901234567890" }),
+    },
+  },
+  {
+    name: "a single-day period",
+    shape: { entries: 3, overrides: { periodLabel: null } },
   },
   { name: "only the title", shape: { entries: 5, fields: ["title"] } },
   {

@@ -13,7 +13,6 @@ import { safeHref, sanitizeLine, sanitizeText } from "./text"
  * (`startCell`/`endCell`), so Excel shows exactly the clock the user saw.
  */
 
-const HEADER_ROW = 5
 const DATE_FORMAT = "dd/mm/yyyy"
 const MAX_CELL = 32_000
 // Excel refuses hyperlinks longer than this (2,079 characters).
@@ -94,8 +93,10 @@ export async function renderXlsx(
   workbook.title = textCell(doc.title, false)
   workbook.created = new Date()
   workbook.modified = new Date()
+  // Title, the period line when there is one, a blank row, then the table.
+  const headerRow = doc.periodLabel === null ? 3 : 4
   const sheet = workbook.addWorksheet(sheetName("Agenda"), {
-    views: [{ state: "frozen", ySplit: HEADER_ROW, showGridLines: true }],
+    views: [{ state: "frozen", ySplit: headerRow, showGridLines: true }],
   })
 
   const entries = doc.sections.flatMap((section) =>
@@ -111,23 +112,16 @@ export async function renderXlsx(
     bold: true,
     color: { argb: INK },
   }
-  sheet.getCell(2, 1).value = textCell(doc.periodLabel, false)
-  sheet.getCell(2, 1).font = {
-    name: "Calibri",
-    size: 11,
-    color: { argb: MUTED },
-  }
-  sheet.getCell(3, 1).value = textCell(
-    [doc.calendarsLabel, doc.countLabel].filter(Boolean).join(" · "),
-    false
-  )
-  sheet.getCell(3, 1).font = {
-    name: "Calibri",
-    size: 10,
-    color: { argb: MUTED },
+  if (doc.periodLabel !== null) {
+    sheet.getCell(2, 1).value = textCell(doc.periodLabel, false)
+    sheet.getCell(2, 1).font = {
+      name: "Calibri",
+      size: 11,
+      color: { argb: MUTED },
+    }
   }
 
-  const header = sheet.getRow(HEADER_ROW)
+  const header = sheet.getRow(headerRow)
   columns.forEach((column, index) => {
     const cell = header.getCell(index + 1)
     cell.value = textCell(column.header, false)
@@ -138,13 +132,13 @@ export async function renderXlsx(
   header.height = 22
 
   if (entries.length === 0) {
-    const cell = sheet.getCell(HEADER_ROW + 1, 1)
+    const cell = sheet.getCell(headerRow + 1, 1)
     cell.value = textCell(doc.emptyMessage, false)
     cell.font = { name: "Calibri", size: 11, color: { argb: MUTED } }
   }
 
   entries.forEach((entry, index) => {
-    const row = sheet.getRow(HEADER_ROW + 1 + index)
+    const row = sheet.getRow(headerRow + 1 + index)
     columns.forEach((column, columnIndex) => {
       const cell = row.getCell(columnIndex + 1)
       cell.value = column.value(entry)
@@ -169,8 +163,8 @@ export async function renderXlsx(
 
   if (entries.length > 0) {
     sheet.autoFilter = {
-      from: { row: HEADER_ROW, column: 1 },
-      to: { row: HEADER_ROW + entries.length, column: columns.length },
+      from: { row: headerRow, column: 1 },
+      to: { row: headerRow + entries.length, column: columns.length },
     }
   }
   sheet.pageSetup = {
@@ -178,7 +172,7 @@ export async function renderXlsx(
     fitToPage: true,
     fitToWidth: 1,
     fitToHeight: 0,
-    printTitlesRow: `${HEADER_ROW}:${HEADER_ROW}`,
+    printTitlesRow: `${headerRow}:${headerRow}`,
   }
 
   const buffer = await workbook.xlsx.writeBuffer()

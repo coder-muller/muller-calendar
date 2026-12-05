@@ -50,6 +50,20 @@ const EMPTY_DAY_ROW = 20
 const FOOTER_BASELINE = 26
 const BODY_BOTTOM = 50
 
+/** Space around a table row's text, and the height of one line of it. */
+const ROW_PAD = 6
+const ROW_LEAD = 11.5
+/** A blank line typed in a description is only a small gap. */
+const BLANK_LEAD = 5
+const TABLE_HEADER = 20.5
+/** The least of a split row that must fit under a page's top: three lines. */
+const SPLIT_KEEP = ROW_PAD * 2 + ROW_LEAD * 3
+
+/** Agenda: the rule between two events of a day, and the air around it. */
+const DIVIDER_BEFORE = 3
+const DIVIDER_AFTER = 9
+const DIVIDER = DIVIDER_BEFORE + DIVIDER_AFTER + 0.5
+
 type Fonts = { regular: PDFFont; semibold: PDFFont; mono: PDFFont }
 
 type Line = {
@@ -227,34 +241,19 @@ class Writer {
   private newPage() {
     this.page = this.pdf.addPage(this.size)
     this.atTop = true
-    // A quiet running title; the real header is only on the first page.
-    const running = this.kit.fit(
-      this.fonts.regular,
-      7.5,
-      this.clean(sanitizeLine(this.doc.title), this.fonts.regular),
-      this.width
-    )
-    this.text(
-      running,
-      this.margin,
-      this.top - 7.5,
-      this.fonts.regular,
-      7.5,
-      FAINT
-    )
-    this.y = this.top - 24
+    this.y = this.top
     this.onNewPage?.()
   }
 
   private ensure(height: number) {
     if (this.y - height >= BODY_BOTTOM) return
     // Already at the top of a fresh page: nothing more to gain by moving.
-    if (this.atTop && this.y >= this.top - 30) return
+    if (this.atTop && this.y >= this.top) return
     this.newPage()
   }
 
   private pageBody() {
-    return this.top - 24 - BODY_BOTTOM
+    return this.top - BODY_BOTTOM
   }
 
   private advance(height: number) {
@@ -281,31 +280,16 @@ class Writer {
       this.text(line, this.margin, this.y - 18, fonts.semibold, 18, INK)
       this.advance(23)
     }
-    const period = kit.fit(
-      fonts.regular,
-      10,
-      this.clean(sanitizeLine(doc.periodLabel), fonts.regular),
-      this.width
-    )
-    this.advance(1)
-    this.text(period, this.margin, this.y - 10, fonts.regular, 10, MUTED)
-    this.advance(15)
-    const meta = this.clean(
-      sanitizeLine(
-        [doc.calendarsLabel, doc.countLabel].filter(Boolean).join(" · ")
-      ),
-      fonts.regular
-    )
-    const metaLines = kit.clamp(
-      fonts.regular,
-      8.5,
-      kit.wrap(fonts.regular, 8.5, meta, this.width),
-      2,
-      this.width
-    )
-    for (const line of metaLines) {
-      this.text(line, this.margin, this.y - 8.5, fonts.regular, 8.5, FAINT)
-      this.advance(12)
+    if (doc.periodLabel) {
+      const period = kit.fit(
+        fonts.regular,
+        10,
+        this.clean(sanitizeLine(doc.periodLabel), fonts.regular),
+        this.width
+      )
+      this.advance(1)
+      this.text(period, this.margin, this.y - 10, fonts.regular, 10, MUTED)
+      this.advance(15)
     }
     this.advance(6)
     this.rule(this.y, HAIR, 0.75)
@@ -322,28 +306,11 @@ class Writer {
   }
 
   footers() {
-    const { fonts, kit, doc } = this
+    const { fonts, kit } = this
     const pages = this.pdf.getPages()
-    const generated = this.clean(
-      sanitizeLine(doc.generatedLabel),
-      fonts.regular
-    )
     pages.forEach((page, index) => {
       const label = `Página ${index + 1} de ${pages.length}`
       const labelWidth = kit.width(fonts.regular, 7.5, label)
-      const left = kit.fit(
-        fonts.regular,
-        7.5,
-        generated,
-        this.width - labelWidth - 16
-      )
-      page.drawText(left, {
-        x: this.margin,
-        y: FOOTER_BASELINE,
-        size: 7.5,
-        font: fonts.regular,
-        color: FAINT,
-      })
       page.drawText(label, {
         x: this.margin + this.width - labelWidth,
         y: FOOTER_BASELINE,
@@ -428,11 +395,16 @@ class Writer {
           this.advance(18)
           continue
         }
-        for (const entry of day.entries) {
+        day.entries.forEach((entry, index) => {
           const lines =
             entry === first ? firstLines : layout(entry, day.heading === null)
-          this.agendaEntry(entry, lines, { hasTime, timeWidth, textX })
-        }
+          this.agendaEntry(
+            entry,
+            lines,
+            { hasTime, timeWidth, textX },
+            index > 0
+          )
+        })
       }
     }
   }
@@ -570,14 +542,24 @@ class Writer {
   private agendaEntry(
     entry: ExportEntry,
     lines: Line[],
-    column: { hasTime: boolean; timeWidth: number; textX: number }
+    column: { hasTime: boolean; timeWidth: number; textX: number },
+    divided: boolean
   ) {
     const { kit } = this
     const timeEnd = column.hasTime && entry.timeShortEnd ? 11 : 0
     const total = lines.reduce((sum, line) => sum + line.gap + line.lead, 0)
     const needed = Math.max(total, (lines[0]?.lead ?? 13) + timeEnd)
+    const above = divided ? DIVIDER : 0
     // Whole when it fits on a page; otherwise at least its first lines.
-    this.ensure(needed <= this.pageBody() ? needed : this.keepHeight(lines))
+    this.ensure(
+      above + (needed <= this.pageBody() ? needed : this.keepHeight(lines))
+    )
+    // A rule separates it from the event above, never at the top of a page.
+    if (divided && !this.atTop) {
+      this.advance(DIVIDER_BEFORE)
+      this.rule(this.y, SOFT_HAIR)
+      this.advance(DIVIDER_AFTER + 0.5)
+    }
 
     lines.forEach((line, index) => {
       this.ensure(line.gap + line.lead)
@@ -654,8 +636,9 @@ class Writer {
         const rows = day.entries.map((entry) =>
           this.tableRow(entry, columns, dotKey)
         )
-        // What must fit right under a band: the day's first row.
-        const firstRow = rows[0]?.height ?? EMPTY_DAY_ROW
+        // What must fit right under a band: the day's first row, or the start
+        // of it when it is taller than a page and will be split.
+        const firstRow = rows[0] ? this.rowKeep(rows[0]) : EMPTY_DAY_ROW
         if (firstOfSection && section.heading !== null) {
           // The section band is followed by the day band, then the first row.
           this.tableSectionBand(
@@ -680,9 +663,7 @@ class Writer {
           continue
         }
         day.entries.forEach((entry, index) => {
-          const row = rows[index]
-          this.ensure(row.height)
-          this.drawTableRow(entry, row, columns, dotKey)
+          this.drawTableRow(entry, rows[index], columns, dotKey)
         })
       }
     }
@@ -709,14 +690,14 @@ class Writer {
       Record<TableColumn["key"], { min: number; max: number }>
     > = {
       date: { min: 62, max: 96 },
-      time: { min: 54, max: 92 },
+      time: { min: 40, max: 84 },
       duration: { min: 44, max: 74 },
     }
     const flex: Partial<Record<TableColumn["key"], number>> = {
-      title: 3,
+      title: 4.5,
       calendar: 1.5,
-      description: 4,
-      links: 3,
+      description: 5,
+      links: 2.2,
       repeat: 1.7,
       createdBy: 1.4,
     }
@@ -736,6 +717,26 @@ class Writer {
       } else {
         column.weight = flex[column.key] ?? 1
         column.min = Math.max(52, header + pad)
+        if (column.key === "links") {
+          // Room for the longest link label to show whole (within reason).
+          const widest = sample.reduce(
+            (max, entry) =>
+              entry.linkLabels.reduce(
+                (inner, label) =>
+                  Math.max(
+                    inner,
+                    kit.width(
+                      fonts.regular,
+                      8,
+                      this.clean(sanitizeLine(label), fonts.regular)
+                    )
+                  ),
+                max
+              ),
+            0
+          )
+          column.min = Math.max(column.min, Math.min(96, widest + pad))
+        }
       }
     }
 
@@ -758,7 +759,7 @@ class Writer {
 
   private tableHeaderRow(columns: TableColumn[]) {
     const { fonts, kit } = this
-    const height = 20
+    const height = TABLE_HEADER - 0.5
     this.ensure(height)
     let x = this.margin
     for (const column of columns) {
@@ -854,6 +855,16 @@ class Writer {
     this.advance(18)
   }
 
+  /** The most of a row a page can hold under the repeated column header. */
+  private rowCapacity() {
+    return this.pageBody() - TABLE_HEADER
+  }
+
+  /** What must fit under a band: the whole row, or the start of a split one. */
+  private rowKeep(row: TableRow) {
+    return row.height <= this.rowCapacity() ? row.height : SPLIT_KEEP
+  }
+
   private tableRow(
     entry: ExportEntry,
     columns: TableColumn[],
@@ -862,25 +873,24 @@ class Writer {
     const { fonts, kit } = this
     const cells: Line[][] = columns.map((column) => {
       const inner = column.width - 12 - (column.key === dotKey ? 9 : 0)
+      /** `max` clamps with "…"; without it every line is kept. */
       const plain = (
         text: string,
         font: PDFFont,
         size: number,
         fill: Color,
-        max: number
+        max?: number
       ): Line[] => {
-        const wrapped = kit.clamp(
-          font,
-          size,
-          kit.wrap(font, size, this.clean(text, font), inner),
-          max,
-          inner
-        )
-        return wrapped.map((line) => ({
+        const wrapped = kit.wrap(font, size, this.clean(text, font), inner)
+        const lines =
+          max === undefined
+            ? wrapped
+            : kit.clamp(font, size, wrapped, max, inner)
+        return lines.map((line) => ({
           text: line,
           font,
           size,
-          lead: 11.5,
+          lead: line === "" ? BLANK_LEAD : ROW_LEAD,
           color: fill,
           gap: 0,
         }))
@@ -903,15 +913,14 @@ class Writer {
           const title =
             this.clean(sanitizeLine(entry.title), fonts.semibold) ||
             "Sem título"
-          const lines = plain(title, fonts.semibold, 9, INK, 3)
+          const lines = plain(title, fonts.semibold, 9, INK)
           if (entry.continuation) {
             lines.push(
               ...plain(
                 sanitizeLine(entry.continuation),
                 fonts.regular,
                 8,
-                MUTED,
-                1
+                MUTED
               )
             )
           }
@@ -926,49 +935,34 @@ class Writer {
             2
           )
         case "description":
+          // Typed line breaks stay; nothing is cut.
           return entry.description?.trim()
             ? plain(
-                sanitizeLine(entry.description),
+                sanitizeText(entry.description).trim(),
                 fonts.regular,
                 8.5,
-                BODY,
-                3
+                BODY
               )
             : []
-        case "links": {
-          const shown = entry.links.slice(0, 3).map((url, index): Line => {
+        case "links":
+          return entry.links.map((url, index): Line => {
             const label = entry.linkLabels[index]?.trim()
             const text = kit.fit(
               fonts.regular,
               8,
-              this.clean(
-                sanitizeLine(label ? `${label} — ${url}` : url),
-                fonts.regular
-              ),
+              this.clean(sanitizeLine(label || url), fonts.regular),
               inner
             )
             return {
               text,
               font: fonts.regular,
               size: 8,
-              lead: 11.5,
+              lead: ROW_LEAD,
               color: LINK,
               gap: 0,
               url,
             }
           })
-          if (entry.links.length > 3) {
-            shown.push({
-              text: `+${entry.links.length - 3}`,
-              font: fonts.regular,
-              size: 8,
-              lead: 11.5,
-              color: MUTED,
-              gap: 0,
-            })
-          }
-          return shown
-        }
         case "repeat":
           return entry.repeat
             ? plain(sanitizeLine(entry.repeat), fonts.regular, 8.5, INK, 2)
@@ -981,24 +975,66 @@ class Writer {
             : []
       }
     })
-    const lines = Math.max(1, ...cells.map((cell) => cell.length))
-    return { cells, height: lines * 11.5 + 12 }
+    return { cells, height: cellsHeight(cells) }
   }
 
+  /** A row moves whole to the next page, or, taller than a page, is split. */
   private drawTableRow(
     entry: ExportEntry,
     row: TableRow,
     columns: TableColumn[],
     dotKey: TableColumn["key"] | undefined
   ) {
+    if (row.height <= this.rowCapacity()) {
+      this.ensure(row.height)
+      this.drawRowPart(entry, row.cells, columns, dotKey, true)
+      return
+    }
+    let cells = row.cells
+    let first = true
+    while (cells.some((cell) => cell.length > 0)) {
+      this.ensure(SPLIT_KEEP)
+      const room = this.y - BODY_BOTTOM - ROW_PAD * 2
+      // Each column keeps as many whole lines as the rest of the page holds.
+      const taken = cells.map((cell) => {
+        let used = 0
+        let count = 0
+        for (const line of cell) {
+          if (used + line.lead > room) break
+          used += line.lead
+          count++
+        }
+        return count
+      })
+      this.drawRowPart(
+        entry,
+        cells.map((cell, index) => cell.slice(0, taken[index])),
+        columns,
+        dotKey,
+        first
+      )
+      cells = cells.map((cell, index) => cell.slice(taken[index]))
+      first = false
+    }
+  }
+
+  /** Draws `cells` from the current position and closes them with the rule. */
+  private drawRowPart(
+    entry: ExportEntry,
+    cells: Line[][],
+    columns: TableColumn[],
+    dotKey: TableColumn["key"] | undefined,
+    firstPart: boolean
+  ) {
     const { kit } = this
     let x = this.margin
     columns.forEach((column, index) => {
       const dotted = column.key === dotKey
       const left = x + 6 + (dotted ? 9 : 0)
-      row.cells[index].forEach((line, lineIndex) => {
-        const top = this.y - 6 - lineIndex * 11.5
-        const baseline = this.baselineIn(top, 11.5, line.size)
+      let offset = ROW_PAD
+      cells[index].forEach((line, lineIndex) => {
+        const baseline = this.baselineIn(this.y - offset, line.lead, line.size)
+        offset += line.lead
         this.text(line.text, left, baseline, line.font, line.size, line.color)
         if (line.url) {
           this.link(
@@ -1009,15 +1045,25 @@ class Writer {
             line.size
           )
         }
-        if (dotted && lineIndex === 0) {
+        // The dot marks the title's first line, so only the first part has it.
+        if (dotted && firstPart && lineIndex === 0) {
           this.dot(x + 6 + 2.7, baseline + 3.2, entry.calendarId, 2.5)
         }
       })
       x += column.width
     })
-    this.advance(row.height)
+    this.advance(cellsHeight(cells))
     this.rule(this.y, SOFT_HAIR)
   }
+}
+
+/** The height of a row (or part of one): its tallest cell between the pads. */
+function cellsHeight(cells: Line[][]) {
+  const tallest = Math.max(
+    ROW_LEAD,
+    ...cells.map((cell) => cell.reduce((sum, line) => sum + line.lead, 0))
+  )
+  return tallest + ROW_PAD * 2
 }
 
 export type TableColumn = {

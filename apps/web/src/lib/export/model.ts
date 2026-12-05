@@ -3,11 +3,9 @@ import {
   differenceInMinutes,
   formatDuration,
   formatTime,
-  formatTimeRange,
   isSameDay,
   isWeekend,
   startOfDay,
-  timeZoneLabel,
   toDateKey,
 } from "@/lib/calendar/dates"
 import { describeLink } from "@/lib/calendar/links"
@@ -31,10 +29,8 @@ import { describePeriodLong, periodBounds, periodDayCount } from "./period"
 
 const LOCALE = "pt-BR"
 const ALL_DAY = "Dia inteiro"
-const MAXIMUM_NAMED_CALENDARS = 4
 const UNTITLED = "Sem título"
 const EMPTY_MESSAGE = "Nenhum evento neste período."
-const ALL_CALENDARS = "Todos os calendários"
 
 // ---------------------------------------------------------------------------
 // Small pure helpers
@@ -260,7 +256,7 @@ function describeWhen(
     return event.allDay
       ? { timeLabel: ALL_DAY, timeShort: ALL_DAY, timeShortEnd: until }
       : {
-          timeLabel: formatTimeRange(event.start, event.end),
+          timeLabel: formatTime(event.start),
           timeShort: formatTime(event.start),
           timeShortEnd: until,
         }
@@ -271,9 +267,9 @@ function describeWhen(
   }
   if (!multi) {
     return {
-      timeLabel: formatTimeRange(event.start, event.end),
+      timeLabel: formatTime(event.start),
       timeShort: formatTime(event.start),
-      timeShortEnd: formatTime(event.end),
+      timeShortEnd: null,
     }
   }
   if (index === 0) {
@@ -370,46 +366,6 @@ function groupByDay(listings: Listing[]): Map<string, Listing[]> {
     }
   }
   return byDay
-}
-
-function calendarsLabel(
-  calendars: readonly Calendar[],
-  chosen: readonly Calendar[]
-): string {
-  const chosenIds = new Set(chosen.map((calendar) => calendar.id))
-  const everyCalendar = calendars.every((calendar) =>
-    chosenIds.has(calendar.id)
-  )
-  const visible = calendars.filter((calendar) => !calendar.hidden)
-  const everyVisible =
-    visible.every((calendar) => chosenIds.has(calendar.id)) &&
-    chosen.every((calendar) => !calendar.hidden)
-
-  if (chosen.length > 0 && (everyCalendar || everyVisible)) {
-    return ALL_CALENDARS
-  }
-  if (chosen.length > MAXIMUM_NAMED_CALENDARS) {
-    return `${chosen.length} calendários`
-  }
-  return new Intl.ListFormat(LOCALE, {
-    style: "long",
-    type: "conjunction",
-  }).format(chosen.map((calendar) => calendar.name))
-}
-
-/** The zone's own name ("Horário de Brasília"), or its offset as a fallback. */
-function zoneName(now: Date): string {
-  const part = new Intl.DateTimeFormat(LOCALE, {
-    timeZoneName: "longGeneric",
-  })
-    .formatToParts(now)
-    .find((item) => item.type === "timeZoneName")
-  return part?.value ?? timeZoneLabel(now)
-}
-
-function generatedLabel(now: Date, formatters: Formatters): string {
-  const date = `${now.getDate()} de ${formatters.monthLong.format(now)} de ${now.getFullYear()}`
-  return `Gerado em ${date} às ${formatTime(now)} · ${zoneName(now)}`
 }
 
 // ---------------------------------------------------------------------------
@@ -545,11 +501,8 @@ export function buildExportDocument(args: {
     format: options.format,
     layout: options.layout,
     orientation: options.orientation,
-    title: spaceName === "" ? "Agenda" : `Agenda de ${spaceName}`,
-    periodLabel: describePeriodLong(period),
-    calendarsLabel: calendarsLabel(calendars, chosen),
-    generatedLabel: generatedLabel(now, formatters),
-    countLabel: countLabel(selected.length),
+    title: spaceName === "" ? "Agenda" : spaceName,
+    periodLabel: period.from === period.to ? null : describePeriodLong(period),
     fields,
     headers,
     calendars: legend,
