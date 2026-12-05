@@ -6,6 +6,11 @@ import { SidebarProvider } from "@workspace/ui/components/sidebar"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { ExportPanel } from "@/components/calendar/export/export-panel"
+import {
+  ExportPanelProvider,
+  useExportPanel,
+} from "@/components/calendar/export/export-panel-context"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
 import { useNewEvent } from "@/components/calendar/toolbar/use-new-event"
@@ -38,7 +43,8 @@ function readSidebarOpen(): boolean {
 function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
-  useCalendarShortcuts(nav, newEvent)
+  const { openPanel } = useExportPanel()
+  useCalendarShortcuts(nav, newEvent, openPanel)
   const { goToDate } = nav
   const openDay = useCallback((day: Date) => goToDate(day, "day"), [goToDate])
 
@@ -55,6 +61,7 @@ function CalendarLayout() {
           onOpenDay={openDay}
         />
       </div>
+      <ExportPanel nav={nav} />
     </>
   )
 }
@@ -74,13 +81,15 @@ export function CalendarPage() {
       <TooltipProvider delay={500}>
         <ScopeDialogProvider>
           <EventSheetProvider>
-            <SidebarProvider
-              defaultOpen={defaultOpen}
-              style={SIDEBAR_STYLE}
-              className={cn("min-h-0 overflow-hidden", PAGE_HEIGHT)}
-            >
-              <CalendarLayout />
-            </SidebarProvider>
+            <ExportPanelProvider>
+              <SidebarProvider
+                defaultOpen={defaultOpen}
+                style={SIDEBAR_STYLE}
+                className={cn("min-h-0 overflow-hidden", PAGE_HEIGHT)}
+              >
+                <CalendarLayout />
+              </SidebarProvider>
+            </ExportPanelProvider>
           </EventSheetProvider>
         </ScopeDialogProvider>
       </TooltipProvider>

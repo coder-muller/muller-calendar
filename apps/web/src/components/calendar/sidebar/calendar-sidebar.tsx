@@ -1,6 +1,9 @@
 import { useState } from "react"
 import { flushSync } from "react-dom"
-import { IconLayoutSidebarLeftCollapse } from "@tabler/icons-react"
+import {
+  IconDownload,
+  IconLayoutSidebarLeftCollapse,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -10,6 +13,7 @@ import {
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 
+import { useExportPanel } from "@/components/calendar/export/export-panel-context"
 import { MiniMonth } from "@/components/calendar/mini-month"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
@@ -102,6 +106,35 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
   )
 }
 
+/** How long the drawer needs to leave before the panel takes the screen. */
+const DRAWER_EXIT_MS = 200
+
+/**
+ * Phone only (the toolbar has no room for the icon there): a quiet row at the
+ * bottom of the drawer. The drawer closes first, then the panel opens.
+ */
+function ExportRow() {
+  const { setOpenMobile } = useSidebar()
+  const { openPanel } = useExportPanel()
+
+  return (
+    <div className="mx-3 mt-auto border-t py-2">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => {
+          setOpenMobile(false)
+          window.setTimeout(openPanel, DRAWER_EXIT_MS)
+        }}
+        className="h-11 w-full justify-start gap-2.5 rounded-lg px-2 text-muted-foreground hover:text-foreground"
+      >
+        <IconDownload aria-hidden />
+        Exportar agenda
+      </Button>
+    </div>
+  )
+}
+
 /**
  * Left of the calendar: the mini month, then the calendars. One column that
  * scrolls as a whole (contained, so a fling at its end never moves the page).
@@ -120,6 +153,7 @@ export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
       >
         <SidebarMonth nav={nav} />
         <CalendarList />
+        {isMobile ? <ExportRow /> : null}
       </SidebarContent>
     </Sidebar>
   )

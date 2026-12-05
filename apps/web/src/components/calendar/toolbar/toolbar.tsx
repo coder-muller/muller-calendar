@@ -17,6 +17,7 @@ import {
   NO_WRITABLE_CALENDAR,
   useCanCreateEvent,
 } from "@/components/calendar/event-sheet/use-can-create-event"
+import { ExportTrigger } from "@/components/calendar/export/export-trigger"
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import {
@@ -234,6 +235,7 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
             onToday={goToday}
             onNext={() => go(1)}
           />
+          <ExportTrigger />
           <SegmentedControl
             value={view}
             options={compact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS}
