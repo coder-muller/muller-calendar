@@ -248,6 +248,7 @@ describe("one timed event", () => {
         "https://exemplo.com.br/x",
       ],
       linkLabels: ["Google Meet", "exemplo.com.br"],
+      linkTexts: ["meet.google.com · abc-defg-hij", "https://exemplo.com.br/x"],
       calendarName: "Geral",
       repeat: "Toda segunda",
       duration: "1 h 30 min",
@@ -309,6 +310,8 @@ describe("one timed event", () => {
     expect(none?.linkLabels).toEqual([])
     expect(many?.links).toEqual(five)
     expect(many?.linkLabels).toEqual(five.map((_, i) => `site${i}.com`))
+    expect(none?.linkTexts).toEqual([])
+    expect(many?.linkTexts).toEqual(five)
   })
 
   zoned("a zero-length event is listed once, with its time", () => {

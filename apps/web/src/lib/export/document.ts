@@ -116,8 +116,13 @@ export type ExportEntry = {
   description: string | null
   /** Absolute http(s) URLs, as stored. */
   links: string[]
-  /** "Google Meet", "Zoom"… or the host, aligned with `links`. */
+  /** "Google Meet", "Zoom"… or the host, aligned with `links` (Excel). */
   linkLabels: string[]
+  /**
+   * What PDF and Word print for each link, aligned with `links`: the host and
+   * the meeting's code ("zoom.us · 812 3456 7890"), or the whole URL.
+   */
+  linkTexts: string[]
   calendarName: string
   /** "Toda quarta", "Todo mês no dia 3, 10 vezes" — null when not repeating. */
   repeat: string | null

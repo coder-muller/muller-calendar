@@ -356,6 +356,7 @@ describe("renderPdf", () => {
         description: "primeira linha\n\nsegunda linha\nterceira linha",
         links: ["https://eproc1g.tjrs.jus.br/x"],
         linkLabels: ["eproc1g.tjrs.jus.br"],
+        linkTexts: ["eproc1g.tjrs.jus.br · Proc. 1"],
       }),
     })
     const texts = await drawnTexts(doc)
@@ -366,9 +367,12 @@ describe("renderPdf", () => {
     )
     for (const line of ["primeira linha", "segunda linha", "terceira linha"])
       expect(texts).toContain(line)
-    expect(texts).toContain("eproc1g.tjrs.jus.br")
+    expect(texts.join(" ")).toContain("Proc. 1")
     const pdf = await PDFDocument.load(await renderPdf(doc))
-    expect(linkUris(pdf)).toEqual(["https://eproc1g.tjrs.jus.br/x"])
+    // A link text that wraps opens the link from each of its lines.
+    expect([...new Set(linkUris(pdf))]).toEqual([
+      "https://eproc1g.tjrs.jus.br/x",
+    ])
   })
 
   test("table: a row taller than a page continues on the next pages", async () => {

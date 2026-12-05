@@ -8,7 +8,7 @@ import {
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
-import { describeLink } from "@/lib/calendar/links"
+import { describeLink, shortLinkText } from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 
@@ -328,6 +328,7 @@ function toEntry(
     description: description === "" ? null : description,
     links: [...event.links],
     linkLabels: event.links.map((url) => describeLink(url).label),
+    linkTexts: event.links.map(shortLinkText),
     calendarName: calendar.name,
     // The rule is anchored on the occurrence's original start: a moved one
     // would otherwise read "no dia 5" for a rule on the 3rd.

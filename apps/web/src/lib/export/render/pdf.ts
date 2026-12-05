@@ -510,19 +510,27 @@ class Writer {
 
     if (has("links") && entry.links.length > 0) {
       groups.push(
-        entry.links.map((url, index) => {
-          const label = entry.linkLabels[index]?.trim()
-          const shown = label ? `${label} — ${url}` : url
-          const text = kit.fit(
+        entry.links.flatMap((url, index) => {
+          const shown = entry.linkTexts[index]?.trim() || url
+          // A whole URL wraps; past a few lines it is cut, the link stays whole.
+          const wrapped = kit.clamp(
             fonts.regular,
             8.5,
-            this.clean(sanitizeLine(shown), fonts.regular),
+            kit.wrap(
+              fonts.regular,
+              8.5,
+              this.clean(sanitizeLine(shown), fonts.regular),
+              width
+            ),
+            4,
             width
           )
-          return {
-            ...make(text, fonts.regular, 8.5, 12, LINK, index === 0 ? 2 : 0),
-            url,
-          }
+          return wrapped.map((text, part) => {
+            const gap = index === 0 && part === 0 ? 2 : 0
+            const line = make(text, fonts.regular, 8.5, 12, LINK, gap)
+            line.url = url
+            return line
+          })
         })
       )
     }
@@ -718,10 +726,10 @@ class Writer {
         column.weight = flex[column.key] ?? 1
         column.min = Math.max(52, header + pad)
         if (column.key === "links") {
-          // Room for the longest link label to show whole (within reason).
+          // Room for the longest link text to show whole (within reason).
           const widest = sample.reduce(
             (max, entry) =>
-              entry.linkLabels.reduce(
+              entry.linkTexts.reduce(
                 (inner, label) =>
                   Math.max(
                     inner,
@@ -945,24 +953,16 @@ class Writer {
               )
             : []
         case "links":
-          return entry.links.map((url, index): Line => {
-            const label = entry.linkLabels[index]?.trim()
-            const text = kit.fit(
+          // Wraps in the column (a whole URL up to 3 lines); every line opens it.
+          return entry.links.flatMap((url, index): Line[] =>
+            plain(
+              sanitizeLine(entry.linkTexts[index]?.trim() || url),
               fonts.regular,
               8,
-              this.clean(sanitizeLine(label || url), fonts.regular),
-              inner
-            )
-            return {
-              text,
-              font: fonts.regular,
-              size: 8,
-              lead: ROW_LEAD,
-              color: LINK,
-              gap: 0,
-              url,
-            }
-          })
+              LINK,
+              3
+            ).map((line) => Object.assign(line, { url }))
+          )
         case "repeat":
           return entry.repeat
             ? plain(sanitizeLine(entry.repeat), fonts.regular, 8.5, INK, 2)

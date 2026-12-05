@@ -170,7 +170,7 @@ describe("renderDocx", () => {
     expect(body).not.toContain("…")
   })
 
-  test("the links column shows the label only, as a hyperlink", async () => {
+  test("the links column shows the short text, as a hyperlink", async () => {
     const doc = makeDocument({
       layout: "table",
       entries: 1,
@@ -178,31 +178,39 @@ describe("renderDocx", () => {
       entry: () => ({
         links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"],
         linkLabels: ["eproc1g.tjrs.jus.br"],
+        linkTexts: ["eproc1g.tjrs.jus.br · Proc. 123"],
       }),
     })
     const files = unzipText(await renderDocx(doc))
     const body = decode(files["word/document.xml"])
-    expect(body).toContain(">eproc1g.tjrs.jus.br</w:t>")
+    expect(body).toContain(">eproc1g.tjrs.jus.br · Proc. 123</w:t>")
     expect(body).not.toContain("/eproc/processo")
     expect(files["word/_rels/document.xml.rels"]).toContain(
       "https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"
     )
   })
 
-  test("the agenda keeps the label and the address of a link", async () => {
+  test("the agenda shows a link's short text, never a label before it", async () => {
     const doc = makeDocument({
       layout: "agenda",
       entries: 1,
       fields: ["title", "links"],
       entry: () => ({
-        links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123"],
-        linkLabels: ["eproc1g.tjrs.jus.br"],
+        links: [
+          "https://eproc1g.tjrs.jus.br/eproc/processo/123",
+          "https://exemplo.com/pagina",
+        ],
+        linkLabels: ["eproc1g.tjrs.jus.br", "exemplo.com"],
+        linkTexts: [
+          "eproc1g.tjrs.jus.br · Proc. 123",
+          "https://exemplo.com/pagina",
+        ],
       }),
     })
     const body = decode(unzipText(await renderDocx(doc))["word/document.xml"])
-    expect(body).toContain(
-      "eproc1g.tjrs.jus.br — https://eproc1g.tjrs.jus.br/eproc/processo/123"
-    )
+    expect(body).toContain(">eproc1g.tjrs.jus.br · Proc. 123</w:t>")
+    expect(body).toContain(">https://exemplo.com/pagina</w:t>")
+    expect(body).not.toContain(" — ")
   })
 
   test("table rows may break across pages; the header row repeats", async () => {

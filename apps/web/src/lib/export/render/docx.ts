@@ -244,13 +244,10 @@ function linkParagraph(
   entry: ExportEntry,
   index: number,
   size: number,
-  first: boolean,
-  /** The table's narrow column shows only the label ("eproc1g.tjrs.jus.br"). */
-  labelOnly: boolean
+  first: boolean
 ): Paragraph {
   const url = entry.links[index]
-  const label = entry.linkLabels[index]?.trim()
-  const shown = line(label ? (labelOnly ? label : `${label} — ${url}`) : url)
+  const shown = line(entry.linkTexts[index]?.trim() || url)
   const href = safeHref(url)
   const child: ParagraphChild = href
     ? new ExternalHyperlink({
@@ -440,7 +437,7 @@ function agendaDetails(
   if (has("links") && entry.links.length > 0) {
     groups.push({
       paragraphs: entry.links.map((_, index) =>
-        linkParagraph(entry, index, 17, index === 0, false)
+        linkParagraph(entry, index, 17, index === 0)
       ),
     })
   }
@@ -722,9 +719,7 @@ function tableCell(
         : [plain("")]
     case "links":
       return entry.links.length > 0
-        ? entry.links.map((_, index) =>
-            linkParagraph(entry, index, 16, false, true)
-          )
+        ? entry.links.map((_, index) => linkParagraph(entry, index, 16, false))
         : [plain("")]
     case "repeat":
       return [plain(entry.repeat ? line(entry.repeat) : "")]
