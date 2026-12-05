@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
+import { parseCalendarSearch } from "@/lib/calendar/search"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 
 import {
@@ -81,7 +82,12 @@ export function useToday(): Date {
  * of the URL, so `/calendar` is always "now".
  */
 export function useCalendarNav(): CalendarNav {
-  const search = useSearch({ from: "/_authed/_shell/calendar" })
+  // The router merges the RAW search of parent routes (they have no
+  // validation), so what comes back may still hold values our own
+  // `validateSearch` dropped: validate again here (memoized on the router's search
+  // object).
+  const rawSearch = useSearch({ from: "/_authed/_shell/calendar" })
+  const search = useMemo(() => parseCalendarSearch(rawSearch), [rawSearch])
   const navigate = useNavigate()
   const today = useToday()
   const compact = useCompactWeek()
