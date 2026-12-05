@@ -481,3 +481,37 @@
     cursor: pointer;
   }
 }
+
+/* Event peek description: the last clamped line fades out, and the fade
+   eases to nothing as the text opens. Registered as a length so it can
+   transition. Timing matches the height animation in peek-description.tsx. */
+@property --peek-fade-h {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 1.25em;
+}
+
+.peek-desc-fade {
+  --peek-fade-h: 1.25em;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--peek-fade-h)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--peek-fade-h)),
+    transparent
+  );
+  transition: --peek-fade-h 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.peek-desc-fade[data-open="true"] {
+  --peek-fade-h: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peek-desc-fade {
+    transition: none;
+  }
+}
