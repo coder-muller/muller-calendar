@@ -112,6 +112,16 @@ describe("formatting", () => {
 
   test("toolbar", () => {
     expect(formatToolbarTitle("week", thursday)).toBe("Dezembro de 2026")
+    // A run of weeks from Sunday 29 Nov is mostly December.
+    expect(
+      formatToolbarTitle("weeks", new Date(2026, 10, 29), { count: 4 })
+    ).toBe("Dezembro de 2026")
+    expect(
+      formatToolbarTitle("days", new Date(2026, 10, 30), { count: 3 })
+    ).toBe("Dezembro de 2026")
+    expect(
+      formatToolbarTitle("days", new Date(2026, 10, 28), { count: 2 })
+    ).toBe("Novembro de 2026")
     expect(formatToolbarRange("day", thursday)).toBe(
       "quinta-feira, 3 de dezembro"
     )

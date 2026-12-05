@@ -247,9 +247,22 @@ function capitalize(text: string): string {
   return text.charAt(0).toLocaleUpperCase(LOCALE) + text.slice(1)
 }
 
-/** "Dezembro de 2026", for every view. */
-export function formatToolbarTitle(_view: CalendarView, anchor: Date): string {
-  return capitalize(monthYearFormat.format(anchor))
+/**
+ * "Dezembro de 2026". A custom period is named after the month of its middle
+ * day, where most of it lies: weeks dragged from 2 to 24 Dec start on Sunday
+ * 29 Nov, and calling them "Novembro" would name the wrong month.
+ */
+export function formatToolbarTitle(
+  view: CalendarView,
+  anchor: Date,
+  options: SpanOptions = {}
+): string {
+  if (!isRangeView(view)) {
+    return capitalize(monthYearFormat.format(anchor))
+  }
+  const days = visibleDays(view, anchor, options)
+  const middle = days[Math.floor(days.length / 2)] ?? anchor
+  return capitalize(monthYearFormat.format(middle))
 }
 
 /** The secondary line under the title: what exactly is on screen. */

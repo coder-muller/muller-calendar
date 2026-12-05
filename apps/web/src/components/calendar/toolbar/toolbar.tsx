@@ -254,7 +254,7 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
           <DateTile today={today} onClick={goToday} />
           <div className="min-w-0 flex-1 md:px-1">
             <ToolbarTitle
-              title={formatToolbarTitle(view, anchor)}
+              title={formatToolbarTitle(view, anchor, { compact, count })}
               range={formatToolbarRange(view, anchor, { compact, count })}
               direction={direction}
             />
