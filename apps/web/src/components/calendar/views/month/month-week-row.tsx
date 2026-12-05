@@ -47,6 +47,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
   items,
   ghost,
   anchor,
+  dimOutsideMonth,
   today,
   rowsFit,
   loading,
@@ -64,6 +65,8 @@ export const MonthWeekRow = memo(function MonthWeekRow({
   ghost: MonthItem | null
   /** Any day of the month on screen, to dim the days outside it. */
   anchor: Date
+  /** False when no month is on screen (a custom run of weeks). */
+  dimOutsideMonth: boolean
   today: Date
   /** How many rows (items plus "+N mais") a cell has room for. */
   rowsFit: number
@@ -100,7 +103,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
           <DayCellSurface
             key={toDateKey(day)}
             day={day}
-            inMonth={isSameMonth(day, anchor)}
+            inMonth={!dimOutsideMonth || isSameMonth(day, anchor)}
             onCreateAllDay={onCreateAllDay}
           />
         ))}
@@ -118,7 +121,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
             key={toDateKey(day)}
             day={day}
             column={index + 1}
-            inMonth={isSameMonth(day, anchor)}
+            inMonth={!dimOutsideMonth || isSameMonth(day, anchor)}
             isToday={isSameDay(day, today)}
             onOpenDay={onOpenDay}
           />

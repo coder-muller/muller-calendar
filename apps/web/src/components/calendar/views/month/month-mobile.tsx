@@ -28,10 +28,6 @@ import type { MonthItem } from "./month-items"
 
 const MAX_DOTS = 3
 
-function monthKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth()}`
-}
-
 /**
  * Month on a phone, Apple Calendar style: a compact grid of day numbers with
  * up to three dots, and the selected day's agenda right below it.
@@ -39,12 +35,14 @@ function monthKey(date: Date): string {
 export function MonthMobile({
   days,
   anchor,
+  dimOutsideMonth,
   items,
   loading,
   onOpenDay,
 }: {
   days: Date[]
   anchor: Date
+  dimOutsideMonth: boolean
   items: MonthItem[]
   loading: boolean
   onOpenDay: (day: Date) => void
@@ -53,10 +51,18 @@ export function MonthMobile({
   const canCreate = useCanCreateEvent()
   const today = useToday()
 
-  // A pick is only valid in the month it was made in: navigating resets it
-  // to the anchor, which always sits in the month on screen.
-  const [pick, setPick] = useState<{ month: string; day: Date } | null>(null)
-  const selected = pick && pick.month === monthKey(anchor) ? pick.day : anchor
+  // The selected day is whatever was tapped, as long as it is still on
+  // screen; navigating swaps the whole view, so a stale pick never survives.
+  // Without a pick: in a month, the anchor (it sits in the month on screen);
+  // in a custom run of weeks the anchor is only the first day of the first
+  // week, so prefer today when visible, else the first visible day. Any day of
+  // either month can be picked: the agenda keys on the day, not on a month.
+  const [pick, setPick] = useState<Date | null>(null)
+  const fallback = dimOutsideMonth
+    ? anchor
+    : (days.find((day) => isSameDay(day, today)) ?? days[0] ?? anchor)
+  const selected =
+    pick && days.some((day) => isSameDay(day, pick)) ? pick : fallback
 
   const itemsByDay = useMemo(() => {
     const map = new Map<string, MonthItem[]>()
@@ -89,13 +95,11 @@ export function MonthMobile({
               <DayCell
                 key={toDateKey(day)}
                 day={day}
-                inMonth={isSameMonth(day, anchor)}
+                inMonth={!dimOutsideMonth || isSameMonth(day, anchor)}
                 isToday={isSameDay(day, today)}
                 isSelected={isSameDay(day, selected)}
                 items={loading ? [] : dayItems}
-                onSelect={(picked) =>
-                  setPick({ month: monthKey(anchor), day: picked })
-                }
+                onSelect={setPick}
               />
             )
           })}

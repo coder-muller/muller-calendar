@@ -16,7 +16,6 @@ import type { MonthItem } from "./month-items"
 
 const WEEKDAY_HEADER = 32
 const MIN_ROW = 104
-const WEEKS = 6
 
 /** Rows (items plus "+N mais") that fit in a cell of `rowHeight` px. */
 function rowsThatFit(rowHeight: number): number {
@@ -25,10 +24,10 @@ function rowsThatFit(rowHeight: number): number {
 }
 
 /**
- * Measures the scroller once (not every cell): the six rows share its height
- * equally down to a minimum, so one number says how many rows fit in a cell.
+ * Measures the scroller once (not every cell): the rows share its height
+ * equally down to a minimum (fewer rows, taller rows), so one number says how many rows fit in a cell.
  */
-function useRowsFit() {
+function useRowsFit(weekCount: number) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [rowsFit, setRowsFit] = useState(4)
 
@@ -38,14 +37,14 @@ function useRowsFit() {
       return undefined
     }
     const measure = () => {
-      const body = scroller.clientHeight - WEEKDAY_HEADER - (WEEKS - 1)
-      setRowsFit(rowsThatFit(Math.max(body / WEEKS, MIN_ROW)))
+      const body = scroller.clientHeight - WEEKDAY_HEADER - (weekCount - 1)
+      setRowsFit(rowsThatFit(Math.max(body / weekCount, MIN_ROW)))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(scroller)
     return () => observer.disconnect()
-  }, [])
+  }, [weekCount])
 
   return { scrollerRef, rowsFit }
 }
@@ -53,27 +52,30 @@ function useRowsFit() {
 export function MonthDesktop({
   days,
   anchor,
+  dimOutsideMonth,
   items,
   loading,
   onOpenDay,
 }: {
   days: Date[]
   anchor: Date
+  dimOutsideMonth: boolean
   items: MonthItem[]
   loading: boolean
   onOpenDay: (day: Date) => void
 }) {
   const sheet = useEventSheet()
   const today = useToday()
-  const { scrollerRef, rowsFit } = useRowsFit()
+  const weekCount = Math.max(Math.ceil(days.length / 7), 1)
+  const { scrollerRef, rowsFit } = useRowsFit(weekCount)
   const { openCreate, openEvent, draft, draftColor, activeEventId } = sheet
 
   const weeks = useMemo(
     () =>
-      Array.from({ length: WEEKS }, (_, week) =>
+      Array.from({ length: weekCount }, (_, week) =>
         days.slice(week * 7, week * 7 + 7)
       ),
-    [days]
+    [days, weekCount]
   )
 
   const weekItems = useMemo(
@@ -161,6 +163,7 @@ export function MonthDesktop({
               items={weekItems[index] ?? []}
               ghost={touchesGhost ? ghost : null}
               anchor={anchor}
+              dimOutsideMonth={dimOutsideMonth}
               today={today}
               rowsFit={rowsFit}
               loading={loading}

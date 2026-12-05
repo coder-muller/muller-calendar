@@ -42,7 +42,7 @@ function readSidebarOpen(): boolean {
 /** Everything that needs the sheet's context lives under its provider. */
 function CalendarLayout() {
   const nav = useCalendarNav()
-  const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
+  const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact, nav.count)
   const { openPanel } = useExportActions()
   useCalendarShortcuts(nav, newEvent, openPanel)
   const { goToDate } = nav
@@ -55,6 +55,7 @@ function CalendarLayout() {
         <Toolbar nav={nav} />
         <CalendarViews
           view={nav.view}
+          count={nav.count}
           anchor={nav.anchor}
           direction={nav.direction}
           onNavigate={nav.go}
