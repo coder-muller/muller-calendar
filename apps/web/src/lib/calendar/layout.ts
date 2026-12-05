@@ -44,7 +44,7 @@ export type TimedPlacement<T extends TimedItem> = {
   item: T
   /** Minutes from the day's start, in [0, 1440]. */
   top: number
-  /** Minutes, never under `minMinutes`, so a 5 min event stays tappable. */
+  /** Minutes: `minMinutes` for a short event, unless the next block starts sooner. */
   height: number
   column: number
   columns: number
@@ -80,8 +80,10 @@ const MAX_NARROW_COLUMNS = 2
  * yields a clipped segment on each day it touches. Overlaps follow Google
  * Calendar: transitively overlapping items form a cluster, each takes the
  * lowest free column, and a block widens across columns that hold nothing
- * overlapping it. Overlap is judged on the displayed height, so tiny events
- * get their own column instead of hiding under a neighbour.
+ * overlapping it. Overlap is judged on the real times (a zero-length item
+ * counts as one minute), so back-to-back events never split the width. A
+ * short event is drawn at least `minMinutes` tall to stay tappable, but
+ * stops where the next block under it starts.
  */
 export function layoutTimedDay<T extends TimedItem>(
   items: T[],
@@ -110,9 +112,17 @@ export function layoutDay<T extends TimedItem>(
   type Entry = {
     item: T
     top: number
-    height: number
+    /** Real duration in minutes (0 for a zero-length item). */
+    real: number
+    /** Logical bottom, what overlap is judged on. */
     bottom: number
+    /** Displayed height, set once every column is known. */
+    height: number
     column: number
+    columns: number
+    span: number
+    cluster: number
+    hidden: boolean
     continuesBefore: boolean
     continuesAfter: boolean
   }
@@ -132,32 +142,47 @@ export function layoutDay<T extends TimedItem>(
       !continuesAfter && item.end.getTime() === nextDay.getTime()
         ? DAY_MINUTES
         : end
-    const height = Math.max(bottomEdge - top, minMinutes)
+    const real = Math.max(bottomEdge - top, 0)
     entries.push({
       item,
       top,
-      height,
-      bottom: top + height,
+      real,
+      // A zero-length item still collides with one starting at its minute.
+      bottom: real > 0 ? bottomEdge : top + 1,
+      height: real,
       column: 0,
+      columns: 1,
+      span: 1,
+      cluster: 0,
+      hidden: false,
       continuesBefore,
       continuesAfter,
     })
   }
 
   entries.sort(
-    (a, b) => a.top - b.top || b.height - a.height || compareIds(a.item, b.item)
+    (a, b) =>
+      a.top - b.top ||
+      b.bottom - b.top - (a.bottom - a.top) ||
+      compareIds(a.item, b.item)
   )
 
-  const placements: TimedPlacement<T>[] = []
-  const overflow: DayOverflow[] = []
-
-  let cluster: Entry[] = []
+  const clusters: Entry[][] = []
   let clusterBottom = -1
-
-  const flush = () => {
-    if (cluster.length === 0) {
-      return
+  for (const entry of entries) {
+    const current = clusters[clusters.length - 1]
+    if (!current || entry.top >= clusterBottom) {
+      clusters.push([])
+      clusterBottom = -1
     }
+    const target = clusters[clusters.length - 1]
+    target?.push(entry)
+    entry.cluster = clusters.length - 1
+    clusterBottom = Math.max(clusterBottom, entry.bottom)
+  }
+
+  const cutClusters = new Set<number>()
+  for (const cluster of clusters) {
     const columnBottoms: number[] = []
     for (const entry of cluster) {
       let column = columnBottoms.findIndex((bottom) => bottom <= entry.top)
@@ -172,19 +197,14 @@ export function layoutDay<T extends TimedItem>(
     const total = columnBottoms.length
     const cut = narrow && total > MAX_NARROW_COLUMNS
     const columns = cut ? MAX_NARROW_COLUMNS : total
-
     if (cut) {
-      overflow.push({
-        top: Math.min(...cluster.map((entry) => entry.top)),
-        height:
-          Math.max(...cluster.map((entry) => entry.bottom)) -
-          Math.min(...cluster.map((entry) => entry.top)),
-        count: cluster.filter((entry) => entry.column >= columns).length,
-      })
+      cutClusters.add(cluster[0]?.cluster ?? 0)
     }
 
     for (const entry of cluster) {
-      if (entry.column >= columns) {
+      entry.columns = columns
+      entry.hidden = entry.column >= columns
+      if (entry.hidden) {
         continue
       }
       let span = 1
@@ -200,31 +220,66 @@ export function layoutDay<T extends TimedItem>(
         }
         span += 1
       }
+      entry.span = span
+    }
+  }
+
+  // Displayed height: at least `minMinutes`, but never over what comes next
+  // under the block (same columns in its cluster, or any later cluster).
+  for (const entry of entries) {
+    if (entry.hidden) {
+      continue
+    }
+    let cap = DAY_MINUTES - entry.top
+    for (const other of entries) {
+      if (other.hidden || other.top <= entry.top) {
+        continue
+      }
+      const under =
+        other.cluster > entry.cluster ||
+        (other.cluster === entry.cluster &&
+          other.column >= entry.column &&
+          other.column < entry.column + entry.span)
+      if (under) {
+        cap = Math.min(cap, other.top - entry.top)
+      }
+    }
+    entry.height = Math.max(entry.real, Math.min(minMinutes, cap))
+  }
+
+  const placements: TimedPlacement<T>[] = []
+  const overflow: DayOverflow[] = []
+
+  clusters.forEach((cluster, index) => {
+    if (cutClusters.has(index)) {
+      const top = Math.min(...cluster.map((entry) => entry.top))
+      const bottom = Math.max(
+        ...cluster.map((entry) => entry.top + entry.height)
+      )
+      overflow.push({
+        top,
+        height: bottom - top,
+        count: cluster.filter((entry) => entry.hidden).length,
+      })
+    }
+    for (const entry of cluster) {
+      if (entry.hidden) {
+        continue
+      }
       placements.push({
         item: entry.item,
         top: entry.top,
         height: entry.height,
         column: entry.column,
-        columns,
-        span,
+        columns: entry.columns,
+        span: entry.span,
         continuesBefore: entry.continuesBefore,
         continuesAfter: entry.continuesAfter,
         narrow,
-        reserved: cut,
+        reserved: cutClusters.has(index),
       })
     }
-    cluster = []
-  }
-
-  for (const entry of entries) {
-    if (cluster.length > 0 && entry.top >= clusterBottom) {
-      flush()
-      clusterBottom = -1
-    }
-    cluster.push(entry)
-    clusterBottom = Math.max(clusterBottom, entry.bottom)
-  }
-  flush()
+  })
 
   return { placements, overflow }
 }
