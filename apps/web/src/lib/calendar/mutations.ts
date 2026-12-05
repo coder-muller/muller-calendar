@@ -108,6 +108,8 @@ export function useSetCalendarHidden() {
   }
 
   return useMutation({
+    // Same scope as useShowOnlyCalendar: their requests run one at a time, in order.
+    scope: { id: `calendar-visibility:${spaceId}` },
     mutationFn: (input: { id: string; hidden: boolean }) =>
       unwrap(
         api.api.spaces.calendars[":id"].hidden.$put(
@@ -129,6 +131,50 @@ export function useSetCalendarHidden() {
         apiErrorMessage(
           error,
           "Não foi possível mostrar ou ocultar o calendário. Tente novamente."
+        )
+      )
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  })
+}
+
+/**
+ * Shows only one calendar (every other is hidden), or all of them with `null`.
+ * Optimistic over the whole list; a failure restores the list as it was.
+ */
+export function useShowOnlyCalendar() {
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
+  const key = queryKeys.calendars(spaceId)
+
+  return useMutation({
+    // Same scope as useSetCalendarHidden: a double-click fires two toggles and
+    // then this, and their requests must not race.
+    scope: { id: `calendar-visibility:${spaceId}` },
+    mutationFn: (input: { onlyId: string | null }) =>
+      unwrap(
+        api.api.spaces.calendars.visibility.$put(
+          { json: { onlyId: input.onlyId } },
+          spaceRequest(spaceId)
+        )
+      ),
+    onMutate: async ({ onlyId }) => {
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<Calendar[]>(key)
+      queryClient.setQueryData<Calendar[]>(key, (calendars) =>
+        calendars?.map((calendar) => ({
+          ...calendar,
+          hidden: onlyId !== null && calendar.id !== onlyId,
+        }))
+      )
+      return { previous }
+    },
+    onError: (error, _input, context) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous)
+      toast.error(
+        apiErrorMessage(
+          error,
+          "Não foi possível mudar os calendários visíveis. Tente novamente."
         )
       )
     },

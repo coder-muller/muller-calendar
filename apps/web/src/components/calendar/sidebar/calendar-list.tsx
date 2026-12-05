@@ -25,7 +25,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { rowVariants } from "@/components/settings/members/row-motion"
 import { apiErrorMessage } from "@/lib/api"
-import { useDeleteCalendar } from "@/lib/calendar/mutations"
+import {
+  useDeleteCalendar,
+  useShowOnlyCalendar,
+} from "@/lib/calendar/mutations"
 import { useCalendars } from "@/lib/calendar/queries"
 import type { Calendar } from "@/lib/calendar/types"
 import { useCan } from "@/lib/spaces/queries"
@@ -33,7 +36,9 @@ import { toast } from "@/lib/toast"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
 import { CalendarCreateForm } from "./calendar-create-form"
+import { CalendarGroup } from "./calendar-group"
 import { CalendarRow } from "./calendar-row"
+import { useCollapsedGroups } from "./use-collapsed-groups"
 
 /** Why "Excluir" is off, in words: the menu shows this under the item. */
 function deleteBlockFor(calendar: Calendar, sharedCount: number) {
@@ -59,11 +64,13 @@ function ListSkeleton() {
 }
 
 /**
- * "Calendários": every calendar of the space you can see, shared ones first,
- * then your private ones ("Só seus"), each with its show/hide checkbox. The
- * "+" opens the creation form in place (and turns into a "×" to close it).
- * A row that arrives rises in; one that leaves fades while the rest close
- * the gap at once (see members/row-motion.ts for the house timing).
+ * "Calendários": a full-width "Novo calendário" button (its "+" turns into a
+ * "×" while the form it opens in place is showing), then the calendars of the
+ * space you can see in three folding groups: shared ones, "Só seus" and
+ * "Feriados". Each header folds its group (remembered per browser), so a long
+ * list can be tucked away. A row that arrives rises in; one that leaves fades
+ * while the rest close the gap at once (see members/row-motion.ts for the
+ * house timing). Double-clicking a row shows only that calendar; again, all.
  */
 export function CalendarList() {
   const calendars = useCalendars()
@@ -72,6 +79,8 @@ export function CalendarList() {
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
   const deleteCalendar = useDeleteCalendar()
+  const showOnly = useShowOnlyCalendar()
+  const { isCollapsed, toggle } = useCollapsedGroups()
 
   const [creating, setCreating] = useState(false)
   const [target, setTarget] = useState<Calendar | null>(null)
@@ -87,6 +96,7 @@ export function CalendarList() {
   // The generated holidays calendar is shared too, but it is not one of the
   // space's own: it sits in a group of its own and never counts toward
   // "the last shared calendar".
+  const visibleCount = all.filter((calendar) => !calendar.hidden).length
   const holidays = all.filter((calendar) => calendar.kind === "holidays")
   const shared = all.filter(
     (calendar) =>
@@ -131,6 +141,15 @@ export function CalendarList() {
     }
   }
 
+  function soloStateOf(calendar: Calendar) {
+    if (all.length <= 1) return "none"
+    return !calendar.hidden && visibleCount === 1 ? "solo" : "other"
+  }
+
+  function toggleSolo(calendar: Calendar, wasSolo: boolean) {
+    showOnly.mutate({ onlyId: wasSolo ? null : calendar.id })
+  }
+
   function renderRows(items: Calendar[]) {
     return (
       <AnimatePresence initial={false} mode="popLayout" custom={false}>
@@ -141,7 +160,9 @@ export function CalendarList() {
             deleteBlock={deleteBlockFor(calendar, shared.length)}
             reduce={reduce}
             variants={variants}
+            soloState={soloStateOf(calendar)}
             onDelete={ask}
+            onToggleSolo={toggleSolo}
           />
         ))}
       </AnimatePresence>
@@ -149,47 +170,36 @@ export function CalendarList() {
   }
 
   return (
-    <section
-      aria-labelledby="calendars-title"
-      className="flex flex-col px-3 pb-4"
-    >
-      <div className="sticky top-0 z-10 flex h-11 items-center justify-between bg-sidebar pl-2">
-        <h2
-          id="calendars-title"
-          className="text-xs font-medium text-muted-foreground"
+    <section aria-label="Calendários" className="flex flex-col px-3 pb-4">
+      <div className="sticky top-0 z-10 bg-sidebar pt-2 pb-1">
+        <Button
+          ref={addRef}
+          type="button"
+          variant="outline"
+          aria-expanded={creating}
+          aria-controls={creating ? "calendar-create-form" : undefined}
+          onClick={() => (creating ? closeForm() : setCreating(true))}
+          className={cn(
+            "h-9 w-full justify-start gap-2 rounded-lg px-2.5 text-sm text-muted-foreground shadow-none hover:text-foreground pointer-coarse:h-11",
+            creating && "bg-muted text-foreground"
+          )}
         >
-          Calendários
-        </h2>
-        <ShortcutTooltip
-          label={creating ? "Cancelar" : "Novo calendário"}
-          side="right"
-        >
-          <Button
-            ref={addRef}
-            type="button"
-            variant="ghost"
-            aria-label={
-              creating ? "Cancelar novo calendário" : "Novo calendário"
-            }
-            aria-expanded={creating}
-            onClick={() => (creating ? closeForm() : setCreating(true))}
-            className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
-          >
-            <IconPlus
-              aria-hidden
-              className={cn(
-                "transition-transform duration-200 ease-[var(--ease-out-strong)] motion-reduce:transition-none",
-                creating && "rotate-45"
-              )}
-            />
-          </Button>
-        </ShortcutTooltip>
+          <IconPlus
+            aria-hidden
+            className={cn(
+              "size-4 transition-transform duration-200 ease-[var(--ease-out-strong)] motion-reduce:transition-none",
+              creating && "rotate-45"
+            )}
+          />
+          Novo calendário
+        </Button>
       </div>
 
       <AnimatePresence initial={false}>
         {creating ? (
           <m.div
             key="create"
+            id="calendar-create-form"
             initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
@@ -197,7 +207,7 @@ export function CalendarList() {
             // The form's focus rings and shadow need room inside the clip.
             className="-mx-1 overflow-hidden px-1"
           >
-            <div className="pt-0.5 pb-3">
+            <div className="pt-1 pb-3">
               <CalendarCreateForm
                 usedColors={(calendars.data ?? []).map(
                   (calendar) => calendar.color
@@ -231,7 +241,7 @@ export function CalendarList() {
       ) : null}
 
       {calendars.data ? (
-        <div className="flex animate-quiet-fade flex-col gap-3">
+        <div className="flex animate-quiet-fade flex-col gap-1">
           {all.length === 0 ? (
             <p className="px-2 py-2 text-sm text-muted-foreground">
               Nenhum calendário ainda.
@@ -239,57 +249,59 @@ export function CalendarList() {
           ) : null}
 
           {shared.length > 0 ? (
-            <ul
-              aria-label="Calendários do espaço"
-              className="relative flex flex-col"
+            <CalendarGroup
+              label="Calendários"
+              listLabel="Calendários do espaço"
+              count={shared.length}
+              collapsed={isCollapsed("shared")}
+              reduce={reduce}
+              onToggle={() => toggle("shared")}
             >
               {renderRows(shared)}
-            </ul>
+            </CalendarGroup>
           ) : null}
 
           {mine.length > 0 ? (
-            <div className="flex flex-col">
-              <h3 className="flex h-8 items-center gap-1.5 pl-2 text-xs font-medium text-muted-foreground">
-                <IconLock aria-hidden className="size-3" />
-                Só seus
-              </h3>
-              <ul
-                aria-label="Calendários só seus"
-                className="relative flex flex-col"
-              >
-                {renderRows(mine)}
-              </ul>
-            </div>
+            <CalendarGroup
+              label="Só seus"
+              icon={<IconLock aria-hidden className="size-3" />}
+              listLabel="Calendários só seus"
+              count={mine.length}
+              collapsed={isCollapsed("mine")}
+              reduce={reduce}
+              onToggle={() => toggle("mine")}
+            >
+              {renderRows(mine)}
+            </CalendarGroup>
           ) : null}
 
           {holidays.length > 0 ? (
-            <div className="flex flex-col">
-              <div className="flex h-8 items-center justify-between pl-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <IconFlag3 aria-hidden className="size-3" />
-                  Feriados
-                </h3>
-                {canManageSpace ? (
+            <CalendarGroup
+              label="Feriados"
+              icon={<IconFlag3 aria-hidden className="size-3" />}
+              listLabel="Calendário de feriados"
+              count={holidays.length}
+              collapsed={isCollapsed("holidays")}
+              reduce={reduce}
+              onToggle={() => toggle("holidays")}
+              action={
+                canManageSpace ? (
                   <ShortcutTooltip label="Configurar feriados" side="right">
                     <Button
                       variant="ghost"
                       aria-label="Configurar feriados"
                       nativeButton={false}
                       render={<Link to="/settings/space" hash="feriados" />}
-                      className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+                      className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7 pointer-coarse:size-11"
                     >
                       <IconSettings aria-hidden />
                     </Button>
                   </ShortcutTooltip>
-                ) : null}
-              </div>
-              <ul
-                aria-label="Calendário de feriados"
-                className="relative flex flex-col"
-              >
-                {renderRows(holidays)}
-              </ul>
-            </div>
+                ) : null
+              }
+            >
+              {renderRows(holidays)}
+            </CalendarGroup>
           ) : null}
         </div>
       ) : null}
@@ -297,7 +309,7 @@ export function CalendarList() {
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent
           finalFocus={() => {
-            // The row is gone: land on "+", the list's one fixed control.
+            // The row is gone: land on "Novo calendário", which stays in view.
             if (confirmed.current) return addRef.current
             return true
           }}
