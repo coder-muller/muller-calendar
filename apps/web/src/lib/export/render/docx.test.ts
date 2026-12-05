@@ -29,20 +29,21 @@ describe("renderDocx", () => {
               orientation === "landscape" ? 'w:orient="landscape"' : "<w:pgSz"
             )
             expect(body).toContain('w:val="Heading1"')
-            expect(decode(body)).toContain("Agenda de Muller")
+            expect(decode(body)).toContain("Muller")
             for (const [path, xml] of Object.entries(files)) {
               if (path.endsWith(".xml") || path.endsWith(".rels")) {
                 expect(XML_ILLEGAL.test(xml)).toBe(false)
               }
             }
-            // The footer carries the generation line and "Página X de Y".
+            // The footer carries only "Página X de Y".
             const footer =
               Object.entries(files).find(([path]) =>
                 /footer\d*\.xml$/.test(path)
               )?.[1] ?? ""
             expect(footer).toContain("PAGE")
             expect(footer).toContain("NUMPAGES")
-            expect(decode(footer)).toContain("Gerado em 5 de dezembro")
+            expect(decode(footer)).not.toContain("Gerado em")
+            expect(decode(body)).not.toContain("Agenda de")
             if (layout === "table" && !doc.isEmpty)
               expect(body).toContain("<w:tblHeader")
             if (layout === "agenda") expect(body).not.toContain("<w:tblHeader")
@@ -96,6 +97,140 @@ describe("renderDocx", () => {
     ]
     expect(body).toContain("<w:tbl>")
     expect(body).toContain("08:00")
+  })
+
+  for (const layout of ["agenda", "table"] as const) {
+    test(`the ${layout} header is the space name and the period, nothing else`, async () => {
+      const body = decode(
+        unzipText(await renderDocx(makeDocument({ layout })))[
+          "word/document.xml"
+        ]
+      )
+      expect(body).toContain("7 de dezembro a 3 de janeiro de 2027")
+      expect(body).not.toContain("Gerado em")
+      expect(body).not.toContain("Agenda de")
+    })
+  }
+
+  test("the period is omitted for a single-day document", async () => {
+    const files = unzipText(
+      await renderDocx(makeDocument({ overrides: { periodLabel: null } }))
+    )
+    const body = decode(files["word/document.xml"])
+    expect(body).not.toContain("de janeiro de 2027")
+    expect(body).toContain("Muller")
+    // The rule under the header moves to the title.
+    expect(files["word/document.xml"]).toMatch(
+      /<w:pBdr><w:bottom[^>]*\/><\/w:pBdr>/
+    )
+  })
+
+  for (const layout of ["agenda", "table"] as const) {
+    test(`the ${layout} prints only the start time`, async () => {
+      const body = decode(
+        unzipText(await renderDocx(makeDocument({ layout, entries: 3 })))[
+          "word/document.xml"
+        ]
+      )
+      expect(body).toContain("08:00")
+      expect(body).not.toMatch(/\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/)
+      expect(body).not.toContain("09:30")
+    })
+  }
+
+  test("table descriptions keep their typed lines and are never truncated", async () => {
+    const long = "palavra ".repeat(300).trim()
+    const doc = makeDocument({
+      layout: "table",
+      entries: 1,
+      fields: ["title", "description"],
+      entry: () => ({ description: `linha um\nlinha dois\n${long}` }),
+    })
+    const body = decode(unzipText(await renderDocx(doc))["word/document.xml"])
+    expect(body).toContain(">linha um</w:t>")
+    expect(body).toContain(">linha dois</w:t>")
+    expect(body).toContain(long)
+    expect(body).not.toContain("…")
+  })
+
+  test("a table title is never truncated", async () => {
+    const title = "Audiência de instrução e julgamento ".repeat(8).trim()
+    const body = decode(
+      unzipText(
+        await renderDocx(
+          makeDocument({
+            layout: "table",
+            entries: 1,
+            entry: () => ({ title }),
+          })
+        )
+      )["word/document.xml"]
+    )
+    expect(body).toContain(title)
+    expect(body).not.toContain("…")
+  })
+
+  test("the links column shows the label only, as a hyperlink", async () => {
+    const doc = makeDocument({
+      layout: "table",
+      entries: 1,
+      fields: ["title", "links"],
+      entry: () => ({
+        links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"],
+        linkLabels: ["eproc1g.tjrs.jus.br"],
+      }),
+    })
+    const files = unzipText(await renderDocx(doc))
+    const body = decode(files["word/document.xml"])
+    expect(body).toContain(">eproc1g.tjrs.jus.br</w:t>")
+    expect(body).not.toContain("/eproc/processo")
+    expect(files["word/_rels/document.xml.rels"]).toContain(
+      "https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"
+    )
+  })
+
+  test("the agenda keeps the label and the address of a link", async () => {
+    const doc = makeDocument({
+      layout: "agenda",
+      entries: 1,
+      fields: ["title", "links"],
+      entry: () => ({
+        links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123"],
+        linkLabels: ["eproc1g.tjrs.jus.br"],
+      }),
+    })
+    const body = decode(unzipText(await renderDocx(doc))["word/document.xml"])
+    expect(body).toContain(
+      "eproc1g.tjrs.jus.br — https://eproc1g.tjrs.jus.br/eproc/processo/123"
+    )
+  })
+
+  test("table rows may break across pages; the header row repeats", async () => {
+    const body = unzipText(
+      await renderDocx(makeDocument({ layout: "table", entries: 4 }))
+    )["word/document.xml"]
+    expect(body).toContain("<w:tblHeader")
+    // Only the header and the band rows are kept whole.
+    const rows = body.match(/<w:tr>[\s\S]*?<\/w:tr>/g) ?? []
+    const dataRows = rows.filter((row) => !row.includes("<w:gridSpan"))
+    expect(dataRows.length).toBeGreaterThan(1)
+    for (const row of dataRows.slice(1))
+      expect(row).not.toContain("<w:cantSplit")
+  })
+
+  test("agenda entries of a day are separated by a light rule, not the last", async () => {
+    const body = unzipText(
+      await renderDocx(
+        makeDocument({
+          entries: 3,
+          entry: () => ({ startCell: "2026-12-07T08:00" }),
+        })
+      )
+    )["word/document.xml"]
+    const rules =
+      body.match(/<w:bottom w:val="single" w:color="E5E5E5" w:sz="4"/g) ?? []
+    // Two cells per entry, rules on all but the last entry.
+    expect(rules.length).toBe(4)
   })
 
   test("an empty document prints the empty message", async () => {

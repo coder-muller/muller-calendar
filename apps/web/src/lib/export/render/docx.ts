@@ -94,7 +94,7 @@ export async function renderDocx(doc: ExportDocument): Promise<Uint8Array> {
   const file = new Document({
     creator: "Agora",
     title: line(doc.title) || "Agenda",
-    description: line(doc.periodLabel),
+    description: doc.periodLabel ? line(doc.periodLabel) : undefined,
     styles: {
       default: {
         document: {
@@ -135,7 +135,7 @@ export async function renderDocx(doc: ExportDocument): Promise<Uint8Array> {
             },
           },
         },
-        footers: { default: footer(doc, contentWidth) },
+        footers: { default: footer(contentWidth) },
         children,
       },
     ],
@@ -181,35 +181,32 @@ function dot(
 }
 
 function header(doc: ExportDocument): Paragraph[] {
-  const meta = line(
-    [doc.calendarsLabel, doc.countLabel].filter(Boolean).join(" · ")
-  )
+  const rule = {
+    bottom: { style: BorderStyle.SINGLE, size: 6, space: 8, color: HAIR },
+  }
+  const title = new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    // The rule closes the header block: here when no period follows.
+    ...(doc.periodLabel ? {} : { spacing: { after: 200 }, border: rule }),
+    children: [text(line(doc.title) || "Agenda")],
+  })
+  if (!doc.periodLabel) return [title]
   return [
-    new Paragraph({
-      heading: HeadingLevel.HEADING_1,
-      children: [text(line(doc.title) || "Agenda")],
-    }),
-    new Paragraph({
-      spacing: { after: 40 },
-      children: [text(line(doc.periodLabel), { color: MUTED, size: 22 })],
-    }),
+    title,
     new Paragraph({
       spacing: { after: 200 },
-      border: {
-        bottom: { style: BorderStyle.SINGLE, size: 6, space: 8, color: HAIR },
-      },
-      children: [text(meta, { color: FAINT, size: 17 })],
+      border: rule,
+      children: [text(line(doc.periodLabel), { color: MUTED, size: 22 })],
     }),
   ]
 }
 
-function footer(doc: ExportDocument, contentWidth: number) {
+function footer(contentWidth: number) {
   return new Footer({
     children: [
       new Paragraph({
         tabStops: [{ type: TabStopType.RIGHT, position: contentWidth }],
         children: [
-          text(line(doc.generatedLabel), { color: FAINT, size: 15 }),
           new TextRun({
             color: FAINT,
             size: 15,
@@ -247,11 +244,13 @@ function linkParagraph(
   entry: ExportEntry,
   index: number,
   size: number,
-  first: boolean
+  first: boolean,
+  /** The table's narrow column shows only the label ("eproc1g.tjrs.jus.br"). */
+  labelOnly: boolean
 ): Paragraph {
   const url = entry.links[index]
   const label = entry.linkLabels[index]?.trim()
-  const shown = line(label ? `${label} — ${url}` : url)
+  const shown = line(label ? (labelOnly ? label : `${label} — ${url}`) : url)
   const href = safeHref(url)
   const child: ParagraphChild = href
     ? new ExternalHyperlink({
@@ -333,22 +332,30 @@ function agendaTable(ctx: Context, day: ExportDay): Table {
       insideHorizontal: NO_BORDER,
       insideVertical: NO_BORDER,
     },
-    rows: day.entries.map((entry) => {
+    rows: day.entries.map((entry, entryIndex) => {
+      // A thin light rule separates consecutive entries of the day.
+      const borders =
+        entryIndex < day.entries.length - 1
+          ? {
+              ...NO_BORDERS,
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: HAIR },
+            }
+          : NO_BORDERS
       const details = new TableCell({
         width: {
           size: columnWidths[columnWidths.length - 1],
           type: WidthType.DXA,
         },
-        borders: NO_BORDERS,
-        margins: { top: 50, bottom: 90, left: 0, right: 0 },
+        borders,
+        margins: { top: 120, bottom: 140, left: 0, right: 0 },
         children: agendaDetails(ctx, entry, day.heading === null),
       })
       const cells = hasTime
         ? [
             new TableCell({
               width: { size: TIME_COLUMN, type: WidthType.DXA },
-              borders: NO_BORDERS,
-              margins: { top: 50, bottom: 90, left: 0, right: 80 },
+              borders,
+              margins: { top: 120, bottom: 140, left: 0, right: 80 },
               children: agendaTime(entry),
             }),
             details,
@@ -433,7 +440,7 @@ function agendaDetails(
   if (has("links") && entry.links.length > 0) {
     groups.push({
       paragraphs: entry.links.map((_, index) =>
-        linkParagraph(entry, index, 17, index === 0)
+        linkParagraph(entry, index, 17, index === 0, false)
       ),
     })
   }
@@ -553,8 +560,8 @@ function tableBody(ctx: Context): (Paragraph | Table)[] {
       }
       for (const entry of day.entries) {
         rows.push(
+          // Rows may be tall (full descriptions): let them break across pages.
           new TableRow({
-            cantSplit: (entry.description?.length ?? 0) <= 1_500,
             children: columns.map(
               (column) =>
                 new TableCell({
@@ -602,14 +609,14 @@ function tableColumns(ctx: Context, needDate: boolean): Column[] {
 
   const fixed: Partial<Record<Column["key"], number>> = {
     date: 1_450,
-    time: 1_500,
+    time: 900,
     duration: 1_150,
   }
   const flex: Partial<Record<Column["key"], number>> = {
-    title: 3,
+    title: 4,
     calendar: 1.5,
-    description: 4,
-    links: 3,
+    description: 5,
+    links: 2.6,
     repeat: 1.7,
     createdBy: 1.4,
   }
@@ -713,7 +720,9 @@ function tableCell(
         : [plain("")]
     case "links":
       return entry.links.length > 0
-        ? entry.links.map((_, index) => linkParagraph(entry, index, 16, false))
+        ? entry.links.map((_, index) =>
+            linkParagraph(entry, index, 16, false, true)
+          )
         : [plain("")]
     case "repeat":
       return [plain(entry.repeat ? line(entry.repeat) : "")]
