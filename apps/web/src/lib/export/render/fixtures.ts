@@ -174,6 +174,7 @@ export function makeDocument(shape: Shape = {}): ExportDocument {
     orientation: shape.orientation ?? "portrait",
     title: "Muller",
     periodLabel: "7 de dezembro a 3 de janeiro de 2027",
+    dateTitle: null,
     fields: [...(shape.fields ?? EXPORT_FIELDS)],
     headers: HEADERS,
     calendars: CALENDARS,

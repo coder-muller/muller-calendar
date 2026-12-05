@@ -480,6 +480,7 @@ export function buildExportDocument(args: {
     ]
   }
 
+  const singleDay = period.from === period.to
   const present = new Set(listings.map((item) => item.calendar.id))
   // One calendar in a PDF or Word file: its name on every event says nothing
   // (Excel keeps the column, for filtering), unless it is all that was chosen.
@@ -508,7 +509,14 @@ export function buildExportDocument(args: {
     layout: options.layout,
     orientation: options.orientation,
     title: spaceName === "" ? "Agenda" : spaceName,
-    periodLabel: period.from === period.to ? null : describePeriodLong(period),
+    periodLabel: singleDay ? null : describePeriodLong(period),
+    dateTitle:
+      singleDay && days[0]
+        ? {
+            label: dayHeading(days[0].date, period, formatters),
+            isToday: isSameDay(days[0].date, now),
+          }
+        : null,
     fields,
     headers,
     calendars: legend,

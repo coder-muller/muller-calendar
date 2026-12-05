@@ -291,10 +291,37 @@ class Writer {
       this.text(period, this.margin, this.y - 10, fonts.regular, 10, MUTED)
       this.advance(15)
     }
+    if (doc.dateTitle) {
+      // One day: its date leads, right under the title, with room below.
+      const label = kit.fit(
+        fonts.semibold,
+        13,
+        this.clean(sanitizeLine(doc.dateTitle.label), fonts.semibold),
+        this.width - 50
+      )
+      this.advance(3)
+      const baseline = this.y - 13
+      this.text(label, this.margin, baseline, fonts.semibold, 13, INK)
+      if (doc.dateTitle.isToday) {
+        const width = kit.width(fonts.semibold, 13, label)
+        this.pill("Hoje", this.margin + width + 8, baseline + 1)
+      }
+      this.advance(17)
+    }
     this.advance(6)
     this.rule(this.y, HAIR, 0.75)
-    this.advance(14)
+    this.advance(doc.dateTitle ? 24 : 14)
     this.atTop = true
+  }
+
+  /** A day's own heading, band or date, unless the file is that one day. */
+  private dayHeaded(day: ExportDay) {
+    return day.heading !== null && this.doc.dateTitle === null
+  }
+
+  /** Entries carry their date only when nothing above them says it. */
+  private dated(day: ExportDay) {
+    return day.heading === null && this.doc.dateTitle === null
   }
 
   emptyMessage() {
@@ -369,13 +396,16 @@ class Writer {
       const days = section.days
       for (const day of days) {
         const first = day.entries[0]
-        const firstLines = first ? layout(first, day.heading === null) : []
+        const firstLines = first ? layout(first, this.dated(day)) : []
         const keepEntry = this.keepHeight(firstLines)
         if (firstOfSection && section.heading !== null) {
-          this.sectionHeading(section, (day.heading ? 30 : 0) + keepEntry)
+          this.sectionHeading(
+            section,
+            (this.dayHeaded(day) ? 30 : 0) + keepEntry
+          )
         }
         firstOfSection = false
-        if (day.heading !== null) {
+        if (this.dayHeaded(day)) {
           this.dayHeading(
             day,
             section.heading !== null ? 10 : 16,
@@ -397,7 +427,7 @@ class Writer {
         }
         day.entries.forEach((entry, index) => {
           const lines =
-            entry === first ? firstLines : layout(entry, day.heading === null)
+            entry === first ? firstLines : layout(entry, this.dated(day))
           this.agendaEntry(
             entry,
             lines,
@@ -625,7 +655,7 @@ class Writer {
   table() {
     const { doc } = this
     const needDate = doc.sections.some((section) =>
-      section.days.some((day) => day.heading === null)
+      section.days.some((day) => this.dated(day))
     )
     const columns = this.tableColumns(needDate)
     const draw = () => this.tableHeaderRow(columns)
@@ -651,11 +681,11 @@ class Writer {
           // The section band is followed by the day band, then the first row.
           this.tableSectionBand(
             section,
-            (day.heading !== null ? DAY_BAND : 0) + firstRow
+            (this.dayHeaded(day) ? DAY_BAND : 0) + firstRow
           )
         }
         firstOfSection = false
-        if (day.heading !== null) this.tableDayBand(day, firstRow)
+        if (this.dayHeaded(day)) this.tableDayBand(day, firstRow)
         if (day.entries.length === 0) {
           this.ensure(EMPTY_DAY_ROW)
           this.text(

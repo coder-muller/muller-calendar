@@ -157,6 +157,27 @@ describe("document header", () => {
     expect(two.periodLabel).toBe("5 a 6 de dezembro de 2026")
   })
 
+  zoned("a single day leads with its date; longer periods do not", () => {
+    const today = build([], {
+      period: { preset: "today", from: "2026-12-05", to: "2026-12-05" },
+    })
+    expect(today.dateTitle).toEqual({
+      label: "Sábado, 5 de dezembro",
+      isToday: true,
+    })
+    const other = build([], {
+      period: { preset: "custom", from: "2026-12-09", to: "2026-12-09" },
+    })
+    expect(other.dateTitle).toEqual({
+      label: "Quarta-feira, 9 de dezembro",
+      isToday: false,
+    })
+    const two = build([], {
+      period: { preset: "custom", from: "2026-12-05", to: "2026-12-06" },
+    })
+    expect(two.dateTitle).toBeNull()
+  })
+
   zoned("a space name with stray spaces, or none", () => {
     const named = buildExportDocument({
       events: [],

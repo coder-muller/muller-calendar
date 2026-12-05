@@ -117,6 +117,11 @@ async function dividerYs(entries: number) {
 /** Text drawn in the page body (above the footer), top to bottom. */
 const BODY_FLOOR = 50
 
+const ONE_DAY = {
+  periodLabel: null,
+  dateTitle: { label: "Quarta-feira, 9 de dezembro", isToday: false },
+}
+
 describe("renderPdf", () => {
   for (const layout of ["agenda", "table"] as const) {
     for (const orientation of ["portrait", "landscape"] as const) {
@@ -151,6 +156,29 @@ describe("renderPdf", () => {
               expect(uri).toMatch(/^https?:\/\/[\x21-\x7e]*$/)
           })
         }
+      })
+    }
+  }
+
+  for (const layout of ["agenda", "table"] as const) {
+    for (const grouping of ["day", "calendar", "none"] as const) {
+      test(`a single day leads with its date (${layout}, ${grouping})`, async () => {
+        const doc = makeDocument({
+          entries: 1,
+          layout,
+          grouping,
+          overrides: ONE_DAY,
+        })
+        const dayHeading = doc.sections[0]?.days[0]?.heading
+        const entry = doc.sections[0]?.days[0]?.entries[0]
+        const texts = await drawnTexts(doc)
+        expect(texts.filter((t) => t === ONE_DAY.dateTitle.label)).toHaveLength(
+          1
+        )
+        if (dayHeading) expect(texts).not.toContain(dayHeading)
+        // No date beside the entry either, nor a date column.
+        expect(texts.join(" ")).not.toContain(entry?.dateLabel ?? "?")
+        expect(texts).not.toContain("Data")
       })
     }
   }

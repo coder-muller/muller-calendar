@@ -31,6 +31,11 @@ export type ExportDocument = {
    * (nothing to say beyond the day itself).
    */
   periodLabel: string | null
+  /**
+   * A single-day period: its date leads the file under the title, and PDF and
+   * Word show no day heading or date column of their own. Null otherwise.
+   */
+  dateTitle: ExportDateTitle | null
 
   /**
    * The chosen fields in EXPORT_FIELDS order, `time` and `title` included
@@ -55,6 +60,12 @@ export type ExportDocument = {
   isEmpty: boolean
   /** "Nenhum evento neste período." */
   emptyMessage: string
+}
+
+export type ExportDateTitle = {
+  /** "Quarta-feira, 9 de dezembro" */
+  label: string
+  isToday: boolean
 }
 
 export type ExportCalendar = {

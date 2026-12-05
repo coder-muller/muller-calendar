@@ -11,6 +11,11 @@ const decode = (xml: string) =>
     .replaceAll("&quot;", '"')
     .replaceAll("&apos;", "'")
 
+const ONE_DAY = {
+  periodLabel: null,
+  dateTitle: { label: "Quarta-feira, 9 de dezembro", isToday: false },
+}
+
 describe("renderDocx", () => {
   for (const layout of ["agenda", "table"] as const) {
     for (const orientation of ["portrait", "landscape"] as const) {
@@ -49,6 +54,27 @@ describe("renderDocx", () => {
             if (layout === "agenda") expect(body).not.toContain("<w:tblHeader")
           })
         }
+      })
+    }
+  }
+
+  for (const layout of ["agenda", "table"] as const) {
+    for (const grouping of ["day", "calendar", "none"] as const) {
+      test(`a single day leads with its date (${layout}, ${grouping})`, async () => {
+        const doc = makeDocument({
+          entries: 1,
+          layout,
+          grouping,
+          overrides: ONE_DAY,
+        })
+        const dayHeading = doc.sections[0]?.days[0]?.heading
+        const entry = doc.sections[0]?.days[0]?.entries[0]
+        const body = decode(
+          unzipText(await renderDocx(doc))["word/document.xml"]
+        )
+        expect(body.split(ONE_DAY.dateTitle.label)).toHaveLength(2)
+        if (dayHeading) expect(body).not.toContain(dayHeading)
+        expect(body).not.toContain(entry?.dateLabel ?? "?")
       })
     }
   }

@@ -184,12 +184,29 @@ function header(doc: ExportDocument): Paragraph[] {
   const rule = {
     bottom: { style: BorderStyle.SINGLE, size: 6, space: 8, color: HAIR },
   }
+  const below = doc.periodLabel ?? doc.dateTitle
   const title = new Paragraph({
     heading: HeadingLevel.HEADING_1,
-    // The rule closes the header block: here when no period follows.
-    ...(doc.periodLabel ? {} : { spacing: { after: 200 }, border: rule }),
+    // The rule closes the header block: here when nothing follows the title.
+    ...(below ? {} : { spacing: { after: 200 }, border: rule }),
     children: [text(line(doc.title) || "Agenda")],
   })
+  if (doc.dateTitle) {
+    // One day: its date leads, right under the title, with room below.
+    const children: ParagraphChild[] = [
+      text(line(doc.dateTitle.label), { bold: true, size: 28 }),
+    ]
+    if (doc.dateTitle.isToday)
+      children.push(text("   Hoje", { color: FAINT, size: 18 }))
+    return [
+      title,
+      new Paragraph({
+        spacing: { before: 40, after: 360 },
+        border: rule,
+        children,
+      }),
+    ]
+  }
   if (!doc.periodLabel) return [title]
   return [
     title,
@@ -199,6 +216,16 @@ function header(doc: ExportDocument): Paragraph[] {
       children: [text(line(doc.periodLabel), { color: MUTED, size: 22 })],
     }),
   ]
+}
+
+/** A day's own heading, band or date, unless the file is that one day. */
+function dayHeaded(doc: ExportDocument, day: ExportDay) {
+  return day.heading !== null && doc.dateTitle === null
+}
+
+/** Entries carry their date only when nothing above them says it. */
+function datesEntries(doc: ExportDocument, day: ExportDay) {
+  return day.heading === null && doc.dateTitle === null
 }
 
 function footer(contentWidth: number) {
@@ -268,7 +295,7 @@ function agendaBody(ctx: Context): (Paragraph | Table)[] {
   for (const section of ctx.doc.sections) {
     if (section.heading !== null) out.push(sectionHeading(ctx, section))
     for (const day of section.days) {
-      if (day.heading !== null) {
+      if (dayHeaded(ctx.doc, day)) {
         out.push(dayHeading(day, section.heading !== null))
       }
       if (day.entries.length === 0) {
@@ -345,7 +372,7 @@ function agendaTable(ctx: Context, day: ExportDay): Table {
         },
         borders,
         margins: { top: 120, bottom: 140, left: 0, right: 0 },
-        children: agendaDetails(ctx, entry, day.heading === null),
+        children: agendaDetails(ctx, entry, datesEntries(ctx.doc, day)),
       })
       const cells = hasTime
         ? [
@@ -460,7 +487,7 @@ type Column = { key: "date" | ExportField; header: string; width: number }
 function tableBody(ctx: Context): (Paragraph | Table)[] {
   const { doc } = ctx
   const needDate = doc.sections.some((section) =>
-    section.days.some((day) => day.heading === null)
+    section.days.some((day) => datesEntries(doc, day))
   )
   const columns = tableColumns(ctx, needDate)
   const dotKey = (
@@ -531,7 +558,7 @@ function tableBody(ctx: Context): (Paragraph | Table)[] {
       )
     }
     for (const day of section.days) {
-      if (day.heading !== null) {
+      if (day.heading !== null && dayHeaded(doc, day)) {
         const children: ParagraphChild[] = [
           text(line(day.heading), {
             bold: true,
