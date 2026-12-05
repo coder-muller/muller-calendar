@@ -222,6 +222,14 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   },
 ]
 
+/**
+ * How a space's calendar events are colored: the default pastels or a more
+ * vivid palette. A space-wide setting, so every member sees the same colors.
+ */
+export const EVENT_PALETTES = ["soft", "vivid"] as const
+export type EventPalette = (typeof EVENT_PALETTES)[number]
+export const DEFAULT_EVENT_PALETTE: EventPalette = "soft"
+
 export const INVITATION_EXPIRES_IN_DAYS = 7
 export const MAX_INVITE_EMAILS = 20
 export const CONFIRMATION_CODE_LENGTH = 6

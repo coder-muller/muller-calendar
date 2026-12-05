@@ -26,6 +26,7 @@ import { defaultSpaceLogo } from "../spaces/logo"
 import { loadRoleLabel } from "../spaces/roles"
 import {
   ac,
+  DEFAULT_EVENT_PALETTE,
   INVITATION_EXPIRES_IN_DAYS,
   MAXIMUM_ROLES_PER_SPACE,
   owner,
@@ -362,6 +363,22 @@ function createAuth() {
           maximumRolesPerOrganization: MAXIMUM_ROLES_PER_SPACE,
         },
         schema: {
+          organization: {
+            additionalFields: {
+              /**
+               * The space's event colors (see `EVENT_PALETTES`). `input: false`
+               * keeps clients from setting it through /organization/create or
+               * /organization/update; only `PUT /api/spaces/appearance` does,
+               * behind the same permission as the other space settings.
+               */
+              eventPalette: {
+                type: "string",
+                required: false,
+                defaultValue: DEFAULT_EVENT_PALETTE,
+                input: false,
+              },
+            },
+          },
           organizationRole: {
             additionalFields: {
               /** What people see; `role` stays the fixed key members point to. */
