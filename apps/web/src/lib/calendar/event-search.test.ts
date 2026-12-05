@@ -13,6 +13,10 @@ const marked = (text: string, ranges: readonly (readonly [number, number])[]) =>
   ranges.map(([start, end]) => text.slice(start, end))
 
 describe("termRanges", () => {
+  test("joins overlapping occurrences of a term", () => {
+    expect(termRanges("banana", ["ana"])).toEqual([[1, 6]])
+  })
+
   test("ignores case and accents and indexes the original text", () => {
     const text = "Reunião de AÇÃO e Ação"
     const ranges = termRanges(text, searchTerms("acao"))

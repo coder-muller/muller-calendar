@@ -12,8 +12,11 @@ import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** How long the event's element may take to appear after the jump. */
 const WAIT_MS = 1500
-/** A request nobody picked up (the calendar never mounted) is dropped after this. */
-const STALE_MS = 10_000
+/**
+ * A request nobody picked up (the calendar never mounted, or was left before
+ * the event showed) is dropped after this, so coming back later never opens it.
+ */
+const STALE_MS = 3_000
 /** Frames the anchor must hold still before the card opens on it. */
 const STILL_FRAMES = 2
 
@@ -74,7 +77,8 @@ export function SearchReveal() {
     let lastLeft = Number.NaN
 
     /** The copy the calendar holds is the newest; the search's is the fallback. */
-    function visibleEvent(): VisibleEvent | null {
+    /** The event to open, and whether the calendar itself still holds it. */
+    function visibleEvent(): { event: VisibleEvent; known: boolean } | null {
       const calendar = latest.current.calendars?.find(
         (candidate) => candidate.id === event.calendarId
       )
@@ -86,11 +90,15 @@ export function SearchReveal() {
         cached = list?.find((candidate) => candidate.id === event.id)
         if (cached) break
       }
-      return { ...(cached ?? event), calendar }
+      return {
+        event: { ...(cached ?? event), calendar },
+        known: cached !== undefined,
+      }
     }
 
     function tick() {
-      const target = visibleEvent()
+      const found = visibleEvent()
+      const target = found?.event ?? null
       const anchor = findAnchor(event.id)
       const late = performance.now() >= deadline
 
@@ -114,7 +122,9 @@ export function SearchReveal() {
       } else {
         still = 0
         if (late) {
-          if (target) {
+          // An event the calendar does not hold (a recent since deleted, say)
+          // is not opened from a stale copy: the jump to its day is enough.
+          if (target && found?.known) {
             if (latest.current.phone) latest.current.openPeek(target, null)
             else latest.current.openEvent(target)
           }

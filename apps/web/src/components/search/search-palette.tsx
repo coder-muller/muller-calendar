@@ -338,7 +338,9 @@ export function SearchPalette({
   }
 
   const failed = trimmed !== "" && search.isError && hits.length === 0
-  const empty = trimmed !== "" && search.settled && hits.length === 0
+  // Hits are matched to their calendars: none can show before those load.
+  const empty =
+    trimmed !== "" && search.settled && calendars.isSuccess && hits.length === 0
   const slow = useHeldFor(trimmed !== "" && search.loading, SLOW_MS)
   const showTail =
     trimmed !== "" &&

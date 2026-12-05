@@ -51,7 +51,8 @@ export function termRanges(text: string, terms: readonly string[]): Range[] {
       const at = haystack.indexOf(term, from)
       if (at === -1) break
       found.push([at, at + term.length])
-      from = at + term.length
+      // Overlaps count too ("ana" twice in "banana"); the merge joins them.
+      from = at + 1
     }
   }
   found.sort((a, b) => a[0] - b[0] || a[1] - b[1])
@@ -128,11 +129,16 @@ export function explainMatch(
     }
   }
 
+  // The server matches the stored link, scheme and "www." included; the row
+  // shows it without them, marking whatever still matches there.
   for (const link of event.links) {
-    const shown = displayLink(link)
-    const ranges = termRanges(shown, terms)
-    if (ranges.length > 0) {
-      return { field: "link", titleRanges, snippet: { text: shown, ranges } }
+    if (termRanges(link, terms).length > 0) {
+      const shown = displayLink(link)
+      return {
+        field: "link",
+        titleRanges,
+        snippet: { text: shown, ranges: termRanges(shown, terms) },
+      }
     }
   }
 

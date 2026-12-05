@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom"
 
 import {
+  isDragActive,
   isOverlayOpen,
   isTyping,
 } from "@/components/calendar/use-calendar-shortcuts"
@@ -62,11 +63,15 @@ export function useRevealRequest(): RevealControls | null {
   return useContext(RevealContext)
 }
 
-/** Another modal (a confirmation, a sheet) owns focus: do not open on top of it. */
+/**
+ * A confirmation, sheet or drawer owns focus: do not open on top of it. Base
+ * UI never sets `aria-modal`, so every dialog counts, except the palette and
+ * the event's quick card (a light popover that ⌘K may replace).
+ */
 function isForeignModalOpen() {
   return (
     document.querySelector(
-      '[role="alertdialog"], [role="dialog"][aria-modal="true"]:not([data-search-palette])'
+      '[role="alertdialog"], [role="dialog"]:not([data-search-palette]):not([data-event-peek])'
     ) !== null
   )
 }
@@ -117,7 +122,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         !event.ctrlKey &&
         !event.altKey &&
         !isTyping(event.target) &&
-        !isOverlayOpen()
+        !isOverlayOpen() &&
+        !isDragActive()
       ) {
         event.preventDefault()
         open()

@@ -695,7 +695,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               )
             )
           )
-          .orderBy(asc(events.startsAt), asc(events.id))
+          // Past the cap, the most recently started series win: they are the
+          // likeliest to have occurrences near now.
+          .orderBy(desc(events.startsAt), asc(events.id))
           .limit(SEARCH_MAX_SERIES),
         findHolidaysCalendar(organizationId, viewer, true),
       ])

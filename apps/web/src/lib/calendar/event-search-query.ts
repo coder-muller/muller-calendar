@@ -24,7 +24,12 @@ function useDebounced<T>(value: T, delay: number): T {
 
 /** What the server is asked: trimmed, and no longer than it accepts. */
 function normalizeSearchText(text: string) {
-  return text.trim().slice(0, SEARCH_QUERY_MAX).trim()
+  // Cut at the server's limit without leaving half of a surrogate pair.
+  const cut = text
+    .trim()
+    .slice(0, SEARCH_QUERY_MAX)
+    .replace(/[\uD800-\uDBFF]$/, "")
+  return cut.trim()
 }
 
 /**

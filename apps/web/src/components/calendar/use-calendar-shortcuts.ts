@@ -47,7 +47,7 @@ export function isOverlayOpen(): boolean {
 }
 
 /** An event is being dragged (mouse, finger or keyboard): the drag owns the keys. */
-function isDragActive(): boolean {
+export function isDragActive(): boolean {
   return document.querySelector("[data-drag], [data-dragging]") !== null
 }
 

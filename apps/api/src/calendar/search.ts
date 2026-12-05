@@ -33,7 +33,6 @@ export function matchCondition(
 }
 
 /** Whether a text contains every term (the JS side, for generated items). */
-/** Whether a text contains every term (the JS side, for generated items). */
 export function textMatches(terms: readonly string[], ...texts: string[]) {
   if (terms.length === 0) return false
   const folded = texts.map(foldForSearch)

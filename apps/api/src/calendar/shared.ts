@@ -149,7 +149,7 @@ export function searchTerms(query: string) {
   return [...terms]
 }
 
-/** Matching series expanded per search; the earliest-starting win. */
+/** Matching series expanded per search; the most recently started win. */
 export const SEARCH_MAX_SERIES = 200
 /** How far from now a series' occurrences are searched, both ways. */
 export const SEARCH_SERIES_HORIZON_DAYS = 730
