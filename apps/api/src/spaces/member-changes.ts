@@ -2,14 +2,17 @@ import { and, eq, inArray } from "drizzle-orm"
 
 import { deletePrivateCalendars } from "../calendar/db"
 import { assertCanGrantCalendarAccess } from "../calendar/role-access"
-import { members, organizationRoles } from "../db/schema"
+import { actorOf, recordAudit } from "../audit/record"
+import { members, organizationRoles, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { assertCanGrant, requirePermission, type SpaceContext } from "./context"
 import { repairActiveSpace, type Executor } from "./db"
 import { hasOwnerRole, resolvePermissions } from "./permissions"
-import { permissionsFor } from "./queries"
-import { loadRoles } from "./roles"
+import { permissionsFor, roleLabelFor } from "./queries"
+import { loadRoles, roleRefOf } from "./roles"
 import { OWNER_ROLE } from "./shared"
+
+export type AuditActor = ReturnType<typeof actorOf>
 
 /**
  * Locks the caller's and the target's membership rows (always in id order, so
@@ -55,16 +58,21 @@ async function lockCallerAndTarget(
       new Map([...roles].map(([key, stored]) => [key, stored.permissions]))
     ),
   }
-  return { caller, target, roles, fresh }
+  const [person] = await tx
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, target.userId))
+  return { caller, target, targetName: person?.name ?? "", roles, fresh }
 }
 
 export async function changeMemberRole(
   tx: Executor,
   space: SpaceContext,
+  actor: AuditActor,
   targetMemberId: string,
   role: string
 ) {
-  const { target, roles, fresh } = await lockCallerAndTarget(
+  const { target, targetName, roles, fresh } = await lockCallerAndTarget(
     tx,
     space,
     targetMemberId
@@ -115,14 +123,30 @@ export async function changeMemberRole(
   }
 
   await tx.update(members).set({ role }).where(eq(members.id, target.id))
+  await recordAudit(tx, {
+    organizationId: space.organizationId,
+    actor,
+    action: "member.update",
+    target: { id: target.userId, label: targetName },
+    details: {
+      changes: [
+        {
+          field: "role",
+          from: roleLabelFor(target.role, roles),
+          to: next.label,
+        },
+      ],
+    },
+  })
 }
 
 export async function removeMember(
   tx: Executor,
   space: SpaceContext,
+  actor: AuditActor,
   targetMemberId: string
 ) {
-  const { target, roles, fresh } = await lockCallerAndTarget(
+  const { target, targetName, roles, fresh } = await lockCallerAndTarget(
     tx,
     space,
     targetMemberId
@@ -153,5 +177,12 @@ export async function removeMember(
   await deletePrivateCalendars(tx, space.organizationId, target.userId)
   // The removed person's sessions must not keep pointing at this space.
   await repairActiveSpace(tx, space.organizationId, target.userId)
+  await recordAudit(tx, {
+    organizationId: space.organizationId,
+    actor,
+    action: "member.remove",
+    target: { id: target.userId, label: targetName },
+    details: { role: roleRefOf(target.role, roles) },
+  })
   return { userId: target.userId }
 }

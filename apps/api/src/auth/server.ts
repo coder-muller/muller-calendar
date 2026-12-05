@@ -1,10 +1,13 @@
 import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
+import { eq } from "drizzle-orm"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
+import { recordAudit } from "../audit/record"
+import type { AuditChange } from "../audit/shared"
 import {
   deletePrivateCalendars,
   insertDefaultCalendar,
@@ -23,7 +26,7 @@ import {
   repairActiveSpace,
 } from "../spaces/db"
 import { defaultSpaceLogo } from "../spaces/logo"
-import { loadRoleLabel } from "../spaces/roles"
+import { loadRoleLabel, loadRoles, roleRefOf } from "../spaces/roles"
 import {
   ac,
   DEFAULT_EVENT_PALETTE,
@@ -413,6 +416,53 @@ function createAuth() {
             await insertDefaultRoles(getDb(), created.id)
             await insertDefaultCalendar(getDb(), created.id, user.id)
             await insertHolidaysCalendar(getDb(), created.id)
+            await recordAudit(getDb(), {
+              organizationId: created.id,
+              actor: { id: user.id, name: user.name },
+              action: "space.create",
+              target: { id: created.id, label: created.name },
+            })
+          },
+          /**
+           * The audit entry is written here, not in `afterUpdateOrganization`:
+           * only this hook sees the incoming fields, and the row is still the
+           * old one, so the before/after diff is exact. better-auth writes
+           * right after the hooks, so an entry without its change is only
+           * possible if that write itself fails.
+           */
+          beforeUpdateOrganization: async ({ organization: next, user }) => {
+            const [current] = await getDb()
+              .select({
+                id: schema.organizations.id,
+                name: schema.organizations.name,
+                logo: schema.organizations.logo,
+              })
+              .from(schema.organizations)
+              .where(eq(schema.organizations.id, next.id))
+              .limit(1)
+            if (!current) return
+
+            const changes: AuditChange[] = []
+            if (next.name !== undefined && next.name !== current.name) {
+              changes.push({ field: "name", from: current.name, to: next.name })
+            }
+            const logo = next.logo === undefined ? undefined : next.logo || null
+            if (logo !== undefined && logo !== (current.logo || null)) {
+              changes.push({
+                field: "logo",
+                from: current.logo || null,
+                to: logo,
+              })
+            }
+            if (changes.length === 0) return
+
+            await recordAudit(getDb(), {
+              organizationId: current.id,
+              actor: { id: user.id, name: user.name },
+              action: "space.update",
+              target: { id: current.id, label: next.name ?? current.name },
+              details: { changes },
+            })
           },
           /**
            * A second membership in the same space (an invitation accepted by
@@ -440,8 +490,42 @@ function createAuth() {
             if (space)
               await publishChange({ spaceId: space.id, topics: ["space"] })
           },
-          afterAcceptInvitation: async ({ organization: space }) => {
+          afterAcceptInvitation: async ({
+            organization: space,
+            member,
+            user,
+          }) => {
+            await recordAudit(getDb(), {
+              organizationId: space.id,
+              actor: { id: user.id, name: user.name },
+              action: "member.join",
+              details: {
+                role: roleRefOf(
+                  member.role,
+                  await loadRoles(getDb(), space.id)
+                ),
+                email: user.email,
+              },
+            })
             await publishChange({ spaceId: space.id, topics: ["space"] })
+          },
+          afterRejectInvitation: async ({
+            invitation,
+            organization: space,
+            user,
+          }) => {
+            await recordAudit(getDb(), {
+              organizationId: space.id,
+              actor: { id: user.id, name: user.name },
+              action: "invitation.reject",
+              target: { id: invitation.id, label: invitation.email },
+              details: {
+                role: roleRefOf(
+                  invitation.role,
+                  await loadRoles(getDb(), space.id)
+                ),
+              },
+            })
           },
           afterRemoveMember: async ({ organization: space, user }) => {
             await deletePrivateCalendars(getDb(), space.id, user.id)

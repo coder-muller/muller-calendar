@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import { actorOf, recordAudit } from "../audit/record"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { jsonBody } from "../http/validate"
@@ -27,13 +28,38 @@ export const appearanceRoutes = new Hono<SpaceEnv>().put(
     requirePermission(c.var.space, { organization: ["update"] })
     const { eventPalette } = c.req.valid("json")
 
-    await getDb()
-      .update(organizations)
-      .set({ eventPalette })
-      .where(eq(organizations.id, organizationId))
+    const changed = await getDb().transaction(async (tx) => {
+      // Locked, so two saves cannot both log the same "from".
+      const [current] = await tx
+        .select({
+          name: organizations.name,
+          eventPalette: organizations.eventPalette,
+        })
+        .from(organizations)
+        .where(eq(organizations.id, organizationId))
+        .for("update")
+      if (!current || current.eventPalette === eventPalette) return false
+
+      await tx
+        .update(organizations)
+        .set({ eventPalette })
+        .where(eq(organizations.id, organizationId))
+      await recordAudit(tx, {
+        organizationId,
+        actor: actorOf(c),
+        action: "space.update",
+        target: { id: organizationId, label: current.name },
+        details: {
+          changes: [
+            { field: "palette", from: current.eventPalette, to: eventPalette },
+          ],
+        },
+      })
+      return true
+    })
 
     // Other members' clients refetch `current` to recolor their events.
-    void publishFromRequest(c, organizationId, ["space"])
+    if (changed) void publishFromRequest(c, organizationId, ["space"])
     return c.json({ eventPalette })
   }
 )

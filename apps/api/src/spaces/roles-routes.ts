@@ -2,6 +2,8 @@ import { and, asc, eq, gt } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import type { AuditChange } from "../audit/shared"
+import { actorOf, recordAudit } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import {
@@ -38,7 +40,7 @@ import {
 import { OWNER_ROLE_LABEL } from "./shared"
 import { sanitizePermissions, roleParts } from "./permissions"
 import { generateRoleKey, normalizeRoleLabel } from "./role-key"
-import { loadRoles, type StoredRole } from "./roles"
+import { loadRoles, permissionEntries, type StoredRole } from "./roles"
 import {
   ALL_PERMISSIONS,
   canGrant,
@@ -48,6 +50,7 @@ import {
   PERMISSION_RESOURCES,
   ROLE_LABEL_MAX,
   ROLE_LABEL_MIN,
+  type RoleCalendarAccess,
   type RolePermissions,
 } from "./shared"
 
@@ -196,6 +199,63 @@ async function countMembersByRole(organizationId: string) {
   return counts
 }
 
+/**
+ * What a role save changed in calendar access, as the audit log lists it:
+ * only the calendars whose level moved (unrestricted reads as full access).
+ * Null when nothing did.
+ */
+function calendarAccessChange(
+  shared: readonly SharedCalendar[],
+  before: RoleCalendarAccess,
+  after: RoleCalendarAccess
+): AuditChange | null {
+  const levelOf = (access: RoleCalendarAccess, calendar: SharedCalendar) =>
+    access.restricted
+      ? (access.levels[calendar.id] ?? "hidden")
+      : capLevel(calendar.kind, "write")
+
+  const moved = shared.flatMap((calendar) => {
+    const from = levelOf(before, calendar)
+    const to = levelOf(after, calendar)
+    return from === to
+      ? []
+      : [
+          {
+            calendar: {
+              id: calendar.id,
+              name: calendar.name,
+              color: calendar.color,
+            },
+            from,
+            to,
+          },
+        ]
+  })
+  if (before.restricted === after.restricted && moved.length === 0) return null
+  return {
+    field: "calendarAccess",
+    from: before.restricted ? "restricted" : "all",
+    to: after.restricted ? "restricted" : "all",
+    calendars: moved,
+  }
+}
+
+/**
+ * A role entry names the calendars whose access moved, so it reads only for
+ * someone who reaches all of them, like any other calendar entry.
+ */
+function accessCalendars(changes: readonly AuditChange[]) {
+  return changes.flatMap((change) =>
+    change.field === "calendarAccess"
+      ? change.calendars.map(({ calendar }) => ({
+          id: calendar.id,
+          visibility: "space",
+          ownerId: null,
+        }))
+      : []
+  )
+}
+
 function requireAnyPermission(space: SpaceContext) {
   // The picker for invites and role changes needs the list too, not only the
   // roles screen.
@@ -332,6 +392,28 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       }
     }
 
+    const access = calendarAccessChange(
+      calendarContext.visible,
+      { restricted: false, levels: {} },
+      { restricted: plan.restricted, levels: Object.fromEntries(plan.grants) }
+    )
+    const createdChanges: AuditChange[] = [
+      {
+        field: "permissions",
+        added: permissionEntries(created.permissions),
+        removed: [],
+      },
+      ...(access ? [access] : []),
+    ]
+    await recordAudit(getDb(), {
+      organizationId: space.organizationId,
+      actor: actorOf(c),
+      action: "role.create",
+      target: { id: created.id, label: created.label },
+      calendars: accessCalendars(createdChanges),
+      details: { changes: createdChanges },
+    })
+
     void publishFromRequest(c, space.organizationId, [
       "space",
       "calendars",
@@ -412,6 +494,40 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     )
     if (!updated) throw new Error("Role disappeared after update")
 
+    const changes: AuditChange[] = []
+    if (updated.label !== role.label) {
+      changes.push({ field: "label", from: role.label, to: updated.label })
+    }
+    const wasGranted = permissionEntries(role.permissions)
+    const nowGranted = permissionEntries(updated.permissions)
+    const added = nowGranted.filter((entry) => !wasGranted.includes(entry))
+    const removed = wasGranted.filter((entry) => !nowGranted.includes(entry))
+    if (added.length > 0 || removed.length > 0) {
+      changes.push({ field: "permissions", added, removed })
+    }
+    if (plan) {
+      const access = calendarAccessChange(
+        before.visible,
+        roleCalendarAccessOf(role, before.data, before.visibleIds),
+        roleCalendarAccessOf(
+          role,
+          await loadRoleCalendarData(getDb(), space.organizationId, [role.id]),
+          before.visibleIds
+        )
+      )
+      if (access) changes.push(access)
+    }
+    if (changes.length > 0) {
+      await recordAudit(getDb(), {
+        organizationId: space.organizationId,
+        actor: actorOf(c),
+        action: "role.update",
+        target: { id: role.id, label: updated.label },
+        calendars: accessCalendars(changes),
+        details: { changes },
+      })
+    }
+
     // Permissions decide canEdit/canDelete in calendars and events too.
     void publishFromRequest(c, space.organizationId, [
       "space",
@@ -490,6 +606,12 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       await tx
         .delete(organizationRoles)
         .where(eq(organizationRoles.id, role.id))
+      await recordAudit(tx, {
+        organizationId: space.organizationId,
+        actor: actorOf(c),
+        action: "role.delete",
+        target: { id: role.id, label: role.label },
+      })
     })
 
     void publishFromRequest(c, space.organizationId, ["space"])

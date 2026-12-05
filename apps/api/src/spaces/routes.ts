@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import { proofOf, withProof } from "../account/passkey-confirmation"
 import { consumeConfirmation } from "../account/passkey-store"
+import { actorOf } from "../audit/record"
 import { auditRoutes } from "../audit/routes"
 import { calendarsRoutes } from "../calendar/calendars-routes"
 import { eventsRoutes } from "../calendar/events-routes"
@@ -116,7 +117,7 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .post("/leave", async (c) => {
     const space = c.var.space
     const nextSpaceId = await getDb().transaction((tx) =>
-      leaveSpace(tx, space.organizationId, c.var.user.id)
+      leaveSpace(tx, space.organizationId, actorOf(c))
     )
     void publishRevoke({
       spaceId: space.organizationId,
@@ -173,6 +174,7 @@ export const spacesRoutes = new Hono<SpaceEnv>()
       transferOwnership(tx, {
         organizationId: space.organizationId,
         currentUserId: c.var.user.id,
+        actor: actorOf(c),
         targetMemberId: target.id,
         after,
       })
