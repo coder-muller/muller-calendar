@@ -133,7 +133,8 @@ export function TimeGridView({
   }, [events, days, narrow])
 
   const openEvent = useCallback(
-    (event: VisibleEvent) => sheetRef.current.openEvent(event),
+    (event: VisibleEvent, anchor: HTMLElement) =>
+      sheetRef.current.openPeek(event, anchor),
     []
   )
   const createRange = useCallback(

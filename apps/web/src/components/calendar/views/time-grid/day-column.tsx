@@ -46,7 +46,7 @@ export const DayColumn = memo(function DayColumn({
   resizeId: string | null
   resizeHeight: number | null
   reduce: boolean
-  onOpenEvent: (event: VisibleEvent) => void
+  onOpenEvent: (event: VisibleEvent, anchor: HTMLElement) => void
   onOpenDay: (day: Date) => void
 }) {
   const { setNodeRef } = useDroppable({ id: dayDroppableId(day) })

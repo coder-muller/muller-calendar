@@ -20,6 +20,7 @@ import type { VisibleEvent } from "@/lib/calendar/types"
 import { cardPadding, EventCardBody, placementBox } from "./event-card"
 import { minutesToCss } from "./geometry"
 import { RESIZE_SPRING, springOr } from "./springs"
+import { useEventKeys } from "../use-event-keys"
 
 export const RESIZE_PREFIX = "resize:"
 
@@ -29,13 +30,14 @@ type DragPhase = "active" | "landing"
 type BlockProps = {
   placement: TimedPlacement<VisibleEvent>
   compact: boolean
-  /** The event open in the sheet. */
+  /** The event whose card or sheet is open. */
   active: boolean
   dragPhase: DragPhase | null
   /** Pixel height while this block's bottom edge is being dragged. */
   resizeHeight: number | null
   reduce: boolean
-  onOpen: (event: VisibleEvent) => void
+  /** Opens the peek card, anchored to the block. */
+  onOpen: (event: VisibleEvent, anchor: HTMLElement) => void
 }
 
 /**
@@ -129,6 +131,8 @@ function BlockButton({
     ...dnd?.attributes,
     ...dnd?.listeners,
   }
+  // E and Delete join dnd-kit's key handler instead of replacing it.
+  const onKeyDown = useEventKeys(event, dnd?.listeners?.onKeyDown)
 
   return (
     <m.button
@@ -138,7 +142,9 @@ function BlockButton({
       data-active={active || undefined}
       data-dragging={dnd?.isDragging || undefined}
       aria-label={`${title}, ${formatTime(event.start)} a ${formatTime(event.end)}, ${event.calendar.name}${event.series ? ", repete" : ""}`}
-      onClick={() => onOpen(event)}
+      aria-haspopup="dialog"
+      data-event-peek-anchor=""
+      onClick={(e) => onOpen(event, e.currentTarget)}
       className={cn(
         "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none [-webkit-touch-callout:none]",
         "transition-[transform,box-shadow,opacity] duration-150 ease-[var(--ease-out-strong)]",
@@ -156,6 +162,7 @@ function BlockButton({
       )}
       style={blockStyle}
       {...dndProps}
+      onKeyDown={onKeyDown}
     >
       {children}
     </m.button>

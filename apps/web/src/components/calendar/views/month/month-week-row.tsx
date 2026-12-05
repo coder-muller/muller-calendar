@@ -73,7 +73,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
   loading: boolean
   activeEventId: string | null
   onOpenDay: (day: Date) => void
-  onOpenEvent: (item: MonthItem) => void
+  onOpenEvent: (item: MonthItem, anchor: HTMLElement) => void
   /** "+ Novo evento" in the popover: a timed event at 09:00. */
   onCreate: (day: Date) => void
   /** A click on an empty part of a cell: an all-day event. */

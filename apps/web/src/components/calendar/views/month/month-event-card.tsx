@@ -7,6 +7,7 @@ import { calendarColorStyle } from "@/lib/calendar/colors"
 import { formatTime, toDateKey } from "@/lib/calendar/dates"
 
 import { RepeatGlyph } from "../repeat-glyph"
+import { useEventKeys } from "../use-event-keys"
 import { useMonthDrag } from "./month-drag"
 import { itemTooltip } from "./month-items"
 import type { MonthItem } from "./month-items"
@@ -118,7 +119,7 @@ export function MonthEventCard({
   active: boolean
   /** Grid placement. */
   style: CSSProperties
-  onOpen: (item: MonthItem) => void
+  onOpen: (item: MonthItem, anchor: HTMLElement) => void
 }) {
   const shape = { item, bar, continuesBefore, continuesAfter }
   const margins = cn(
@@ -174,7 +175,7 @@ function DraggableCard({
   active: boolean
   style: CSSProperties
   margins: string
-  onOpen: (item: MonthItem) => void
+  onOpen: (item: MonthItem, anchor: HTMLElement) => void
 }) {
   const { item, bar } = shape
   const color = calendarColorStyle(item.color)
@@ -189,6 +190,11 @@ function DraggableCard({
     data: { item, from: null, overlay: <OverlayCard {...shape} /> },
   })
   const placeholder = activeItemId === item.id
+  // E and Delete join dnd-kit's key handler instead of replacing it.
+  const onKeyDown = useEventKeys(
+    item.event,
+    canDrag ? listeners?.onKeyDown : undefined
+  )
 
   return (
     <button
@@ -198,13 +204,16 @@ function DraggableCard({
       {...(canDrag ? listeners : undefined)}
       type="button"
       title={itemTooltip(item, day)}
+      aria-haspopup="dialog"
+      data-event-peek-anchor=""
       data-drag={isDragging ? "" : undefined}
-      onClick={() => {
+      onClick={(e) => {
         if (activeItemId !== null || recentlyDragged()) {
           return
         }
-        onOpen(item)
+        onOpen(item, e.currentTarget)
       }}
+      onKeyDown={onKeyDown}
       style={style}
       className={cn(
         CARD_BASE,

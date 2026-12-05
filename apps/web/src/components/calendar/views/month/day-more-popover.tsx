@@ -6,7 +6,7 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
 import { cn } from "@workspace/ui/lib/utils"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { CSSProperties } from "react"
 
 import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
@@ -40,10 +40,12 @@ export function DayMorePopover({
   hidden: number
   /** Grid placement. */
   style: CSSProperties
-  onOpenEvent: (item: MonthItem) => void
+  onOpenEvent: (item: MonthItem, anchor: HTMLElement) => void
   onCreate: (day: Date) => void
 }) {
   const [open, setOpen] = useState(false)
+  // The list closes on pick, so the card anchors to the trigger that stays.
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const canCreate = useCanCreateEvent()
   const dayItems = open
     ? itemsForDay(
@@ -55,6 +57,8 @@ export function DayMorePopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        ref={triggerRef}
+        data-event-peek-anchor=""
         style={style}
         className="pointer-events-auto mx-0.5 flex h-[22px] min-w-0 items-center rounded-md px-1.5 text-left text-xs leading-none font-medium text-muted-foreground transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97] aria-expanded:bg-foreground/[0.08] aria-expanded:text-foreground"
       >
@@ -79,7 +83,9 @@ export function DayMorePopover({
                   type="button"
                   onClick={() => {
                     setOpen(false)
-                    onOpenEvent(item)
+                    if (triggerRef.current) {
+                      onOpenEvent(item, triggerRef.current)
+                    }
                   }}
                   className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left transition-[background-color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none hover:bg-muted focus-visible:bg-muted active:scale-[0.99]"
                 >

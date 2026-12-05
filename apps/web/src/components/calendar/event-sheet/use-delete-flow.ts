@@ -34,36 +34,34 @@ const DELETED: Record<SeriesScope, string> = {
   all: "Eventos excluídos",
 }
 
+export type DeleteOutcome = "deleted" | "cancelled" | "failed"
+
 /**
  * Deleting an event: the grid drops it at once (the mutation is optimistic).
  * An occurrence of a series asks which ones go (that dialog is the
  * confirmation). The toast offers "Desfazer" for a single event (restored,
  * history included) and for one occurrence (put back); a wider delete has no
- * undo.
+ * undo. Takes the event at call time, so one runner serves any event.
  */
-export function useDeleteFlow({
-  event,
-  onDone,
+export function useDeleteRunner({
   onRestore,
 }: {
-  event: CalendarEvent
-  onDone: () => void
   onRestore: (undo: DeleteUndo) => void
 }) {
-  const remove = useDeleteEvent()
+  const { mutateAsync, isPending } = useDeleteEvent()
   const ask = useAskScope()
 
-  async function run() {
+  async function run(event: CalendarEvent): Promise<DeleteOutcome> {
     const series = event.series
     let scope: SeriesScope | undefined
     if (series) {
       const picked = await ask({ action: "delete", allowed: scopesFor(event) })
-      if (!picked) return
+      if (!picked) return "cancelled"
       scope = picked
     }
 
     try {
-      await remove.mutateAsync({
+      await mutateAsync({
         id: event.id,
         eventId: event.eventId,
         scope,
@@ -76,7 +74,7 @@ export function useDeleteFlow({
           "Não foi possível excluir o evento. Tente de novo."
         )
       )
-      return
+      return "failed"
     }
 
     const undo: DeleteUndo | null = !series
@@ -108,8 +106,27 @@ export function useDeleteFlow({
         },
       })
     }
-    onDone()
+    return "deleted"
   }
 
-  return { run, pending: remove.isPending }
+  return { run, pending: isPending }
+}
+
+/** The runner bound to one event, for the sheet's own "Excluir". */
+export function useDeleteFlow({
+  event,
+  onDone,
+  onRestore,
+}: {
+  event: CalendarEvent
+  onDone: () => void
+  onRestore: (undo: DeleteUndo) => void
+}) {
+  const runner = useDeleteRunner({ onRestore })
+
+  async function run() {
+    if ((await runner.run(event)) === "deleted") onDone()
+  }
+
+  return { run, pending: runner.pending }
 }

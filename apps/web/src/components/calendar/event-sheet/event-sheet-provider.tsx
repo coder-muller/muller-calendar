@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "api/calendar-shared"
 
 import {
@@ -21,7 +22,13 @@ import {
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
+import { DeleteConfirm } from "@/components/calendar/event-peek/delete-confirm"
+import {
+  EventPeek,
+  type PeekState,
+} from "@/components/calendar/event-peek/event-peek"
 import {
   defaultCalendarId,
   writableCalendars,
@@ -45,9 +52,14 @@ import {
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
 import { NO_WRITABLE_CALENDAR } from "@/components/calendar/event-sheet/use-can-create-event"
 import { useCalendars } from "@/lib/calendar/queries"
-import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
+import { queryKeys } from "@/lib/query-keys"
+import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+import {
+  useDeleteRunner,
+  type DeleteUndo,
+} from "@/components/calendar/event-sheet/use-delete-flow"
 import { useRestoreEvent, useUpdateEvent } from "@/lib/calendar/mutations"
-import type { VisibleEvent } from "@/lib/calendar/types"
+import type { CalendarEvent, VisibleEvent } from "@/lib/calendar/types"
 import { apiErrorMessage, isApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
@@ -56,6 +68,14 @@ export type { EventDraft }
 type Actions = {
   openCreate: (draft?: Partial<EventDraft>) => void
   openEvent: (event: VisibleEvent) => void
+  /**
+   * The quick card over `event`: a popover anchored to the element on a desk,
+   * a bottom drawer on a phone. Without a usable anchor on a desk it opens
+   * the sheet instead.
+   */
+  openPeek: (event: VisibleEvent, anchor: HTMLElement | null) => void
+  /** Asks, then deletes: the card's and a focused event's Delete key. */
+  requestDelete: (event: VisibleEvent) => void
 }
 
 type Live = {
@@ -115,8 +135,26 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
   )
 }
 
+/** The newest copy of an event in any cached window of the space. */
+function findCachedEvent(
+  queryClient: QueryClient,
+  spaceId: string | null,
+  id: string
+): CalendarEvent | undefined {
+  const lists = queryClient.getQueriesData<CalendarEvent[]>({
+    queryKey: queryKeys.events(spaceId),
+  })
+  for (const [, list] of lists) {
+    const found = list?.find((event) => event.id === id)
+    if (found) return found
+  }
+  return undefined
+}
+
 export function EventSheetProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars()
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
   const { mutateAsync: restoreEvent } = useRestoreEvent()
   const { mutateAsync: updateEvent } = useUpdateEvent()
 
@@ -124,6 +162,13 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const [content, setContent] = useState<Content | null>(null)
   const [live, setLive] = useState<Live>({ draft: null, activeEventId: null })
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [peek, setPeek] = useState<PeekState | null>(null)
+  // A single event waits here for its central "Excluir?"; `from` is the card
+  // it was asked from, brought back by "Cancelar".
+  const [confirm, setConfirm] = useState<{
+    event: VisibleEvent
+    from: PeekState | null
+  } | null>(null)
   // The history card dealt over the event: closed whenever the sheet closes
   // or shows another event.
   const history = useHistoryDeck()
@@ -135,12 +180,35 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     calendarsRef.current = calendars.data
   }, [calendars.data])
+  // Read inside the stable actions too: the card as it is, the phone/desk
+  // choice for the next one.
+  const mobile = useIsMobile()
+  const peekRef = useRef(peek)
+  const mobileRef = useRef(mobile)
+  useEffect(() => {
+    peekRef.current = peek
+    mobileRef.current = mobile
+  })
+  // The card hands focus on to the dialog or the sheet: it must not pull it
+  // back to the event as it closes.
+  const handoffRef = useRef(false)
   const keyRef = useRef(0)
+  // A deletion is being asked or run: another request waits for it, so a
+  // second press never replaces the dialog the first one opened.
+  const deletingRef = useRef(false)
   // Whether the form has unsaved edits: a ref, because it changes on every
   // keystroke and nothing on screen depends on it.
   const dirtyRef = useRef(false)
 
   const resetHistory = history.reset
+
+  /** Closes the card; `handoff` when focus is going somewhere else. */
+  const closePeek = useCallback((handoff: boolean) => {
+    if (handoff) handoffRef.current = true
+    setPeek((current) =>
+      current?.open ? { ...current, open: false } : current
+    )
+  }, [])
 
   const openCreate = useCallback(
     (partial?: Partial<EventDraft>) => {
@@ -148,6 +216,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       const list = calendarsRef.current ?? []
       // Safety net for any entry point: nowhere to put an event, nothing opens.
       if (calendarsRef.current && writableCalendars(list).length === 0) return
+      closePeek(true)
       const calendarId = defaultCalendarId(list, draft.calendarId)
       dirtyRef.current = false
       resetHistory()
@@ -170,11 +239,12 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       setLive({ draft: { ...draft, calendarId }, activeEventId: null })
       setOpen(true)
     },
-    [resetHistory]
+    [resetHistory, closePeek]
   )
 
   const openEvent = useCallback(
     (event: VisibleEvent) => {
+      closePeek(true)
       dirtyRef.current = false
       resetHistory()
       keyRef.current += 1
@@ -205,12 +275,22 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       setLive({ draft: null, activeEventId: event.id })
       setOpen(true)
     },
-    [resetHistory]
+    [resetHistory, closePeek]
   )
 
-  const actions = useMemo<Actions>(
-    () => ({ openCreate, openEvent }),
-    [openCreate, openEvent]
+  const openPeek = useCallback(
+    (event: VisibleEvent, anchor: HTMLElement | null) => {
+      const current = peekRef.current
+      // Open already: it stays as it is (phone or desk) and only moves.
+      const phone = current?.open ? current.mobile : mobileRef.current
+      if (!phone && !anchor?.isConnected) {
+        openEvent(event)
+        return
+      }
+      handoffRef.current = false
+      setPeek({ event, anchor, mobile: phone, open: true })
+    },
+    [openEvent]
   )
 
   const setDraft = useCallback((draft: EventDraft) => {
@@ -285,6 +365,52 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
     [restoreEvent, updateEvent]
   )
 
+  const { run: runDelete } = useDeleteRunner({ onRestore: restore })
+  const runDeleteRef = useRef(runDelete)
+  useEffect(() => {
+    runDeleteRef.current = runDelete
+  })
+
+  /** The card comes back as it left, if what it hung from is still there. */
+  const reopenPeek = useCallback((from: PeekState | null) => {
+    if (!from || !(from.mobile || from.anchor?.isConnected)) return
+    handoffRef.current = false
+    setPeek({ ...from, open: true })
+  }, [])
+
+  const deleteNow = useCallback(
+    async (event: VisibleEvent, from: PeekState | null) => {
+      try {
+        if ((await runDeleteRef.current(event)) === "cancelled") {
+          reopenPeek(from)
+        }
+      } finally {
+        deletingRef.current = false
+      }
+    },
+    [reopenPeek]
+  )
+
+  const requestDelete = useCallback(
+    (event: VisibleEvent) => {
+      if (!event.canDelete || deletingRef.current) return
+      deletingRef.current = true
+      const current = peekRef.current
+      const from = current?.open ? current : null
+      closePeek(true)
+      // A series asks its scope (that dialog is the confirmation); a single
+      // event asks in the central dialog.
+      if (event.series) void deleteNow(event, from)
+      else setConfirm({ event, from })
+    },
+    [closePeek, deleteNow]
+  )
+
+  const actions = useMemo<Actions>(
+    () => ({ openCreate, openEvent, openPeek, requestDelete }),
+    [openCreate, openEvent, openPeek, requestDelete]
+  )
+
   const writable = useMemo(
     () => (calendars.data ? writableCalendars(calendars.data) : undefined),
     [calendars.data]
@@ -294,6 +420,50 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const historyEvent =
     content && content.mode !== "create" ? content.event : null
 
+  // The card's event is "selected" too, when no sheet event is.
+  const peekId = peek?.open ? peek.event.id : null
+
+  // The open card follows the cache: another copy of its event replaces the
+  // one it opened with, and an event gone from every window (deleted or its
+  // calendar hidden) closes it.
+  useEffect(() => {
+    if (peekId === null || !calendars.data) return undefined
+    const byId = new Map(calendars.data.map((item) => [item.id, item]))
+    let last: {
+      raw: CalendarEvent
+      calendar: VisibleEvent["calendar"]
+    } | null = null
+    const sync = () => {
+      const raw = findCachedEvent(queryClient, spaceId, peekId)
+      const calendar = raw ? byId.get(raw.calendarId) : undefined
+      if (!raw || !calendar || calendar.hidden) {
+        closePeek(false)
+        return
+      }
+      if (last?.raw === raw && last.calendar === calendar) return
+      last = { raw, calendar }
+      setPeek((current) =>
+        current?.event.id === peekId
+          ? { ...current, event: { ...raw, calendar } }
+          : current
+      )
+    }
+    sync()
+    return queryClient.getQueryCache().subscribe((cacheEvent) => {
+      const key = cacheEvent.query.queryKey
+      if (key[0] === "space" && key[1] === spaceId && key[2] === "events") {
+        sync()
+      }
+    })
+  }, [peekId, calendars.data, queryClient, spaceId, closePeek])
+  const merged = useMemo<Live>(
+    () => ({
+      draft: live.draft,
+      activeEventId: live.activeEventId ?? peekId,
+    }),
+    [live, peekId]
+  )
+
   const draftColor = useMemo<CalendarColor | null>(() => {
     const id = live.draft?.calendarId
     if (!id) return null
@@ -302,11 +472,36 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   return (
     <ActionsContext.Provider value={actions}>
-      <LiveContext.Provider value={live}>
+      <LiveContext.Provider value={merged}>
         <ColorContext.Provider value={draftColor}>
           {children}
         </ColorContext.Provider>
       </LiveContext.Provider>
+
+      <EventPeek
+        peek={peek}
+        handoffRef={handoffRef}
+        onClose={() => closePeek(false)}
+        onClosed={() => setPeek((current) => (current?.open ? current : null))}
+        onEdit={openEvent}
+        onDelete={requestDelete}
+      />
+
+      <DeleteConfirm
+        event={confirm?.event ?? null}
+        onCancel={() => {
+          if (!confirm) return
+          deletingRef.current = false
+          const from = confirm?.from ?? null
+          setConfirm(null)
+          reopenPeek(from)
+        }}
+        onConfirm={(event) => {
+          const from = confirm?.from ?? null
+          setConfirm(null)
+          void deleteNow(event, from)
+        }}
+      />
 
       <HistoryContext.Provider value={historyActions}>
         <EventSheetFrame
@@ -444,6 +639,8 @@ export function useEventSheet() {
     () => ({
       openCreate: actions.openCreate,
       openEvent: actions.openEvent,
+      openPeek: actions.openPeek,
+      requestDelete: actions.requestDelete,
       draft: live.draft,
       draftColor,
       activeEventId: live.activeEventId,

@@ -21,6 +21,7 @@ import {
 
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
 import { RepeatGlyph } from "../repeat-glyph"
+import { useEventKeys } from "../use-event-keys"
 import { useToday } from "../use-today"
 import { useMonthDrag } from "./month-drag"
 import { formatAgendaTimes, itemsForDay } from "./month-items"
@@ -47,7 +48,7 @@ export function MonthMobile({
   loading: boolean
   onOpenDay: (day: Date) => void
 }) {
-  const { openCreate, openEvent, activeEventId } = useEventSheet()
+  const { openCreate, openPeek, activeEventId } = useEventSheet()
   const canCreate = useCanCreateEvent()
   const today = useToday()
 
@@ -162,9 +163,9 @@ export function MonthMobile({
                   item={item}
                   day={selected}
                   active={activeEventId === item.id}
-                  onOpen={() => {
+                  onOpen={(element) => {
                     if (item.event) {
-                      openEvent(item.event)
+                      openPeek(item.event, element)
                     }
                   }}
                 />
@@ -259,7 +260,7 @@ function AgendaRow({
   item: MonthItem
   day: Date
   active: boolean
-  onOpen: () => void
+  onOpen: (anchor: HTMLElement) => void
 }) {
   const { activeItemId, recentlyDragged } = useMonthDrag()
   const canDrag = item.event?.canEdit === true
@@ -282,6 +283,12 @@ function AgendaRow({
     },
   })
 
+  // E and Delete join dnd-kit's key handler instead of replacing it.
+  const onKeyDown = useEventKeys(
+    item.event,
+    canDrag ? listeners?.onKeyDown : undefined
+  )
+
   return (
     <button
       ref={setNodeRef}
@@ -289,13 +296,16 @@ function AgendaRow({
       {...(canDrag ? attributes : undefined)}
       {...(canDrag ? listeners : undefined)}
       type="button"
+      aria-haspopup="dialog"
+      data-event-peek-anchor=""
       data-drag={isDragging ? "" : undefined}
-      onClick={() => {
+      onClick={(e) => {
         if (activeItemId !== null || recentlyDragged()) {
           return
         }
-        onOpen()
+        onOpen(e.currentTarget)
       }}
+      onKeyDown={onKeyDown}
       className={cn(
         ROW_BASE,
         "transition-[background-color,scale,opacity] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.99] active:bg-muted",

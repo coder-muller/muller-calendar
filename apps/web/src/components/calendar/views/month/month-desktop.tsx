@@ -68,7 +68,7 @@ export function MonthDesktop({
   const today = useToday()
   const weekCount = Math.max(Math.ceil(days.length / 7), 1)
   const { scrollerRef, rowsFit } = useRowsFit(weekCount)
-  const { openCreate, openEvent, draft, draftColor, activeEventId } = sheet
+  const { openCreate, openPeek, draft, draftColor, activeEventId } = sheet
 
   const weeks = useMemo(
     () =>
@@ -103,12 +103,12 @@ export function MonthDesktop({
   )
 
   const handleOpenEvent = useCallback(
-    (item: MonthItem) => {
+    (item: MonthItem, element: HTMLElement) => {
       if (item.event) {
-        openEvent(item.event)
+        openPeek(item.event, element)
       }
     },
-    [openEvent]
+    [openPeek]
   )
   const handleCreateAllDay = useCallback(
     (day: Date) =>
