@@ -163,6 +163,13 @@
  * white cards, ink as the only emphasis. Colour belongs to data alone:
  * calendar events take pastels of one lightness and chroma so none of them
  * shouts, and the now line is a soft coral from the same family.
+ *
+ * Events have two palettes of the same eight hues. The pastels above are the
+ * default ("soft"); a space may choose "vivid" (see the vivid block after
+ * `.dark`): firmer chroma, still one lightness family per theme, so calendars
+ * tell apart at a glance without the interface turning loud. Ink on a solid
+ * vivid colour stays above 5.4:1 in light and 6.9:1 in dark, and event text
+ * (ink on the 30% / 26% vivid tint) above 11:1 and 5:1.
  */
 :root {
   --background: oklch(0.985 0 0);
@@ -198,14 +205,6 @@
   --sidebar-border: oklch(0.94 0 0);
   --sidebar-ring: oklch(0.708 0 0);
   --calendar-now: oklch(0.66 0.12 25);
-  --event-blue: oklch(0.74 0.07 250);
-  --event-teal: oklch(0.74 0.07 200);
-  --event-green: oklch(0.74 0.07 150);
-  --event-amber: oklch(0.74 0.08 80);
-  --event-orange: oklch(0.74 0.08 50);
-  --event-rose: oklch(0.74 0.07 15);
-  --event-lilac: oklch(0.74 0.07 300);
-  --event-stone: oklch(0.74 0.02 70);
 }
 
 .dark {
@@ -241,6 +240,29 @@
   --sidebar-border: oklch(0.27 0 0);
   --sidebar-ring: oklch(0.556 0 0);
   --calendar-now: oklch(0.74 0.11 25);
+}
+
+/*
+ * Event colours, soft (the default). Also on `data-event-palette="soft"`, so
+ * a soft preview inside a vivid page stays soft.
+ */
+:root,
+[data-event-palette="soft"] {
+  --event-blue: oklch(0.74 0.07 250);
+  --event-teal: oklch(0.74 0.07 200);
+  --event-green: oklch(0.74 0.07 150);
+  --event-amber: oklch(0.74 0.08 80);
+  --event-orange: oklch(0.74 0.08 50);
+  --event-rose: oklch(0.74 0.07 15);
+  --event-lilac: oklch(0.74 0.07 300);
+  --event-stone: oklch(0.74 0.02 70);
+  /* Opacity of an event's tinted surface over the card. */
+  --event-tint: 20%;
+}
+
+.dark,
+.dark [data-event-palette="soft"],
+.dark[data-event-palette="soft"] {
   --event-blue: oklch(0.76 0.065 250);
   --event-teal: oklch(0.76 0.065 200);
   --event-green: oklch(0.76 0.065 150);
@@ -249,6 +271,40 @@
   --event-rose: oklch(0.76 0.065 15);
   --event-lilac: oklch(0.76 0.065 300);
   --event-stone: oklch(0.76 0.02 70);
+  --event-tint: 18%;
+}
+
+/*
+ * Vivid event colours. An attribute, not a class on <html>, so it works on any
+ * element: the app shell sets it on <html> for the whole space, while the
+ * onboarding step and the settings preview set it on their own container.
+ * The light set comes first and the dark one is more specific, so dark wins
+ * under `.dark` whichever element carries the attribute.
+ */
+[data-event-palette="vivid"] {
+  --event-blue: oklch(0.66 0.15 250);
+  --event-teal: oklch(0.68 0.11 200);
+  --event-green: oklch(0.68 0.15 150);
+  --event-amber: oklch(0.76 0.15 80);
+  --event-orange: oklch(0.69 0.16 50);
+  --event-rose: oklch(0.67 0.16 15);
+  --event-lilac: oklch(0.66 0.15 300);
+  --event-stone: oklch(0.66 0.03 70);
+  /* A firmer tint too: the hue alone barely shows at 20%. */
+  --event-tint: 30%;
+}
+
+.dark [data-event-palette="vivid"],
+.dark[data-event-palette="vivid"] {
+  --event-blue: oklch(0.72 0.13 250);
+  --event-teal: oklch(0.74 0.1 200);
+  --event-green: oklch(0.74 0.14 150);
+  --event-amber: oklch(0.8 0.14 80);
+  --event-orange: oklch(0.74 0.14 50);
+  --event-rose: oklch(0.73 0.14 15);
+  --event-lilac: oklch(0.72 0.13 300);
+  --event-stone: oklch(0.72 0.03 70);
+  --event-tint: 26%;
 }
 
 @media (prefers-reduced-motion: reduce) {

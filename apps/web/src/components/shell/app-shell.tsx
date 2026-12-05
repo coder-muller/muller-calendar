@@ -3,6 +3,7 @@ import { Outlet } from "@tanstack/react-router"
 import { AppHeader } from "@/components/shell/app-header"
 import { PasskeyNudge } from "@/components/shell/passkey-nudge"
 import { RealtimeProvider } from "@/lib/realtime/realtime-provider"
+import { useApplyEventPalette } from "@/lib/spaces/appearance"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { useSpaceRecovery } from "@/lib/spaces/use-space-recovery"
 
@@ -15,6 +16,7 @@ import { useSpaceRecovery } from "@/lib/spaces/use-space-recovery"
 export function AppShell() {
   const spaceId = useActiveSpaceId()
   useSpaceRecovery()
+  useApplyEventPalette()
 
   return (
     <RealtimeProvider spaceId={spaceId}>

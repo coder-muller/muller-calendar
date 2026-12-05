@@ -7,6 +7,10 @@ import {
   DangerZone,
   LeaveSection,
 } from "@/components/settings/space/danger-sections"
+import {
+  AppearanceSection,
+  AppearanceSkeleton,
+} from "@/components/settings/space/appearance-section"
 import { GeneralSection } from "@/components/settings/space/general-section"
 import {
   HolidaysSection,
@@ -34,6 +38,7 @@ function SpaceSettingsSkeleton() {
         </div>
         <div className="h-[57px] border-t bg-muted/40" />
       </div>
+      <AppearanceSkeleton />
       <HolidaysSkeleton />
     </div>
   )
@@ -62,6 +67,10 @@ export function SpaceSettingsPage() {
         {current ? (
           <div className="grid gap-10">
             <GeneralSection space={current.space} canEdit={canEdit} />
+            <AppearanceSection
+              palette={current.space.eventPalette}
+              canEdit={canEdit}
+            />
             <div id="feriados" className="scroll-mt-24">
               <HolidaysSection canEdit={canEdit} />
             </div>

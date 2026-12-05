@@ -56,16 +56,20 @@ function CreatedSpace() {
 /**
  * "Convide sua equipe": several e-mails as chips and one role, or skip. The
  * space already exists at this point, so there is no way back to the first
- * step; the created space is shown instead.
+ * step; the created space is shown instead, and "Voltar" returns to the
+ * calendar step.
  */
 export function InviteStep({
   initialEmails,
   onSent,
   onSkip,
+  onBack,
 }: {
   initialEmails: string[]
   onSent: (results: InviteResult[]) => void
   onSkip: () => void
+  /** Gets the e-mails typed so far, so coming back can bring them along. */
+  onBack?: ((emails: string[]) => void) | undefined
 }) {
   const invite = useInviteMembers()
   const roles = useSpaceRoles()
@@ -182,7 +186,15 @@ export function InviteStep({
           <SubmitButton pending={isSubmitting}>
             {count > 1 ? `Enviar ${count} convites` : "Enviar convites"}
           </SubmitButton>
-          <p className="pt-1 text-center">
+          <p className="flex items-center justify-center gap-6 pt-1">
+            {onBack ? (
+              <AuthTextButton
+                disabled={isSubmitting}
+                onClick={() => onBack(form.getValues("emails"))}
+              >
+                Voltar
+              </AuthTextButton>
+            ) : null}
             <AuthTextButton disabled={isSubmitting} onClick={onSkip}>
               Pular por enquanto
             </AuthTextButton>

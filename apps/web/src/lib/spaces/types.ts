@@ -1,6 +1,7 @@
 import type { AuthenticationResponseJSON } from "@simplewebauthn/browser"
 import type { CalendarAccessLevel, CalendarColor } from "api/calendar-shared"
 import type {
+  EventPalette,
   PermissionCatalogEntry,
   RoleCalendarAccess,
 } from "api/spaces-shared"
@@ -18,7 +19,10 @@ export type SpaceSummary = {
 
 /** `GET /api/spaces/current`. */
 export type CurrentSpace = {
-  space: SpaceSummary
+  space: SpaceSummary & {
+    /** How the space's events are coloured: pastels or "vivid". */
+    eventPalette: EventPalette
+  }
   me: {
     memberId: string
     /** Role key (`owner`, `admin`, `member` or a custom one). */
