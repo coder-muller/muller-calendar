@@ -70,7 +70,7 @@ export function CalendarGroup({
             <IconChevronDown
               aria-hidden
               className={cn(
-                "ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform ease-[var(--ease-out-strong)] motion-reduce:transition-none",
+                "size-3.5 shrink-0 opacity-70 transition-transform ease-[var(--ease-out-strong)] motion-reduce:transition-none",
                 collapsed ? "-rotate-90 duration-[180ms]" : "duration-[220ms]"
               )}
             />
