@@ -481,8 +481,13 @@ export function buildExportDocument(args: {
   }
 
   const present = new Set(listings.map((item) => item.calendar.id))
-  const fields: ExportField[] = EXPORT_FIELDS.filter((field) =>
-    options.fields.includes(field)
+  // One calendar in a PDF or Word file: its name on every event says nothing
+  // (Excel keeps the column, for filtering), unless it is all that was chosen.
+  const soleCalendar = chosen.length === 1 && options.format !== "xlsx"
+  const fields: ExportField[] = EXPORT_FIELDS.filter(
+    (field) =>
+      options.fields.includes(field) &&
+      !(field === "calendar" && soleCalendar && options.fields.length > 1)
   )
   const headers: Record<ExportField, string> = {
     time: EXPORT_FIELD_COPY.time.label,

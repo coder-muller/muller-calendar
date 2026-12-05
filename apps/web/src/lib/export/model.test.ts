@@ -176,6 +176,26 @@ describe("document header", () => {
     expect(unnamed.title).toBe("Agenda")
   })
 
+  zoned("one calendar in a PDF or Word file drops the calendar field", () => {
+    const fields = ["title", "calendar", "links"] as const
+    const one = { fields: [...fields], calendarIds: ["geral"] }
+    expect(build([], { ...one, format: "pdf" }).fields).toEqual([
+      "title",
+      "links",
+    ])
+    expect(build([], { ...one, format: "docx" }).fields).toEqual([
+      "title",
+      "links",
+    ])
+    // Excel keeps it, and two calendars keep it everywhere.
+    expect(build([], { ...one, format: "xlsx" }).fields).toEqual([...fields])
+    expect(
+      build([], { fields: [...fields], calendarIds: ["geral", "so-eu"] }).fields
+    ).toEqual([...fields])
+    // Nor is it dropped when it is the only field chosen.
+    expect(build([], { fields: ["calendar"] }).fields).toEqual(["calendar"])
+  })
+
   zoned("fields come in EXPORT_FIELDS order, headers cover every field", () => {
     const doc = build([], { fields: ["createdBy", "title", "time"] })
     expect(doc.fields).toEqual(["time", "title", "createdBy"])
