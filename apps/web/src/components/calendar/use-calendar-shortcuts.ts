@@ -34,10 +34,15 @@ function isTyping(target: EventTarget | null): boolean {
 const ARROW_OWNERS =
   'input[type="radio"], input[type="range"], [role="menu"], [role="listbox"], [role="slider"], [role="tablist"]'
 
-/** A sheet, dialog or the phone drawer is open: the page behind is inert. */
+/**
+ * A sheet, dialog, the phone drawer, a menu or a listbox is open: the page
+ * behind is inert, and a menu's typeahead owns the letters.
+ */
 function isOverlayOpen(): boolean {
   return (
-    document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+    document.querySelector(
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+    ) !== null
   )
 }
 
@@ -53,13 +58,17 @@ const REPEAT_STEP_MS = 120
  * Keys for the calendar, with no modifier (⌘B for the sidebar is the shadcn
  * provider's own):
  *   T hoje · ← → (or J K) período anterior / próximo · D dia · W or S semana
- *   · M mês · N or C novo evento
+ *   · M mês · N or C novo evento · E exportar
  * Nothing runs while typing, while an overlay is open, when another widget
  * already handled the key (`defaultPrevented`: the mini month's arrows), or
  * with a modifier held. Nothing is animated by the keys themselves: the grid
  * and the title answer them on their own.
  */
-export function useCalendarShortcuts(nav: CalendarNav, newEvent: () => void) {
+export function useCalendarShortcuts(
+  nav: CalendarNav,
+  newEvent: () => void,
+  openExport: () => void
+) {
   const { go, goToday, setView } = nav
 
   useEffect(() => {
@@ -118,6 +127,10 @@ export function useCalendarShortcuts(nav: CalendarNav, newEvent: () => void) {
           if (event.repeat) return
           newEvent()
           break
+        case "e":
+          if (event.repeat) return
+          openExport()
+          break
         default:
           return
       }
@@ -126,5 +139,5 @@ export function useCalendarShortcuts(nav: CalendarNav, newEvent: () => void) {
 
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [go, goToday, setView, newEvent])
+  }, [go, goToday, setView, newEvent, openExport])
 }

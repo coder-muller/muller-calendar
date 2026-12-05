@@ -18,6 +18,15 @@ export const queryKeys = {
   eventsRange: (spaceId: string | null, from: string, to: string) =>
     ["space", spaceId, "events", from, to] as const,
   /**
+   * The events an export reads for a period. Not under `events` for the same
+   * reason as the histories: those mutations treat that prefix as event lists.
+   */
+  exportEvents: (spaceId: string | null, from: string, to: string) =>
+    ["space", spaceId, "export-events", from, to] as const,
+  /** Prefix of every cached export window of the space. */
+  exportEventsAll: (spaceId: string | null) =>
+    ["space", spaceId, "export-events"] as const,
+  /**
    * Prefix of every event history of the space. Deliberately NOT under
    * `events`: the event mutations read every query under that prefix as a
    * list of events.

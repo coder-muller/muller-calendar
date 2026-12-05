@@ -26,7 +26,11 @@ export function keysForTopics(
       )
     } else if (topic === "events") {
       // A change to an event is also a new line in its history.
-      keys.push(queryKeys.events(spaceId), queryKeys.eventActivities(spaceId))
+      keys.push(
+        queryKeys.events(spaceId),
+        queryKeys.exportEventsAll(spaceId),
+        queryKeys.eventActivities(spaceId)
+      )
     } else {
       keys.push(
         queryKeys.current(spaceId),

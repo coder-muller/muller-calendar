@@ -15,6 +15,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/modifiers": "^9.0.0",
     "@hookform/resolvers": "^7.0.10",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@simplewebauthn/browser": "^13.3.0",
     "@tabler/icons-react": "^3.55.0",
     "@tanstack/react-query": "^5.108.4",
@@ -22,8 +23,11 @@
     "@workspace/ui": "workspace:*",
     "api": "workspace:*",
     "better-auth": "1.7.29",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
     "hono": "^4.13.16",
     "motion": "^14.14.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
@@ -37,6 +41,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6",
+    "fflate": "^0.8.3",
     "typescript": "^7.0.0",
     "vite": "^8"
   }

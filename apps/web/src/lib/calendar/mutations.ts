@@ -82,6 +82,9 @@ export function useDeleteCalendar() {
           queryKey: queryKeys.calendars(spaceId),
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.events(spaceId) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.exportEventsAll(spaceId),
+        }),
       ]),
   })
 }
@@ -225,6 +228,9 @@ function useEventsCache() {
     settle: () => {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.eventActivities(spaceId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.exportEventsAll(spaceId),
       })
       return queryClient.invalidateQueries({ queryKey: prefix })
     },

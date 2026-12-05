@@ -16,6 +16,7 @@ describe("keysForTopics", () => {
     ])
     expect(keysForTopics("s1", ["events"])).toEqual([
       ["space", "s1", "events"],
+      ["space", "s1", "export-events"],
       ["space", "s1", "event-activity"],
     ])
     expect(keysForTopics("s1", ["space"])).toEqual([

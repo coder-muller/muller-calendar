@@ -1,6 +1,9 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { flushSync } from "react-dom"
-import { IconLayoutSidebarLeftCollapse } from "@tabler/icons-react"
+import {
+  IconDownload,
+  IconLayoutSidebarLeftCollapse,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -10,6 +13,7 @@ import {
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 
+import { useExportActions } from "@/components/calendar/export/export-panel-context"
 import { MiniMonth } from "@/components/calendar/mini-month"
 import { resolveSelection } from "@/components/calendar/mini-month-range"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
@@ -149,13 +153,55 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
 }
 
 /**
+ * How long the sidebar drawer takes to leave (its 450ms slide); the panel's
+ * own drawer waits for it so two modal drawers never overlap. The sidebar
+ * reports no close-complete signal, and the row unmounts with the drawer, so
+ * the wait lives in the export provider.
+ */
+const DRAWER_EXIT_MS = 450
+
+/**
+ * Phone only (the toolbar has no room for the icon there): a quiet row at the
+ * bottom of the drawer. The drawer closes first, then the panel opens.
+ * Focus comes back to the drawer's toggle, which stays on the page.
+ */
+function ExportRow() {
+  const { setOpenMobile } = useSidebar()
+  const { openPanelAfter } = useExportActions()
+
+  return (
+    <div className="mx-3 mt-auto border-t py-2">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => {
+          setOpenMobile(false)
+          openPanelAfter(DRAWER_EXIT_MS)
+        }}
+        className="h-11 w-full justify-start gap-2.5 rounded-lg px-2 text-muted-foreground hover:text-foreground"
+      >
+        <IconDownload aria-hidden />
+        Exportar agenda
+      </Button>
+    </div>
+  )
+}
+
+/**
  * Left of the calendar: the mini month, then the calendars. One column that
  * scrolls as a whole (contained, so a fling at its end never moves the page).
  * Desktop: collapses off the left edge (state kept in the provider's cookie);
  * phone: the same content in the drawer.
  */
 export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
-  const { open, isMobile } = useSidebar()
+  const { open, isMobile, openMobile } = useSidebar()
+  const { cancelPendingOpen } = useExportActions()
+
+  // The drawer coming back before the panel's delayed opening: two modal
+  // drawers must not overlap, so the panel stays closed.
+  useEffect(() => {
+    if (openMobile) cancelPendingOpen()
+  }, [openMobile, cancelPendingOpen])
 
   return (
     <Sidebar className={HEADER_OFFSET}>
@@ -166,6 +212,7 @@ export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
       >
         <SidebarMonth nav={nav} />
         <CalendarList />
+        {isMobile ? <ExportRow /> : null}
       </SidebarContent>
     </Sidebar>
   )

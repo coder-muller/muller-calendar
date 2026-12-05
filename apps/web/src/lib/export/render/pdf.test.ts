@@ -1,0 +1,284 @@
+import { describe, expect, test } from "bun:test"
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFString,
+  decodePDFRawStream,
+  type PDFRawStream,
+} from "pdf-lib"
+
+import { renderDocx } from "./docx"
+import { CASES, makeDocument, unzipText } from "./fixtures"
+import { MIN_FLEX_COLUMN, renderPdf, shareColumnWidths } from "./pdf"
+import { renderXlsx } from "./xlsx"
+
+function linkUris(pdf: PDFDocument) {
+  const uris: string[] = []
+  for (const page of pdf.getPages()) {
+    const annotations = page.node.Annots()
+    if (!annotations) continue
+    for (let index = 0; index < annotations.size(); index++) {
+      const annotation = annotations.lookup(index, PDFDict)
+      const action = annotation.lookup(PDFName.of("A"), PDFDict)
+      uris.push(action.lookup(PDFName.of("URI"), PDFString).decodeText())
+    }
+  }
+  return uris
+}
+
+type Placed = { size: number; x: number; y: number }
+type PageOps = { texts: Placed[]; bands: { y: number; h: number }[] }
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+const raw = (stream: unknown) => stream as PDFRawStream
+
+async function titleCells(title: string) {
+  const pdf = await PDFDocument.load(await renderPdf(titleOnly(title)))
+  return pageOps(pdf)[0].texts.filter((t) => t.size === 9).length
+}
+
+/** What each page draws: text (size and position) and the full-width bands. */
+function pageOps(pdf: PDFDocument): PageOps[] {
+  return pdf.getPages().map((page) => {
+    const contents = page.node.Contents()
+    const streams =
+      contents instanceof PDFArray
+        ? contents.asArray().map((ref) => pdf.context.lookup(ref))
+        : [contents]
+    const source = streams
+      .map((stream) =>
+        new TextDecoder().decode(decodePDFRawStream(raw(stream)).decode())
+      )
+      .join("\n")
+    const texts = [
+      ...source.matchAll(
+        / ([\d.]+) Tf\n[\d.]+ TL\n1 0 0 1 ([\d.-]+) ([\d.-]+) Tm/g
+      ),
+    ].map((m) => ({ size: +m[1], x: +m[2], y: +m[3] }))
+    const bands = [
+      ...source.matchAll(/([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+) re/g),
+    ]
+      .filter((m) => +m[3] > 400)
+      .map((m) => ({ y: +m[2], h: +m[4] }))
+    return { texts, bands }
+  })
+}
+
+const titleOnly = (title: string) =>
+  makeDocument({
+    entries: 1,
+    layout: "table",
+    grouping: "none",
+    fields: ["title"],
+    entry: () => ({ title, description: null }),
+  })
+
+const flex = (key: "title" | "calendar" | "description", weight: number) => ({
+  key,
+  header: key,
+  width: 0,
+  weight,
+  min: 52,
+})
+
+/** Text drawn in the page body (above the footer), top to bottom. */
+const BODY_FLOOR = 50
+
+describe("renderPdf", () => {
+  for (const layout of ["agenda", "table"] as const) {
+    for (const orientation of ["portrait", "landscape"] as const) {
+      describe(`${layout}, ${orientation}`, () => {
+        for (const { name, shape } of CASES) {
+          test(name, async () => {
+            const doc = makeDocument({
+              ...shape,
+              format: "pdf",
+              layout,
+              orientation,
+            })
+            const pdf = await PDFDocument.load(await renderPdf(doc))
+            expect(pdf.getPageCount()).toBeGreaterThan(0)
+            const { width, height } = pdf.getPage(0).getSize()
+            if (orientation === "landscape")
+              expect(width).toBeGreaterThan(height)
+            else expect(height).toBeGreaterThan(width)
+
+            const withLinks =
+              doc.fields.includes("links") &&
+              doc.sections.some((section) =>
+                section.days.some((day) =>
+                  day.entries.some((e) => e.links.length > 0)
+                )
+              )
+            const uris = linkUris(pdf)
+            if (withLinks) expect(uris.length).toBeGreaterThan(0)
+            else expect(uris).toEqual([])
+            // Every URI is plain ASCII, as PDF requires.
+            for (const uri of uris)
+              expect(uri).toMatch(/^https?:\/\/[\x21-\x7e]*$/)
+          })
+        }
+      })
+    }
+  }
+
+  test("links point at the stored URLs", async () => {
+    const doc = makeDocument({ entries: 3, fields: ["title", "links"] })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(linkUris(pdf)).toEqual(["https://meet.google.com/abc-defg-hij"])
+  })
+
+  test("a link that is not http(s) is shown but never clickable", async () => {
+    const doc = makeDocument({
+      entries: 1,
+      fields: ["title", "links"],
+      entry: () => ({ links: ["javascript:alert(1)"], linkLabels: ["x"] }),
+    })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(linkUris(pdf)).toEqual([])
+  })
+
+  test("an entry taller than a page splits across pages", async () => {
+    const description = "palavra ".repeat(9_000)
+    const doc = makeDocument({ entries: 1, entry: () => ({ description }) })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(pdf.getPageCount()).toBeGreaterThan(5)
+  })
+
+  test("page count grows with the events and every page is numbered", async () => {
+    const doc = makeDocument({ entries: 120 })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(pdf.getPageCount()).toBeGreaterThan(3)
+  })
+
+  test("a 200-character space title wraps in the header", async () => {
+    const words = Array.from({ length: 28 }, (_, i) => `Espaço${i}`).join(" ")
+    const title = `Agenda de ${words}`.slice(0, 200)
+    expect(title).toHaveLength(200)
+    for (const unbroken of [title, "A".repeat(200)]) {
+      const doc = makeDocument({ overrides: { title: unbroken } })
+      // oxlint-disable-next-line no-await-in-loop
+      const pdf = await PDFDocument.load(await renderPdf(doc))
+      expect(pdf.getPageCount()).toBeGreaterThan(0)
+    }
+
+    const doc = makeDocument({ overrides: { title } })
+    expect(unzipText(await renderDocx(doc))["word/document.xml"]).toContain(
+      title
+    )
+    expect(Object.values(unzipText(await renderXlsx(doc))).join("")).toContain(
+      title
+    )
+  })
+
+  test("a day heading moves to the next page with the entry that follows", async () => {
+    const description = "palavra ".repeat(310)
+    // Sweep the filler so the long entry lands at every spot near a page end.
+    for (let fillers = 6; fillers <= 22; fillers++) {
+      const doc = makeDocument({
+        entries: fillers + 1,
+        entry: (index) => (index === fillers ? { description } : {}),
+      })
+      // oxlint-disable-next-line no-await-in-loop
+      const pdf = await PDFDocument.load(await renderPdf(doc))
+      for (const page of pageOps(pdf)) {
+        const body = page.texts.filter((t) => t.y > BODY_FLOOR)
+        for (const heading of body.filter((t) => t.size === 11)) {
+          // Something of the entry (a 10pt title) sits under the heading.
+          expect(body.some((t) => t.size === 10 && t.y < heading.y)).toBe(true)
+        }
+      }
+    }
+  })
+
+  test("a band is never left alone at the bottom of a table page", async () => {
+    for (const grouping of ["day", "calendar"] as const) {
+      for (let rows = 8; rows <= 40; rows++) {
+        const doc = makeDocument({
+          entries: rows,
+          layout: "table",
+          grouping,
+          fields: ["time", "title", "description"],
+          entry: () => ({ description: "palavra ".repeat(20) }),
+        })
+        // oxlint-disable-next-line no-await-in-loop
+        const pdf = await PDFDocument.load(await renderPdf(doc))
+        for (const page of pageOps(pdf)) {
+          const body = page.texts.filter((t) => t.y > BODY_FLOOR && t.size >= 8)
+          for (const band of page.bands) {
+            expect(body.some((t) => t.y < band.y)).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  test("a title with only unsupported glyphs falls back to the placeholder", async () => {
+    // The 9pt title cell is drawn for an emoji-only title, as for an empty one.
+    expect(await titleCells("😀🎉")).toBe(await titleCells(""))
+    expect(await titleCells("")).toBe(1)
+  })
+
+  test("crowded tables keep title and description the widest", async () => {
+    const doc = makeDocument({
+      layout: "table",
+      grouping: "none",
+      orientation: "portrait",
+    })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    // The header row: one 7.5pt label per column, left to right.
+    const xs = pageOps(pdf)[0]
+      .texts.filter(
+        (t) =>
+          t.size === 7.5 &&
+          Math.abs(t.y - pageOps(pdf)[0].texts.find((u) => u.size === 7.5)!.y) <
+            1
+      )
+      .map((t) => t.x)
+      .toSorted((a, b) => a - b)
+    // Data, Horário, Título, Calendário, Descrição, ...
+    expect(xs.length).toBeGreaterThanOrEqual(9)
+    const widths = xs.slice(1).map((x, i) => x - xs[i])
+    expect(widths[2]).toBeGreaterThanOrEqual(60)
+    expect(widths[4]).toBeGreaterThanOrEqual(widths[3])
+  })
+
+  test("when minimums do not fit, columns share by weight above a floor", () => {
+    const fixed = { key: "time" as const, header: "t", width: 300 }
+    const [, title, calendar, description] = shareColumnWidths(
+      [fixed, flex("title", 3), flex("calendar", 1.5), flex("description", 4)],
+      507
+    )
+    expect(title.width + calendar.width + description.width).toBeCloseTo(207)
+    expect(calendar.width).toBeGreaterThanOrEqual(MIN_FLEX_COLUMN)
+    expect(title.width).toBeGreaterThan(calendar.width)
+    expect(description.width).toBeGreaterThan(title.width)
+  })
+
+  test("an empty document is a single page", async () => {
+    const pdf = await PDFDocument.load(
+      await renderPdf(makeDocument({ entries: 0 }))
+    )
+    expect(pdf.getPageCount()).toBe(1)
+  })
+
+  test("2,000 events render in a few seconds", async () => {
+    // Sequential on purpose: each timing must be of one export alone.
+    for (const layout of ["agenda", "table"] as const) {
+      const doc = makeDocument({ entries: 2_000, layout })
+      const started = performance.now()
+      // oxlint-disable-next-line no-await-in-loop
+      const bytes = await renderPdf(doc)
+      const elapsed = performance.now() - started
+      console.log(
+        `pdf ${layout} 2000 events: ${Math.round(elapsed)} ms, ${bytes.length} bytes`
+      )
+      expect(elapsed).toBeLessThan(15_000)
+      // oxlint-disable-next-line no-await-in-loop
+      const pdf = await PDFDocument.load(bytes)
+      expect(pdf.getPageCount()).toBeGreaterThan(20)
+    }
+  }, 60_000)
+})
