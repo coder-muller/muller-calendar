@@ -31,6 +31,11 @@ export type ExportDocument = {
    * (nothing to say beyond the day itself).
    */
   periodLabel: string | null
+  /**
+   * A single-day period: its date leads the file under the title, and PDF and
+   * Word show no day heading or date column of their own. Null otherwise.
+   */
+  dateTitle: ExportDateTitle | null
 
   /**
    * The chosen fields in EXPORT_FIELDS order, `time` and `title` included
@@ -55,6 +60,12 @@ export type ExportDocument = {
   isEmpty: boolean
   /** "Nenhum evento neste período." */
   emptyMessage: string
+}
+
+type ExportDateTitle = {
+  /** "Quarta-feira, 9 de dezembro" */
+  label: string
+  isToday: boolean
 }
 
 export type ExportCalendar = {
@@ -116,8 +127,13 @@ export type ExportEntry = {
   description: string | null
   /** Absolute http(s) URLs, as stored. */
   links: string[]
-  /** "Google Meet", "Zoom"… or the host, aligned with `links`. */
+  /** "Google Meet", "Zoom"… or the host, aligned with `links` (Excel). */
   linkLabels: string[]
+  /**
+   * What PDF and Word print for each link, aligned with `links`: the host and
+   * the meeting's code ("zoom.us · 812 3456 7890"), or the whole URL.
+   */
+  linkTexts: string[]
   calendarName: string
   /** "Toda quarta", "Todo mês no dia 3, 10 vezes" — null when not repeating. */
   repeat: string | null

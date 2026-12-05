@@ -8,7 +8,7 @@ import {
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
-import { describeLink } from "@/lib/calendar/links"
+import { describeLink, shortLinkText } from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 
@@ -328,6 +328,7 @@ function toEntry(
     description: description === "" ? null : description,
     links: [...event.links],
     linkLabels: event.links.map((url) => describeLink(url).label),
+    linkTexts: event.links.map(shortLinkText),
     calendarName: calendar.name,
     // The rule is anchored on the occurrence's original start: a moved one
     // would otherwise read "no dia 5" for a rule on the 3rd.
@@ -479,9 +480,15 @@ export function buildExportDocument(args: {
     ]
   }
 
+  const singleDay = period.from === period.to
   const present = new Set(listings.map((item) => item.calendar.id))
-  const fields: ExportField[] = EXPORT_FIELDS.filter((field) =>
-    options.fields.includes(field)
+  // One calendar in a PDF or Word file: its name on every event says nothing
+  // (Excel keeps the column, for filtering), unless it is all that was chosen.
+  const soleCalendar = chosen.length === 1 && options.format !== "xlsx"
+  const fields: ExportField[] = EXPORT_FIELDS.filter(
+    (field) =>
+      options.fields.includes(field) &&
+      !(field === "calendar" && soleCalendar && options.fields.length > 1)
   )
   const headers: Record<ExportField, string> = {
     time: EXPORT_FIELD_COPY.time.label,
@@ -502,7 +509,14 @@ export function buildExportDocument(args: {
     layout: options.layout,
     orientation: options.orientation,
     title: spaceName === "" ? "Agenda" : spaceName,
-    periodLabel: period.from === period.to ? null : describePeriodLong(period),
+    periodLabel: singleDay ? null : describePeriodLong(period),
+    dateTitle:
+      singleDay && days[0]
+        ? {
+            label: dayHeading(days[0].date, period, formatters),
+            isToday: isSameDay(days[0].date, now),
+          }
+        : null,
     fields,
     headers,
     calendars: legend,

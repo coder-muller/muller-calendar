@@ -60,8 +60,8 @@ const TABLE_HEADER = 20.5
 const SPLIT_KEEP = ROW_PAD * 2 + ROW_LEAD * 3
 
 /** Agenda: the rule between two events of a day, and the air around it. */
-const DIVIDER_BEFORE = 3
-const DIVIDER_AFTER = 9
+const DIVIDER_BEFORE = 9
+const DIVIDER_AFTER = 15
 const DIVIDER = DIVIDER_BEFORE + DIVIDER_AFTER + 0.5
 
 type Fonts = { regular: PDFFont; semibold: PDFFont; mono: PDFFont }
@@ -291,10 +291,37 @@ class Writer {
       this.text(period, this.margin, this.y - 10, fonts.regular, 10, MUTED)
       this.advance(15)
     }
+    if (doc.dateTitle) {
+      // One day: its date leads, right under the title, with room below.
+      const label = kit.fit(
+        fonts.semibold,
+        13,
+        this.clean(sanitizeLine(doc.dateTitle.label), fonts.semibold),
+        this.width - 50
+      )
+      this.advance(3)
+      const baseline = this.y - 13
+      this.text(label, this.margin, baseline, fonts.semibold, 13, INK)
+      if (doc.dateTitle.isToday) {
+        const width = kit.width(fonts.semibold, 13, label)
+        this.pill("Hoje", this.margin + width + 8, baseline + 1)
+      }
+      this.advance(17)
+    }
     this.advance(6)
     this.rule(this.y, HAIR, 0.75)
-    this.advance(14)
+    this.advance(doc.dateTitle ? 24 : 14)
     this.atTop = true
+  }
+
+  /** A day's own heading, band or date, unless the file is that one day. */
+  private dayHeaded(day: ExportDay) {
+    return day.heading !== null && this.doc.dateTitle === null
+  }
+
+  /** Entries carry their date only when nothing above them says it. */
+  private dated(day: ExportDay) {
+    return day.heading === null && this.doc.dateTitle === null
   }
 
   emptyMessage() {
@@ -369,13 +396,16 @@ class Writer {
       const days = section.days
       for (const day of days) {
         const first = day.entries[0]
-        const firstLines = first ? layout(first, day.heading === null) : []
+        const firstLines = first ? layout(first, this.dated(day)) : []
         const keepEntry = this.keepHeight(firstLines)
         if (firstOfSection && section.heading !== null) {
-          this.sectionHeading(section, (day.heading ? 30 : 0) + keepEntry)
+          this.sectionHeading(
+            section,
+            (this.dayHeaded(day) ? 30 : 0) + keepEntry
+          )
         }
         firstOfSection = false
-        if (day.heading !== null) {
+        if (this.dayHeaded(day)) {
           this.dayHeading(
             day,
             section.heading !== null ? 10 : 16,
@@ -397,7 +427,7 @@ class Writer {
         }
         day.entries.forEach((entry, index) => {
           const lines =
-            entry === first ? firstLines : layout(entry, day.heading === null)
+            entry === first ? firstLines : layout(entry, this.dated(day))
           this.agendaEntry(
             entry,
             lines,
@@ -510,19 +540,27 @@ class Writer {
 
     if (has("links") && entry.links.length > 0) {
       groups.push(
-        entry.links.map((url, index) => {
-          const label = entry.linkLabels[index]?.trim()
-          const shown = label ? `${label} — ${url}` : url
-          const text = kit.fit(
+        entry.links.flatMap((url, index) => {
+          const shown = entry.linkTexts[index]?.trim() || url
+          // A whole URL wraps; past a few lines it is cut, the link stays whole.
+          const wrapped = kit.clamp(
             fonts.regular,
             8.5,
-            this.clean(sanitizeLine(shown), fonts.regular),
+            kit.wrap(
+              fonts.regular,
+              8.5,
+              this.clean(sanitizeLine(shown), fonts.regular),
+              width
+            ),
+            4,
             width
           )
-          return {
-            ...make(text, fonts.regular, 8.5, 12, LINK, index === 0 ? 2 : 0),
-            url,
-          }
+          return wrapped.map((text, part) => {
+            const gap = index === 0 && part === 0 ? 2 : 0
+            const line = make(text, fonts.regular, 8.5, 12, LINK, gap)
+            line.url = url
+            return line
+          })
         })
       )
     }
@@ -617,7 +655,7 @@ class Writer {
   table() {
     const { doc } = this
     const needDate = doc.sections.some((section) =>
-      section.days.some((day) => day.heading === null)
+      section.days.some((day) => this.dated(day))
     )
     const columns = this.tableColumns(needDate)
     const draw = () => this.tableHeaderRow(columns)
@@ -643,11 +681,11 @@ class Writer {
           // The section band is followed by the day band, then the first row.
           this.tableSectionBand(
             section,
-            (day.heading !== null ? DAY_BAND : 0) + firstRow
+            (this.dayHeaded(day) ? DAY_BAND : 0) + firstRow
           )
         }
         firstOfSection = false
-        if (day.heading !== null) this.tableDayBand(day, firstRow)
+        if (this.dayHeaded(day)) this.tableDayBand(day, firstRow)
         if (day.entries.length === 0) {
           this.ensure(EMPTY_DAY_ROW)
           this.text(
@@ -718,10 +756,10 @@ class Writer {
         column.weight = flex[column.key] ?? 1
         column.min = Math.max(52, header + pad)
         if (column.key === "links") {
-          // Room for the longest link label to show whole (within reason).
+          // Room for the longest link text to show whole (within reason).
           const widest = sample.reduce(
             (max, entry) =>
-              entry.linkLabels.reduce(
+              entry.linkTexts.reduce(
                 (inner, label) =>
                   Math.max(
                     inner,
@@ -945,24 +983,16 @@ class Writer {
               )
             : []
         case "links":
-          return entry.links.map((url, index): Line => {
-            const label = entry.linkLabels[index]?.trim()
-            const text = kit.fit(
+          // Wraps in the column (a whole URL up to 3 lines); every line opens it.
+          return entry.links.flatMap((url, index): Line[] =>
+            plain(
+              sanitizeLine(entry.linkTexts[index]?.trim() || url),
               fonts.regular,
               8,
-              this.clean(sanitizeLine(label || url), fonts.regular),
-              inner
-            )
-            return {
-              text,
-              font: fonts.regular,
-              size: 8,
-              lead: ROW_LEAD,
-              color: LINK,
-              gap: 0,
-              url,
-            }
-          })
+              LINK,
+              3
+            ).map((line) => Object.assign(line, { url }))
+          )
         case "repeat":
           return entry.repeat
             ? plain(sanitizeLine(entry.repeat), fonts.regular, 8.5, INK, 2)

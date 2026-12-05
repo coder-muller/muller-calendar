@@ -157,6 +157,27 @@ describe("document header", () => {
     expect(two.periodLabel).toBe("5 a 6 de dezembro de 2026")
   })
 
+  zoned("a single day leads with its date; longer periods do not", () => {
+    const today = build([], {
+      period: { preset: "today", from: "2026-12-05", to: "2026-12-05" },
+    })
+    expect(today.dateTitle).toEqual({
+      label: "Sábado, 5 de dezembro",
+      isToday: true,
+    })
+    const other = build([], {
+      period: { preset: "custom", from: "2026-12-09", to: "2026-12-09" },
+    })
+    expect(other.dateTitle).toEqual({
+      label: "Quarta-feira, 9 de dezembro",
+      isToday: false,
+    })
+    const two = build([], {
+      period: { preset: "custom", from: "2026-12-05", to: "2026-12-06" },
+    })
+    expect(two.dateTitle).toBeNull()
+  })
+
   zoned("a space name with stray spaces, or none", () => {
     const named = buildExportDocument({
       events: [],
@@ -174,6 +195,26 @@ describe("document header", () => {
       now: new Date(2026, 11, 5),
     })
     expect(unnamed.title).toBe("Agenda")
+  })
+
+  zoned("one calendar in a PDF or Word file drops the calendar field", () => {
+    const fields = ["title", "calendar", "links"] as const
+    const one = { fields: [...fields], calendarIds: ["geral"] }
+    expect(build([], { ...one, format: "pdf" }).fields).toEqual([
+      "title",
+      "links",
+    ])
+    expect(build([], { ...one, format: "docx" }).fields).toEqual([
+      "title",
+      "links",
+    ])
+    // Excel keeps it, and two calendars keep it everywhere.
+    expect(build([], { ...one, format: "xlsx" }).fields).toEqual([...fields])
+    expect(
+      build([], { fields: [...fields], calendarIds: ["geral", "so-eu"] }).fields
+    ).toEqual([...fields])
+    // Nor is it dropped when it is the only field chosen.
+    expect(build([], { fields: ["calendar"] }).fields).toEqual(["calendar"])
   })
 
   zoned("fields come in EXPORT_FIELDS order, headers cover every field", () => {
@@ -248,6 +289,7 @@ describe("one timed event", () => {
         "https://exemplo.com.br/x",
       ],
       linkLabels: ["Google Meet", "exemplo.com.br"],
+      linkTexts: ["meet.google.com · abc-defg-hij", "https://exemplo.com.br/x"],
       calendarName: "Geral",
       repeat: "Toda segunda",
       duration: "1 h 30 min",
@@ -309,6 +351,8 @@ describe("one timed event", () => {
     expect(none?.linkLabels).toEqual([])
     expect(many?.links).toEqual(five)
     expect(many?.linkLabels).toEqual(five.map((_, i) => `site${i}.com`))
+    expect(none?.linkTexts).toEqual([])
+    expect(many?.linkTexts).toEqual(five)
   })
 
   zoned("a zero-length event is listed once, with its time", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { describeLink, primaryMeetingLink } from "./links"
+import { describeLink, primaryMeetingLink, shortLinkText } from "./links"
 
 describe("describeLink", () => {
   test("recognizes video-call hosts", () => {
@@ -47,5 +47,42 @@ describe("primaryMeetingLink", () => {
   test("is undefined without one", () => {
     expect(primaryMeetingLink(["https://notion.so/x"])).toBeUndefined()
     expect(primaryMeetingLink([])).toBeUndefined()
+  })
+})
+
+describe("shortLinkText", () => {
+  test("eproc hearings show the host and the case number", () => {
+    expect(
+      shortLinkText(
+        "https://eproc1g.tjrs.jus.br/eproc/externo_controlador.php?acao=webex_externo/acessar_webconferencia_qrcode&numProcesso=50010197920268210067&idMinuta=11789399740693839754028178560&hash=4a811dc754df"
+      )
+    ).toBe("eproc1g.tjrs.jus.br · Proc. 50010197920268210067")
+  })
+
+  test("video calls show the host and the meeting code", () => {
+    expect(shortLinkText("https://us02web.zoom.us/j/81234567890?pwd=abc")).toBe(
+      "us02web.zoom.us · 812 3456 7890"
+    )
+    expect(
+      shortLinkText("https://meet.google.com/abc-defg-hij?authuser=0")
+    ).toBe("meet.google.com · abc-defg-hij")
+    expect(
+      shortLinkText("https://teams.microsoft.com/meet/123456789012?p=x")
+    ).toBe("teams.microsoft.com · 123 456 789 012")
+    expect(shortLinkText("https://acme.webex.com/meet/joao.silva")).toBe(
+      "acme.webex.com · joao.silva"
+    )
+  })
+
+  test("anything without a code is the whole URL", () => {
+    const urls = [
+      "https://www.notion.so/page",
+      "https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc",
+      "https://zoom.us/my/someone",
+      "https://meet.google.com/landing",
+      "https://exemplo.com/?numProcesso=<script>",
+      "not a url",
+    ]
+    for (const url of urls) expect(shortLinkText(url)).toBe(url)
   })
 })

@@ -11,6 +11,11 @@ const decode = (xml: string) =>
     .replaceAll("&quot;", '"')
     .replaceAll("&apos;", "'")
 
+const ONE_DAY = {
+  periodLabel: null,
+  dateTitle: { label: "Quarta-feira, 9 de dezembro", isToday: false },
+}
+
 describe("renderDocx", () => {
   for (const layout of ["agenda", "table"] as const) {
     for (const orientation of ["portrait", "landscape"] as const) {
@@ -49,6 +54,27 @@ describe("renderDocx", () => {
             if (layout === "agenda") expect(body).not.toContain("<w:tblHeader")
           })
         }
+      })
+    }
+  }
+
+  for (const layout of ["agenda", "table"] as const) {
+    for (const grouping of ["day", "calendar", "none"] as const) {
+      test(`a single day leads with its date (${layout}, ${grouping})`, async () => {
+        const doc = makeDocument({
+          entries: 1,
+          layout,
+          grouping,
+          overrides: ONE_DAY,
+        })
+        const dayHeading = doc.sections[0]?.days[0]?.heading
+        const entry = doc.sections[0]?.days[0]?.entries[0]
+        const body = decode(
+          unzipText(await renderDocx(doc))["word/document.xml"]
+        )
+        expect(body.split(ONE_DAY.dateTitle.label)).toHaveLength(2)
+        if (dayHeading) expect(body).not.toContain(dayHeading)
+        expect(body).not.toContain(entry?.dateLabel ?? "?")
       })
     }
   }
@@ -170,7 +196,7 @@ describe("renderDocx", () => {
     expect(body).not.toContain("…")
   })
 
-  test("the links column shows the label only, as a hyperlink", async () => {
+  test("the links column shows the short text, as a hyperlink", async () => {
     const doc = makeDocument({
       layout: "table",
       entries: 1,
@@ -178,31 +204,39 @@ describe("renderDocx", () => {
       entry: () => ({
         links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"],
         linkLabels: ["eproc1g.tjrs.jus.br"],
+        linkTexts: ["eproc1g.tjrs.jus.br · Proc. 123"],
       }),
     })
     const files = unzipText(await renderDocx(doc))
     const body = decode(files["word/document.xml"])
-    expect(body).toContain(">eproc1g.tjrs.jus.br</w:t>")
+    expect(body).toContain(">eproc1g.tjrs.jus.br · Proc. 123</w:t>")
     expect(body).not.toContain("/eproc/processo")
     expect(files["word/_rels/document.xml.rels"]).toContain(
       "https://eproc1g.tjrs.jus.br/eproc/processo/123?x=1"
     )
   })
 
-  test("the agenda keeps the label and the address of a link", async () => {
+  test("the agenda shows a link's short text, never a label before it", async () => {
     const doc = makeDocument({
       layout: "agenda",
       entries: 1,
       fields: ["title", "links"],
       entry: () => ({
-        links: ["https://eproc1g.tjrs.jus.br/eproc/processo/123"],
-        linkLabels: ["eproc1g.tjrs.jus.br"],
+        links: [
+          "https://eproc1g.tjrs.jus.br/eproc/processo/123",
+          "https://exemplo.com/pagina",
+        ],
+        linkLabels: ["eproc1g.tjrs.jus.br", "exemplo.com"],
+        linkTexts: [
+          "eproc1g.tjrs.jus.br · Proc. 123",
+          "https://exemplo.com/pagina",
+        ],
       }),
     })
     const body = decode(unzipText(await renderDocx(doc))["word/document.xml"])
-    expect(body).toContain(
-      "eproc1g.tjrs.jus.br — https://eproc1g.tjrs.jus.br/eproc/processo/123"
-    )
+    expect(body).toContain(">eproc1g.tjrs.jus.br · Proc. 123</w:t>")
+    expect(body).toContain(">https://exemplo.com/pagina</w:t>")
+    expect(body).not.toContain(" — ")
   })
 
   test("table rows may break across pages; the header row repeats", async () => {

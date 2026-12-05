@@ -66,6 +66,7 @@ function makeEntry(
         : null,
     links: index % 3 === 0 ? ["https://meet.google.com/abc-defg-hij"] : [],
     linkLabels: index % 3 === 0 ? ["Google Meet"] : [],
+    linkTexts: index % 3 === 0 ? ["meet.google.com · abc-defg-hij"] : [],
     calendarName: calendar.name,
     repeat: index % 4 === 0 ? "Toda quarta" : null,
     duration: "1 h 30 min",
@@ -173,6 +174,7 @@ export function makeDocument(shape: Shape = {}): ExportDocument {
     orientation: shape.orientation ?? "portrait",
     title: "Muller",
     periodLabel: "7 de dezembro a 3 de janeiro de 2027",
+    dateTitle: null,
     fields: [...(shape.fields ?? EXPORT_FIELDS)],
     headers: HEADERS,
     calendars: CALENDARS,
@@ -262,7 +264,11 @@ export const CASES: { name: string; shape: Shape }[] = [
     name: "a 2,048-character URL",
     shape: {
       entries: 3,
-      entry: () => ({ links: [URL_2048], linkLabels: ["Documento"] }),
+      entry: () => ({
+        links: [URL_2048],
+        linkLabels: ["Documento"],
+        linkTexts: [URL_2048],
+      }),
     },
   },
   {
@@ -276,6 +282,11 @@ export const CASES: { name: string; shape: Shape }[] = [
           "https://x.dev/b",
         ],
         linkLabels: ["Zoom", "Google Meet", "x.dev"],
+        linkTexts: [
+          "https://zoom.us/j/1",
+          "https://meet.google.com/a",
+          "https://x.dev/b",
+        ],
       }),
     },
   },
