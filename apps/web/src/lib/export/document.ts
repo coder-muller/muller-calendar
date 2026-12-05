@@ -62,7 +62,7 @@ export type ExportDocument = {
   emptyMessage: string
 }
 
-export type ExportDateTitle = {
+type ExportDateTitle = {
   /** "Quarta-feira, 9 de dezembro" */
   label: string
   isToday: boolean
