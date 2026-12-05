@@ -106,3 +106,50 @@ export const EVENT_ACTIVITY_ACTIONS = [
 export type EventActivityAction = (typeof EVENT_ACTIVITY_ACTIONS)[number]
 /** How long a deleted event can be brought back (and its history kept). */
 export const EVENT_RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000
+
+/** Global event search: the longest query, after trimming. */
+export const SEARCH_QUERY_MAX = 100
+/** Results per request: the default, and the most a client may ask for. */
+export const SEARCH_DEFAULT_LIMIT = 50
+export const SEARCH_MAX_LIMIT = 200
+/** Words of a query that count (each must match, so more only slows it). */
+export const SEARCH_TERMS_MAX = 8
+
+/**
+ * Accent folding without the `unaccent` extension: the SQL side is
+ * `translate(lower(x), FOLD_FROM, FOLD_TO)` and `foldForSearch` applies the
+ * same table, so a term folded in JS matches text folded by Postgres.
+ * Lowercase only: both sides lowercase first. Shared with the web app, which
+ * marks the matched words with the same rule. `ß` is left alone.
+ */
+export const FOLD_FROM =
+  "àáâãäåāăąçćčďèéêëēėęěìíîïīįľłñńňòóôõöøōőŕřśšşťùúûüūůűýÿžźż"
+export const FOLD_TO =
+  "aaaaaaaaacccdeeeeeeeeiiiiiillnnnoooooooorrssstuuuuuuuyyzzz"
+
+const FOLD_MAP = new Map(
+  Array.from(FOLD_FROM).map((char, index) => [char, Array.from(FOLD_TO)[index]])
+)
+
+/** What a query term or a text is compared as: lowercase, no Latin accents. */
+export function foldForSearch(text: string) {
+  return Array.from(
+    text.toLowerCase(),
+    (char) => FOLD_MAP.get(char) ?? char
+  ).join("")
+}
+
+/** Folded, unique words of a query, at most `SEARCH_TERMS_MAX`. */
+export function searchTerms(query: string) {
+  const terms = new Set<string>()
+  for (const word of query.trim().split(/\s+/)) {
+    if (word) terms.add(foldForSearch(word))
+    if (terms.size >= SEARCH_TERMS_MAX) break
+  }
+  return [...terms]
+}
+
+/** Matching series expanded per search; the earliest-starting win. */
+export const SEARCH_MAX_SERIES = 200
+/** How far from now a series' occurrences are searched, both ways. */
+export const SEARCH_SERIES_HORIZON_DAYS = 730
