@@ -57,6 +57,9 @@ const updateBody = z
 
 const hiddenBody = z.object({ hidden: z.boolean() })
 
+// `null` shows every calendar again.
+const visibilityBody = z.object({ onlyId: z.string().min(1).nullable() })
+
 type CalendarRow = {
   id: string
   name: string
@@ -325,6 +328,42 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       ["calendars"],
       "actor"
     )
+    return c.json({ ok: true })
+  })
+
+  .put("/visibility", jsonBody(visibilityBody), async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = await loadViewer(c)
+    const { onlyId } = c.req.valid("json")
+    const db = getDb()
+
+    // 404 when the calendar is not one this person can see.
+    if (onlyId !== null) {
+      await findVisibleCalendar(db, organizationId, onlyId, viewer)
+    }
+    const visible = await db
+      .select({ id: calendars.id })
+      .from(calendars)
+      .where(visibleTo(organizationId, viewer))
+
+    // One statement: the whole change lands together or not at all.
+    if (visible.length > 0) {
+      await db
+        .insert(calendarPreferences)
+        .values(
+          visible.map((row) => ({
+            calendarId: row.id,
+            userId: viewer.userId,
+            hidden: onlyId !== null && row.id !== onlyId,
+          }))
+        )
+        .onConflictDoUpdate({
+          target: [calendarPreferences.calendarId, calendarPreferences.userId],
+          set: { hidden: sql`excluded.hidden` },
+        })
+    }
+    // Personal: only the person's own tabs and devices need to hear it.
+    void publishFromRequest(c, organizationId, ["calendars"], "actor")
     return c.json({ ok: true })
   })
 
