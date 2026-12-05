@@ -333,7 +333,11 @@ function toEntry(
     links: [...event.links],
     linkLabels: event.links.map((url) => describeLink(url).label),
     calendarName: calendar.name,
-    repeat: event.series ? describeRule(event.series.rule, event.start) : null,
+    // The rule is anchored on the occurrence's original start: a moved one
+    // would otherwise read "no dia 5" for a rule on the 3rd.
+    repeat: event.series
+      ? describeRule(event.series.rule, event.series.occurrence)
+      : null,
     duration: describeDuration(event, span),
     createdBy: event.createdBy?.name ?? null,
     startCell: event.allDay ? toDateKey(span.first) : cell(event.start),

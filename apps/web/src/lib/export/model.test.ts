@@ -689,6 +689,27 @@ describe("what is included", () => {
     expect(doc.countLabel).toBe("3 eventos")
   })
 
+  zoned("a moved occurrence describes the rule from its original day", () => {
+    const rule: RecurrenceRule = {
+      freq: "monthly",
+      interval: 1,
+      ends: { kind: "never" },
+    }
+    const moved = at(5, [9, 0], [10, 0], {
+      id: "serie:3",
+      eventId: "serie",
+      series: {
+        id: "serie",
+        rule,
+        timeZone: null,
+        occurrence: new Date(2026, 11, 3, 9),
+        isFirst: false,
+        isOverride: true,
+      },
+    })
+    expect(entries(build([moved]))[0]?.repeat).toBe("Todo mês no dia 3")
+  })
+
   zoned("holidays: all-day, no author, in their own calendar", () => {
     const doc = build(
       [
