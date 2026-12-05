@@ -40,10 +40,11 @@ import {
   MultiDayPage,
   OrientationPage,
 } from "./choice-pages"
-import { useExportPanel } from "./export-panel-context"
-import { ExportFooter } from "./export-footer"
+import { useExportActions, useExportOpen } from "./export-panel-context"
+import { ExportFooter, type ExportLabel } from "./export-footer"
 import { ExportSheet, type ExportSheetPage } from "./export-sheet"
 import {
+  SettingsCollapse,
   SettingsGroup,
   SettingsRow,
   SettingsSwitchRow,
@@ -75,31 +76,39 @@ function defaultCalendars(calendars: Calendar[]): Calendar[] {
 }
 
 function calendarsSummary(chosen: Calendar[], total: number): string {
+  if (chosen.length === 1) return chosen[0].name
   if (chosen.length === total) return "Todos"
-  if (chosen.length <= 2) return chosen.map((item) => item.name).join(" e ")
   return `${chosen.length} de ${total}`
 }
 
+/** The format is the suffix: the count part may be cut, never the format. */
 function exportLabel({
   count,
   format,
   error,
   emptyAllowed,
+  truncated,
 }: {
   count: number | null
   format: string
   error: boolean
   emptyAllowed: boolean
-}): string {
-  if (error) return "Tentar de novo"
-  if (count === null) return `Exportar em ${format}`
+  truncated: boolean
+}): ExportLabel {
+  if (error) return { main: "Tentar de novo" }
+  const suffix = `em ${format}`
+  // A cut-short period has no precise count to claim.
+  if (count === null || truncated) return { main: "Exportar", suffix }
   if (count === 0) {
     return emptyAllowed
-      ? `Exportar agenda vazia em ${format}`
-      : `Exportar em ${format}`
+      ? { main: "Exportar agenda vazia", suffix }
+      : { main: "Exportar", suffix }
   }
   const total = count.toLocaleString("pt-BR")
-  return `Exportar ${total} ${count === 1 ? "evento" : "eventos"} em ${format}`
+  return {
+    main: `Exportar ${total} ${count === 1 ? "evento" : "eventos"}`,
+    suffix,
+  }
 }
 
 /**
@@ -109,7 +118,8 @@ function exportLabel({
  * what the calendar shows every time it opens.
  */
 export function ExportPanel({ nav }: { nav: CalendarNav }) {
-  const { open, setOpen } = useExportPanel()
+  const open = useExportOpen()
+  const { setOpen } = useExportActions()
   const [preferences, patch] = useExportPreferences()
   const calendarsQuery = useCalendars()
   const space = useCurrentSpace()
@@ -201,6 +211,12 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
     const { signal } = controller
 
     try {
+      // The document is built synchronously: let "Gerando arquivo…" paint first.
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => setTimeout(resolve))
+      )
+      if (signal.aborted) return
+
       const spaceName = space.data?.space.name ?? "Agenda"
       const options: ExportOptions = { ...preferences, period, calendarIds }
       const doc = buildExportDocument({
@@ -230,7 +246,8 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
   const { grouping, includeEmptyDays } = preferences
   const emptyAllowed = grouping === "day" && includeEmptyDays
   const count = data.count
-  const empty = count === 0
+  // Only a settled count says there is nothing: a stale one is still loading.
+  const empty = count === 0 && data.ready
 
   const periodValue =
     check === "invalid" ? (
@@ -255,15 +272,21 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
       : data.error
         ? "Não foi possível carregar os eventos. Tente de novo."
         : data.truncated
-          ? "Esse período tem eventos demais para um arquivo só. Escolha um período menor para não perder nenhum."
+          ? "Período com eventos demais: escolha um menor para não perder nenhum."
           : empty && !emptyAllowed
             ? "Nenhum evento nesse período."
             : undefined
 
+  // Calendars still loading: nothing to export yet, and no "Todos" to claim.
+  const calendarsLoading = calendarsQuery.isPending
+  // Real `disabled` only when there is nothing valid to export; a count on its
+  // way is `pending` (muted, click ignored) so the button does not blink.
   const disabled =
     check !== "ok" ||
+    calendarsLoading ||
     calendarIds.length === 0 ||
-    (!data.error && (!data.ready || (empty && !emptyAllowed)))
+    (!data.error && empty && !emptyAllowed)
+  const pending = !disabled && !data.error && !data.ready
 
   const pages: Record<string, ExportSheetPage> = {
     period: {
@@ -286,6 +309,7 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
           onToggle={toggleCalendar}
           onAll={() => setChosenIds(calendars.map((item) => item.id))}
           onVisible={() => setChosenIds(null)}
+          hasVisible={calendars.some((calendar) => !calendar.hidden)}
         />
       ),
     },
@@ -353,8 +377,10 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
             format: EXPORT_FORMAT_COPY[format].label,
             error: data.error,
             emptyAllowed,
+            truncated: data.truncated,
           })}
           busy={busy}
+          pending={pending}
           disabled={disabled}
           onClick={() => void handleExport()}
           note={note}
@@ -385,11 +411,17 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
       </SettingsGroup>
 
       <SettingsGroup label="Conteúdo">
-        <SettingsRow
-          label="Calendários"
-          value={calendarsSummary(chosen, calendars.length)}
-          onClick={() => setPage("calendars")}
-        />
+        {calendarsLoading || calendars.length > 1 ? (
+          <SettingsRow
+            label="Calendários"
+            value={
+              calendarsLoading
+                ? "…"
+                : calendarsSummary(chosen, calendars.length)
+            }
+            onClick={() => setPage("calendars")}
+          />
+        ) : null}
         <SettingsRow
           label="Dados"
           value={`${preferences.fields.length} de ${EXPORT_FIELDS.length}`}
@@ -414,7 +446,7 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
         />
       </SettingsGroup>
 
-      {format !== "xlsx" ? (
+      <SettingsCollapse open={format !== "xlsx"}>
         <SettingsGroup label="Arquivo">
           <SettingsRow
             label="Layout"
@@ -427,7 +459,7 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
             onClick={() => setPage("orientation")}
           />
         </SettingsGroup>
-      ) : null}
+      </SettingsCollapse>
     </ExportSheet>
   )
 }

@@ -4,7 +4,7 @@ import { Button } from "@workspace/ui/components/button"
 
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 
-import { useExportPanel } from "./export-panel-context"
+import { useExportActions } from "./export-panel-context"
 
 /**
  * The toolbar's quiet way in: a ghost icon, as tall as the neighbouring
@@ -12,10 +12,10 @@ import { useExportPanel } from "./export-panel-context"
  * sidebar drawer.
  */
 export function ExportTrigger() {
-  const { openPanel } = useExportPanel()
+  const { openPanel } = useExportActions()
 
   return (
-    <ShortcutTooltip label="Exportar" shortcut="E">
+    <ShortcutTooltip label="Exportar agenda" shortcut="E">
       <Button
         type="button"
         variant="ghost"

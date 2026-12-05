@@ -13,7 +13,7 @@ import {
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 
-import { useExportPanel } from "@/components/calendar/export/export-panel-context"
+import { useExportActions } from "@/components/calendar/export/export-panel-context"
 import { MiniMonth } from "@/components/calendar/mini-month"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
@@ -106,16 +106,22 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
   )
 }
 
-/** How long the drawer needs to leave before the panel takes the screen. */
-const DRAWER_EXIT_MS = 200
+/**
+ * How long the sidebar drawer takes to leave (its 450ms slide); the panel's
+ * own drawer waits for it so two modal drawers never overlap. The sidebar
+ * reports no close-complete signal, and the row unmounts with the drawer, so
+ * the wait lives in the export provider.
+ */
+const DRAWER_EXIT_MS = 450
 
 /**
  * Phone only (the toolbar has no room for the icon there): a quiet row at the
  * bottom of the drawer. The drawer closes first, then the panel opens.
+ * Focus comes back to the drawer's toggle, which stays on the page.
  */
 function ExportRow() {
   const { setOpenMobile } = useSidebar()
-  const { openPanel } = useExportPanel()
+  const { openPanelAfter } = useExportActions()
 
   return (
     <div className="mx-3 mt-auto border-t py-2">
@@ -124,7 +130,7 @@ function ExportRow() {
         variant="ghost"
         onClick={() => {
           setOpenMobile(false)
-          window.setTimeout(openPanel, DRAWER_EXIT_MS)
+          openPanelAfter(DRAWER_EXIT_MS)
         }}
         className="h-11 w-full justify-start gap-2.5 rounded-lg px-2 text-muted-foreground hover:text-foreground"
       >

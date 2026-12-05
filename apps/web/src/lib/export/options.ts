@@ -121,19 +121,19 @@ export const EXPORT_FORMAT_COPY: Record<
 > = {
   pdf: {
     label: "PDF",
-    hint: "Para ler, imprimir ou mandar para alguém",
+    hint: "Para ler, imprimir ou enviar",
     extension: "pdf",
     mime: "application/pdf",
   },
   xlsx: {
     label: "Excel",
-    hint: "Planilha para filtrar, ordenar e somar",
+    hint: "Planilha para filtrar e somar",
     extension: "xlsx",
     mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   },
   docx: {
     label: "Word",
-    hint: "Documento para editar no Word, Pages ou Google Docs",
+    hint: "Para editar no Word ou Docs",
     extension: "docx",
     mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   },

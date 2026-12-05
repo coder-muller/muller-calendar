@@ -42,7 +42,14 @@ function read(): ExportPreferences {
     const source = new Map(Object.entries(stored))
     const merged: Record<string, unknown> = { ...DEFAULT_EXPORT_PREFERENCES }
     for (const [key, schema] of Object.entries(exportPreferencesSchema.shape)) {
-      const value = source.get(key)
+      let value = source.get(key)
+      if (key === "fields" && Array.isArray(value)) {
+        // A removed field only loses itself; none left means the defaults.
+        const known = value.filter((field) =>
+          EXPORT_FIELDS.some((item) => item === field)
+        )
+        value = known.length > 0 ? known : undefined
+      }
       if (value !== undefined && schema.safeParse(value).success) {
         merged[key] = value
       }

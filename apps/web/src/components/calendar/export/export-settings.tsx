@@ -62,7 +62,7 @@ export function SettingsRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "group/row flex h-12 w-full items-center gap-3 px-4 text-left text-sm transition-colors duration-150 hover:bg-muted active:bg-muted",
+        "group/row flex h-12 w-full items-center gap-3 px-4 text-left text-sm transition-colors duration-150 hover:bg-muted active:bg-foreground/[0.07]",
         focusRing
       )}
     >
@@ -89,7 +89,7 @@ export function SettingsSwitchRow({
   onCheckedChange: (checked: boolean) => void
 }) {
   return (
-    <label className="flex h-12 w-full cursor-pointer items-center gap-3 px-4 text-sm font-medium transition-colors duration-150 select-none hover:bg-muted active:bg-muted">
+    <label className="flex h-12 w-full cursor-pointer items-center gap-3 px-4 text-sm font-medium transition-colors duration-150 select-none hover:bg-muted active:bg-foreground/[0.07]">
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <Switch checked={checked} onCheckedChange={onCheckedChange} />
     </label>
@@ -178,7 +178,7 @@ export function SettingsChoice({
   label,
   hint,
   leading,
-  disabled,
+  locked,
 }: {
   selected: boolean
   onSelect: () => void
@@ -186,7 +186,8 @@ export function SettingsChoice({
   hint?: string
   /** A marker before the label, e.g. a calendar's dot. */
   leading?: ReactNode
-  disabled?: boolean
+  /** The last one chosen: stays on, and says so. Not `disabled`, so it keeps focus. */
+  locked?: boolean
 }) {
   const multiple = useContext(ChoicesContext)
 
@@ -195,10 +196,13 @@ export function SettingsChoice({
       type="button"
       role={multiple ? "checkbox" : "radio"}
       aria-checked={selected}
-      disabled={disabled}
-      onClick={onSelect}
+      aria-disabled={locked || undefined}
+      onClick={() => {
+        if (!locked) onSelect()
+      }}
       className={cn(
-        "flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-muted active:bg-muted disabled:pointer-events-none disabled:opacity-60",
+        "flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-muted active:bg-foreground/[0.07] aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+
         focusRing
       )}
     >
@@ -211,6 +215,11 @@ export function SettingsChoice({
           </span>
         ) : null}
       </span>
+      {locked ? (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          Pelo menos um
+        </span>
+      ) : null}
       <IconCheck
         aria-hidden
         stroke={2.5}
@@ -249,18 +258,28 @@ export function SettingsSection({
 }
 
 const quietAction =
-  "relative rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:bg-muted"
+  "relative rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 after:absolute after:-inset-1.5 pointer-coarse:after:-inset-3 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:bg-foreground/[0.07] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
 
 /** A quiet text button, e.g. for a sub-page header. */
 function SettingsTextButton({
   children,
   onClick,
+  disabled,
 }: {
   children: ReactNode
   onClick: () => void
+  /** Looks off and ignores the click, but stays in the tab order. */
+  disabled?: boolean
 }) {
   return (
-    <button type="button" onClick={onClick} className={quietAction}>
+    <button
+      type="button"
+      aria-disabled={disabled || undefined}
+      onClick={() => {
+        if (!disabled) onClick()
+      }}
+      className={quietAction}
+    >
       {children}
     </button>
   )
@@ -272,20 +291,52 @@ export function SelectionHeader({
   actions,
 }: {
   summary: string
-  actions: { label: string; onClick: () => void }[]
+  actions: { label: string; onClick: () => void; disabled?: boolean }[]
 }) {
   return (
     <div className="mx-4 flex items-center justify-between gap-2">
-      <p className="mx-1 text-xs text-muted-foreground tabular-nums">
+      <p className="mx-1 min-w-0 truncate text-xs text-muted-foreground tabular-nums">
         {summary}
       </p>
       <div className="flex shrink-0 items-center gap-0.5">
         {actions.map((action) => (
-          <SettingsTextButton key={action.label} onClick={action.onClick}>
+          <SettingsTextButton
+            key={action.label}
+            onClick={action.onClick}
+            disabled={action.disabled}
+          >
             {action.label}
           </SettingsTextButton>
         ))}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Shows or hides a block without it popping: the height and the opacity
+ * ease together (rows 0fr to 1fr), and the gap above it goes too. Hidden, it
+ * is `inert`: out of the tab order and the accessibility tree. Reduced
+ * motion: instant.
+ */
+export function SettingsCollapse({
+  open,
+  children,
+}: {
+  open: boolean
+  children: ReactNode
+}) {
+  return (
+    <div
+      inert={!open}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity,margin] duration-200 ease-(--ease-drawer) motion-reduce:transition-none",
+        open
+          ? "mt-0 grid-rows-[1fr] opacity-100"
+          : "-mt-6 grid-rows-[0fr] opacity-0"
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
     </div>
   )
 }

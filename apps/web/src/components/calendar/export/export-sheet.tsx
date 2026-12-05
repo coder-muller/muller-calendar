@@ -1,4 +1,5 @@
 import {
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -29,8 +30,6 @@ import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 
 export type ExportSheetPage = {
   title: string
-  /** Shown at the right of the sub-page header. */
-  action?: ReactNode
   content: ReactNode
 }
 
@@ -52,31 +51,25 @@ const ROUND_BUTTON =
 
 /**
  * The sheet primitive's own veil blurs what is behind it; here the calendar
- * stays sharp under a light veil that follows the sheet's timing. Scoped to
- * this sheet through its `data-export-sheet` marker.
+ * stays sharp under a light veil that follows the sheet's timing.
  */
-const LIGHT_VEIL = `
-body:has([data-export-sheet]) [data-slot="sheet-overlay"] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  transition-duration: 300ms;
-  transition-timing-function: var(--ease-drawer);
-}
-body:has([data-export-sheet]) [data-slot="sheet-overlay"][data-ending-style] {
-  transition-duration: 200ms;
-}
-`
+const LIGHT_VEIL =
+  "supports-backdrop-filter:backdrop-blur-none duration-300 ease-(--ease-drawer) data-ending-style:duration-200"
 
-/** Same family as the event sheet's cards: 12px in from the edges, 18px radius. */
+/**
+ * Same family as the event sheet's cards: 12px in from the edges (more at
+ * the right where a notch is), 18px radius.
+ */
 const DESKTOP_SHEET = cn(
-  "data-[side=right]:inset-y-3 data-[side=right]:right-3 data-[side=right]:h-auto data-[side=right]:w-[calc(100%-1.5rem)] data-[side=right]:border-0 data-[side=right]:sm:max-w-104",
+  "[--sheet-inset:max(0.75rem,env(safe-area-inset-right))]",
+  "data-[side=right]:inset-y-3 data-[side=right]:right-(--sheet-inset) data-[side=right]:h-auto data-[side=right]:w-[calc(100%-0.75rem-var(--sheet-inset))] data-[side=right]:border-0 data-[side=right]:sm:max-w-104",
   "gap-0 overflow-hidden rounded-2xl bg-card p-0 text-card-foreground",
   "shadow-[0_24px_64px_-16px_oklch(0_0_0/0.3),0_0_0_1px_oklch(0_0_0/0.06)] dark:shadow-[0_24px_64px_-16px_oklch(0_0_0/0.6),0_0_0_1px_oklch(1_0_0/0.08)]",
   // In from the right edge, all the way: 300ms in, 200ms out. Under reduced
   // motion `--motion-scale` is 0: no travel, a plain fade instead.
   "duration-300 ease-(--ease-drawer) data-ending-style:duration-200",
   "data-ending-style:opacity-[var(--motion-scale,1)] data-starting-style:opacity-[var(--motion-scale,1)]",
-  "data-[side=right]:data-ending-style:translate-x-[calc((100%+1.5rem)*var(--motion-scale,1))] data-[side=right]:data-starting-style:translate-x-[calc((100%+1.5rem)*var(--motion-scale,1))]"
+  "data-[side=right]:data-ending-style:translate-x-[calc((100%+var(--sheet-inset)+0.75rem)*var(--motion-scale,1))] data-[side=right]:data-starting-style:translate-x-[calc((100%+var(--sheet-inset)+0.75rem)*var(--motion-scale,1))]"
 )
 
 const PHONE_DRAWER = cn(
@@ -108,9 +101,12 @@ function CloseButton({ mobile }: { mobile: boolean }) {
 
 function BackButton({
   onClick,
+  label,
   ref,
 }: {
   onClick: () => void
+  /** Where it goes back to, for a screen reader. */
+  label: string
   ref: Ref<HTMLButtonElement>
 }) {
   return (
@@ -119,7 +115,7 @@ function BackButton({
       type="button"
       variant="ghost"
       size="icon"
-      aria-label="Voltar"
+      aria-label={`Voltar para ${label}`}
       onClick={onClick}
       className={ROUND_BUTTON}
     >
@@ -180,6 +176,7 @@ export function ExportSheet({
   // Focus follows the visible pane: into "Voltar" on opening a sub-page, and
   // back to the row that opened it on returning.
   const backRef = useRef<HTMLButtonElement>(null)
+  const subTitleId = useId()
   const openerRef = useRef<Element | null>(null)
   const wasOnSub = useRef(onSub)
 
@@ -216,6 +213,12 @@ export function ExportSheet({
         onFocusCapture={(event) => {
           openerRef.current = event.target
         }}
+        // Safari never focuses a button on click: remember the one pressed.
+        onClickCapture={(event) => {
+          if (!(event.target instanceof Element)) return
+          const button = event.target.closest("button")
+          if (button) openerRef.current = button
+        }}
         className={cn(PANE, onSub && "-translate-x-1/4 opacity-0 duration-200")}
       >
         <header className="flex shrink-0 flex-col gap-1 py-5 pr-16 pl-6">
@@ -235,9 +238,10 @@ export function ExportSheet({
         {footer}
       </div>
 
-      <div
+      <section
         inert={!onSub}
         aria-hidden={!onSub}
+        aria-labelledby={subTitleId}
         className={cn(
           PANE,
           "translate-x-full",
@@ -248,18 +252,28 @@ export function ExportSheet({
         )}
       >
         <header className="flex shrink-0 items-center gap-2 pt-4 pr-16 pb-5 pl-3">
-          <BackButton ref={backRef} onClick={() => onPageChange(null)} />
-          <h2 className="min-w-0 truncate text-base font-semibold tracking-tight">
+          <BackButton
+            ref={backRef}
+            label={title}
+            onClick={() => onPageChange(null)}
+          />
+          <h2
+            id={subTitleId}
+            className="min-w-0 truncate text-base font-semibold tracking-tight"
+          >
             {subPage?.title}
           </h2>
-          {subPage?.action ? (
-            <div className="ml-auto shrink-0">{subPage.action}</div>
-          ) : null}
         </header>
-        <div className={SCROLL_BODY} {...SWIPE_IGNORE}>
+        <div
+          className={cn(
+            SCROLL_BODY,
+            "pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          )}
+          {...SWIPE_IGNORE}
+        >
           {subPage?.content}
         </div>
-      </div>
+      </section>
     </div>
   )
 
@@ -289,10 +303,9 @@ export function ExportSheet({
         if (!next) onClosed()
       }}
     >
-      <style>{LIGHT_VEIL}</style>
       <SheetContent
         showCloseButton={false}
-        data-export-sheet
+        overlayClassName={LIGHT_VEIL}
         className={DESKTOP_SHEET}
       >
         <CloseButton mobile={false} />

@@ -23,9 +23,9 @@ import {
   SettingsSection,
 } from "./export-settings"
 
-const longDay = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "short",
+const numericDay = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
   year: "numeric",
 })
 
@@ -78,8 +78,8 @@ function Verdict({ period }: { period: ExportPeriod }) {
   } else if (check === "too-long") {
     const last = parseDateKey(lastAllowedDay(period.from))
     text = last
-      ? `No máximo um ano: até ${longDay.format(last)}.`
-      : "No máximo um ano."
+      ? `No máximo 1 ano (até ${numericDay.format(last)}).`
+      : "No máximo 1 ano."
   } else {
     text = "Data inválida."
   }
@@ -87,10 +87,11 @@ function Verdict({ period }: { period: ExportPeriod }) {
   return (
     <p
       aria-live="polite"
+      // Two lines reserved: a verdict coming or changing never moves the list.
       className={
         problem
-          ? "mx-5 text-xs text-destructive"
-          : "mx-5 text-xs text-muted-foreground tabular-nums"
+          ? "mx-5 min-h-[2lh] text-xs text-pretty text-destructive"
+          : "mx-5 min-h-[2lh] text-xs text-pretty text-muted-foreground tabular-nums"
       }
     >
       {text}
@@ -128,15 +129,26 @@ export function PeriodPage({
             label="De"
             value={from}
             span={span}
-            onSelect={(day) => onDays({ from: toDateKey(day), to: period.to })}
+            onSelect={(day) => {
+              // Past "Até": it comes along to the same day.
+              const key = toDateKey(day)
+              onDays({ from: key, to: period.to < key ? key : period.to })
+            }}
           />
           <DateRow
             label="Até"
             value={to}
             span={span}
-            onSelect={(day) =>
-              onDays({ from: period.from, to: toDateKey(day) })
-            }
+            onSelect={(day) => {
+              // Before "De": it comes along. Past a year: stops at the limit.
+              const key = toDateKey(day)
+              if (key < period.from) {
+                onDays({ from: key, to: key })
+                return
+              }
+              const last = lastAllowedDay(period.from)
+              onDays({ from: period.from, to: key > last ? last : key })
+            }}
           />
         </SettingsGroup>
         <Verdict period={period} />

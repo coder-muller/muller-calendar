@@ -32,9 +32,9 @@ function useSettled(value: Days, immediate: boolean): Days {
 
 /**
  * The events of the chosen period, fetched while the panel is open, and how
- * many of them the chosen calendars leave. The count is `null` (and `events`
- * empty) while it does not describe the current period: a pause after typing,
- * or the window still loading.
+ * many of them the chosen calendars leave. `events` is empty while they do
+ * not describe the current period; `count` keeps the previous number until
+ * the new one is in (`pending` says it is on its way).
  */
 export function useExportData({
   open,
@@ -72,6 +72,7 @@ export function useExportData({
     },
     enabled: open && spaceId !== null && fetchable,
     staleTime: STALE_MS,
+    retry: 1,
     placeholderData: keepPreviousData,
   })
 
@@ -81,7 +82,7 @@ export function useExportData({
     [current]
   )
 
-  const count = useMemo(
+  const fresh = useMemo(
     () =>
       current
         ? countExportEvents(current.events, {
@@ -92,14 +93,23 @@ export function useExportData({
     [current, period, calendarIds]
   )
 
+  // The last known count stays while the next one loads, so the label does
+  // not flash between numbers and a bare "Exportar".
+  const [shown, setShown] = useState<number | null>(null)
+  if (fresh !== null && fresh !== shown) setShown(fresh)
+
+  // A cached result is on screen while it is refetched: it may be stale, so
+  // only a settled fetch is good enough to build a file from.
+  const ready = current !== undefined && !query.isFetching
+
   return {
     events,
-    count,
+    count: valid ? shown : null,
     truncated: current?.truncated ?? false,
-    /** Something is on its way: a settling pause or a request. */
-    loading: valid && count === null && !query.isError,
+    /** The count on screen is not final yet: a settling pause or a request. */
+    pending: valid && !ready && !query.isError,
     error: fetchable && query.isError,
-    ready: current !== undefined,
+    ready,
     refetch: () => void query.refetch(),
   }
 }

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib"
 
-import { CASES, makeDocument } from "./fixtures"
+import { renderDocx } from "./docx"
+import { CASES, makeDocument, unzipText } from "./fixtures"
 import { renderPdf } from "./pdf"
+import { renderXlsx } from "./xlsx"
 
 function linkUris(pdf: PDFDocument) {
   const uris: string[] = []
@@ -83,6 +85,26 @@ describe("renderPdf", () => {
     const doc = makeDocument({ entries: 120 })
     const pdf = await PDFDocument.load(await renderPdf(doc))
     expect(pdf.getPageCount()).toBeGreaterThan(3)
+  })
+
+  test("a 200-character space title wraps in the header", async () => {
+    const words = Array.from({ length: 28 }, (_, i) => `Espaço${i}`).join(" ")
+    const title = `Agenda de ${words}`.slice(0, 200)
+    expect(title).toHaveLength(200)
+    for (const unbroken of [title, "A".repeat(200)]) {
+      const doc = makeDocument({ overrides: { title: unbroken } })
+      // oxlint-disable-next-line no-await-in-loop
+      const pdf = await PDFDocument.load(await renderPdf(doc))
+      expect(pdf.getPageCount()).toBeGreaterThan(0)
+    }
+
+    const doc = makeDocument({ overrides: { title } })
+    expect(unzipText(await renderDocx(doc))["word/document.xml"]).toContain(
+      title
+    )
+    expect(Object.values(unzipText(await renderXlsx(doc))).join("")).toContain(
+      title
+    )
   })
 
   test("an empty document is a single page", async () => {

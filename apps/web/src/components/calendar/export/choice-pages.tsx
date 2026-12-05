@@ -143,7 +143,7 @@ export function FieldsPage({
             <SettingsChoice
               key={field}
               selected={selected}
-              disabled={selected && fields.length === 1}
+              locked={selected && fields.length === 1}
               onSelect={() => toggle(field)}
               label={EXPORT_FIELD_COPY[field].label}
             />

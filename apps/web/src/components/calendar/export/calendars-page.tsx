@@ -29,12 +29,15 @@ export function CalendarsPage({
   onToggle,
   onAll,
   onVisible,
+  hasVisible,
 }: {
   calendars: Calendar[]
   chosen: ReadonlySet<string>
   onToggle: (id: string) => void
   onAll: () => void
   onVisible: () => void
+  /** Whether the sidebar shows any calendar at all. */
+  hasVisible: boolean
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -44,7 +47,7 @@ export function CalendarsPage({
         }`}
         actions={[
           { label: "Todos", onClick: onAll },
-          { label: "Os que estão visíveis", onClick: onVisible },
+          { label: "Visíveis", onClick: onVisible, disabled: !hasVisible },
         ]}
       />
       <SettingsChoices label="Calendários" multiple>
@@ -55,7 +58,7 @@ export function CalendarsPage({
             <SettingsChoice
               key={calendar.id}
               selected={selected}
-              disabled={selected && chosen.size === 1}
+              locked={selected && chosen.size === 1}
               onSelect={() => onToggle(calendar.id)}
               label={calendar.name}
               leading={<Dot calendar={calendar} />}

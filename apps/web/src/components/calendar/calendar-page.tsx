@@ -9,7 +9,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ExportPanel } from "@/components/calendar/export/export-panel"
 import {
   ExportPanelProvider,
-  useExportPanel,
+  useExportActions,
 } from "@/components/calendar/export/export-panel-context"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
@@ -43,7 +43,7 @@ function readSidebarOpen(): boolean {
 function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact)
-  const { openPanel } = useExportPanel()
+  const { openPanel } = useExportActions()
   useCalendarShortcuts(nav, newEvent, openPanel)
   const { goToDate } = nav
   const openDay = useCallback((day: Date) => goToDate(day, "day"), [goToDate])
