@@ -24,16 +24,13 @@ export type ExportDocument = {
   /** PDF and Word; a spreadsheet ignores it. */
   orientation: ExportOrientation
 
-  /** "Agenda de Muller" — the space's name. */
+  /** The space's name ("Muller"), or "Agenda" when it has none. */
   title: string
-  /** "1 de dezembro a 31 de dezembro de 2026" */
-  periodLabel: string
-  /** "Geral, Só eu e Feriados no Brasil" — or "3 calendários" past four. */
-  calendarsLabel: string
-  /** "Gerado em 5 de dezembro de 2026 às 11:30 · Horário de Brasília" */
-  generatedLabel: string
-  /** "24 eventos" */
-  countLabel: string
+  /**
+   * "1 a 31 de dezembro de 2026"; null when the period is a single day
+   * (nothing to say beyond the day itself).
+   */
+  periodLabel: string | null
 
   /**
    * The chosen fields in EXPORT_FIELDS order, `time` and `title` included
@@ -97,11 +94,14 @@ export type ExportEntry = {
   key: string
   calendarId: string
 
-  /** "09:00 – 10:30", "Dia inteiro", "Até 12:00", "A partir de 22:00". */
+  /** The start only: "09:00", "Dia inteiro", "Até 12:00", "A partir de 22:00". */
   timeLabel: string
   /** "09:00" / "Dia inteiro": the agenda's narrow left column. */
   timeShort: string
-  /** Second line of the agenda's time column: "10:30", or null. */
+  /**
+   * Second line of the agenda's time column: "até 09/12" for a multi-day
+   * event listed once (a date, never an end time), otherwise null.
+   */
   timeShortEnd: string | null
   /**
    * The date as a table without day headings shows it: "seg., 07/12/2026",

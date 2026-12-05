@@ -137,25 +137,24 @@ describe("document header", () => {
     expect(doc.format).toBe("pdf")
     expect(doc.layout).toBe("agenda")
     expect(doc.orientation).toBe("portrait")
-    expect(doc.title).toBe("Agenda de Muller")
+    expect(doc.title).toBe("Muller")
     expect(doc.periodLabel).toBe("1 a 31 de dezembro de 2026")
-    expect(doc.calendarsLabel).toBe("Geral")
-    // The zone's name comes from the engine's ICU data; only its shape is ours.
-    expect(doc.generatedLabel).toMatch(
-      /^Gerado em 5 de dezembro de 2026 às 11:30 · Horário .*Brasília$/
-    )
-    expect(doc.countLabel).toBe("1 evento")
     expect(doc.isEmpty).toBe(false)
     expect(doc.emptyMessage).toBe("Nenhum evento neste período.")
+    expect(doc).not.toHaveProperty("calendarsLabel")
+    expect(doc).not.toHaveProperty("generatedLabel")
+    expect(doc).not.toHaveProperty("countLabel")
   })
 
-  zoned("another zone is named by its own generic name", () => {
-    inZone(NEW_YORK, () => {
-      const doc = build([])
-      expect(doc.generatedLabel).toMatch(
-        /^Gerado em 5 de dezembro de 2026 às 11:30 · Horário .*Leste/
-      )
+  zoned("no period line for a single day", () => {
+    const one = build([], {
+      period: { preset: "today", from: "2026-12-05", to: "2026-12-05" },
     })
+    expect(one.periodLabel).toBeNull()
+    const two = build([], {
+      period: { preset: "custom", from: "2026-12-05", to: "2026-12-06" },
+    })
+    expect(two.periodLabel).toBe("5 a 6 de dezembro de 2026")
   })
 
   zoned("a space name with stray spaces, or none", () => {
@@ -163,10 +162,10 @@ describe("document header", () => {
       events: [],
       calendars: [GERAL()],
       options: options(),
-      spaceName: "  Família  ",
+      spaceName: "  1ª Vara de Exemplo  ",
       now: new Date(2026, 11, 5),
     })
-    expect(named.title).toBe("Agenda de Família")
+    expect(named.title).toBe("1ª Vara de Exemplo")
     const unnamed = buildExportDocument({
       events: [],
       calendars: [GERAL()],
@@ -206,69 +205,6 @@ describe("document header", () => {
   })
 })
 
-const allCalendars = () => [GERAL(), SO_EU(), FERIADOS()]
-
-describe("calendarsLabel", () => {
-  zoned("every visible calendar", () => {
-    expect(
-      build([], { calendarIds: ["geral", "so-eu", "feriados"] }, allCalendars())
-        .calendarsLabel
-    ).toBe("Todos os calendários")
-  })
-
-  zoned("hidden calendars do not count against 'all'", () => {
-    const calendars = [
-      GERAL(),
-      SO_EU(),
-      calendar("x", "Oculto", { hidden: true }),
-    ]
-    expect(
-      build([], { calendarIds: ["geral", "so-eu"] }, calendars).calendarsLabel
-    ).toBe("Todos os calendários")
-    // Choosing the hidden one too is still everything.
-    expect(
-      build([], { calendarIds: ["geral", "so-eu", "x"] }, calendars)
-        .calendarsLabel
-    ).toBe("Todos os calendários")
-    // But swapping a visible one for the hidden one is not.
-    expect(
-      build([], { calendarIds: ["geral", "x"] }, calendars).calendarsLabel
-    ).toBe("Geral e Oculto")
-  })
-
-  zoned("names the chosen ones in sidebar order", () => {
-    const doc = build([], { calendarIds: ["feriados", "geral", "so-eu"] }, [
-      GERAL(),
-      SO_EU(),
-      FERIADOS(),
-      calendar("d", "Outro"),
-    ])
-    expect(doc.calendarsLabel).toBe("Geral, Só eu e Feriados no Brasil")
-  })
-
-  zoned("two and one", () => {
-    expect(
-      build([], { calendarIds: ["so-eu", "geral"] }, allCalendars())
-        .calendarsLabel
-    ).toBe("Geral e Só eu")
-    expect(
-      build([], { calendarIds: ["so-eu"] }, allCalendars()).calendarsLabel
-    ).toBe("Só eu")
-  })
-
-  zoned("more than four are counted", () => {
-    const many = ["a", "b", "c", "d", "e", "f"].map((id) =>
-      calendar(id, id.toUpperCase())
-    )
-    expect(
-      build([], { calendarIds: ["a", "b", "c", "d"] }, many).calendarsLabel
-    ).toBe("A, B, C e D")
-    expect(
-      build([], { calendarIds: ["a", "b", "c", "d", "e"] }, many).calendarsLabel
-    ).toBe("5 calendários")
-  })
-})
-
 describe("one timed event", () => {
   zoned("a same-day event", () => {
     const doc = build([
@@ -299,9 +235,9 @@ describe("one timed event", () => {
     expect(entry).toEqual({
       key: "e1@2026-12-07",
       calendarId: "geral",
-      timeLabel: "09:00 – 10:30",
+      timeLabel: "09:00",
       timeShort: "09:00",
-      timeShortEnd: "10:30",
+      timeShortEnd: null,
       dateLabel: "seg., 07/12/2026",
       allDay: false,
       continuation: null,
@@ -377,7 +313,7 @@ describe("one timed event", () => {
 
   zoned("a zero-length event is listed once, with its time", () => {
     const [entry] = entries(build([at(7, [9, 0], [9, 0])]))
-    expect(entry?.timeLabel).toBe("09:00 – 09:00")
+    expect(entry?.timeLabel).toBe("09:00")
     expect(entry?.duration).toBe("0 min")
     expect(entry?.continuation).toBeNull()
   })
@@ -423,7 +359,6 @@ describe("all-day events", () => {
       expect(entry.endCell).toBe("2026-12-09")
       expect(entry.timeLabel).toBe("Dia inteiro")
     }
-    expect(doc.countLabel).toBe("1 evento")
   })
 
   zoned("partly before the period: numbers still count the whole event", () => {
@@ -441,7 +376,6 @@ describe("all-day events", () => {
     expect(entries(from2).map((entry) => entry.continuation)).toEqual([
       "Dia 3 de 3",
     ])
-    expect(from2.countLabel).toBe("1 evento")
   })
 
   zoned("partly after the period", () => {
@@ -490,7 +424,6 @@ describe("events across midnight", () => {
       "2026-12-07",
       "2026-12-08",
     ])
-    expect(doc.countLabel).toBe("1 evento")
   })
 
   zoned("three days: the middle one is the whole day", () => {
@@ -517,7 +450,7 @@ describe("events across midnight", () => {
     expect(days(doc).map((day) => day.key)).toEqual(["2026-12-07"])
     const [entry] = entries(doc)
     expect(entry?.continuation).toBeNull()
-    expect(entry?.timeLabel).toBe("22:00 – 00:00")
+    expect(entry?.timeLabel).toBe("22:00")
     expect(entry?.endCell).toBe("2026-12-08T00:00")
   })
 
@@ -567,7 +500,7 @@ describe("events across midnight", () => {
     ]
     expect(timed).toMatchObject({
       key: "x",
-      timeLabel: "22:00 – 08:00",
+      timeLabel: "22:00",
       timeShort: "22:00",
       timeShortEnd: "até 09/12",
       dateLabel: "07/12 – 09/12/2026",
@@ -580,7 +513,6 @@ describe("events across midnight", () => {
       continuation: null,
     })
     expect(days(doc).map((day) => day.key)).toEqual(["2026-12-07"])
-    expect(doc.countLabel).toBe("2 eventos")
   })
 
   zoned("'first' puts one that began earlier on the period's first day", () => {
@@ -605,7 +537,7 @@ describe("events across midnight", () => {
     })
     expect(entries(doc)[0]).toMatchObject({
       key: "s",
-      timeShortEnd: "10:00",
+      timeShortEnd: null,
       dateLabel: "seg., 07/12/2026",
     })
   })
@@ -622,7 +554,6 @@ describe("what is included", () => {
       { calendarIds: ["geral"] }
     )
     expect(titles(doc)).toEqual(["meu"])
-    expect(doc.countLabel).toBe("1 evento")
     expect(doc.calendars.map((item) => item.id)).toEqual(["geral"])
   })
 
@@ -646,7 +577,6 @@ describe("what is included", () => {
       }),
     ])
     expect(titles(doc)).toEqual(["entra", "sai"])
-    expect(doc.countLabel).toBe("2 eventos")
     // Each shows only its part inside the period.
     expect(entries(doc).map((entry) => entry.timeLabel)).toEqual([
       "Até 01:00",
@@ -658,7 +588,6 @@ describe("what is included", () => {
     const one = at(7, [9, 0], [10, 0], { id: "dup" })
     const doc = build([one, { ...one }])
     expect(entries(doc)).toHaveLength(1)
-    expect(doc.countLabel).toBe("1 evento")
   })
 
   zoned("occurrences of a series are separate events with their rule", () => {
@@ -686,7 +615,6 @@ describe("what is included", () => {
     expect(new Set(entries(doc).map((entry) => entry.repeat))).toEqual(
       new Set(["Todo dia"])
     )
-    expect(doc.countLabel).toBe("3 eventos")
   })
 
   zoned("a moved occurrence describes the rule from its original day", () => {
@@ -820,7 +748,6 @@ describe("grouping by day", () => {
   zoned("an empty period, with and without empty days", () => {
     const without = build([])
     expect(without.isEmpty).toBe(true)
-    expect(without.countLabel).toBe("Nenhum evento")
     expect(without.sections).toHaveLength(1)
     expect(days(without)).toEqual([])
     expect(without.calendars).toEqual([])
@@ -862,7 +789,7 @@ describe("grouping by day", () => {
       period: { preset: "today", from: "2026-12-05", to: "2026-12-05" },
       includeEmptyDays: true,
     })
-    expect(doc.periodLabel).toBe("5 de dezembro de 2026")
+    expect(doc.periodLabel).toBeNull()
     expect(days(doc)).toHaveLength(1)
     expect(days(doc)[0]).toMatchObject({
       heading: "Sábado, 5 de dezembro",
@@ -904,7 +831,6 @@ describe("grouping by day", () => {
     expect(performance.now() - started).toBeLessThan(1000)
     expect(days(doc)).toHaveLength(366)
     expect(entries(doc)).toHaveLength(400)
-    expect(doc.countLabel).toBe("400 eventos")
   })
 })
 
@@ -933,7 +859,6 @@ describe("grouping by calendar", () => {
       "2026-12-07",
       "2026-12-08",
     ])
-    expect(doc.countLabel).toBe("3 eventos")
   })
 
   zoned("a multi-day event counts once in its calendar's label", () => {
@@ -957,7 +882,6 @@ describe("grouping by calendar", () => {
     )
     const doc = build(many, { grouping: "calendar" })
     expect(doc.sections[0]?.countLabel).toBe("1.200 eventos")
-    expect(doc.countLabel).toBe("1.200 eventos")
   })
 })
 
@@ -1029,7 +953,11 @@ describe("countExportEvents", () => {
           calendarIds: ["geral"],
         })
         expect(count).toBe(4)
-        expect(doc.countLabel).toBe("4 eventos")
+        // The document lists exactly those events (a day listing is not one).
+        const ids = new Set(
+          entries(doc).map((entry) => entry.key.split("@")[0])
+        )
+        expect(ids.size).toBe(4)
       }
     }
   })
@@ -1042,7 +970,6 @@ describe("countExportEvents", () => {
         calendarIds: ["geral"],
       })
     ).toBe(1)
-    expect(build([week]).countLabel).toBe("1 evento")
     expect(entries(build([week]))).toHaveLength(7)
   })
 
@@ -1112,7 +1039,7 @@ describe("daylight saving time", () => {
         { period: march }
       )
       const [entry] = entries(doc)
-      expect(entry?.timeLabel).toBe("01:30 – 03:30")
+      expect(entry?.timeLabel).toBe("01:30")
       // 02:00 never happened: it is one real hour.
       expect(entry?.duration).toBe("1 h")
       expect(entry?.continuation).toBeNull()
@@ -1128,7 +1055,7 @@ describe("daylight saving time", () => {
         { period: { preset: "custom", from: "2026-11-01", to: "2026-11-01" } }
       )
       const [entry] = entries(doc)
-      expect(entry?.timeLabel).toBe("00:30 – 03:30")
+      expect(entry?.timeLabel).toBe("00:30")
       expect(entry?.duration).toBe("4 h")
     },
     NEW_YORK
