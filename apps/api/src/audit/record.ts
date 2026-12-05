@@ -114,3 +114,19 @@ export function auditEventChanges(
     }
   })
 }
+
+/** The name and logo changes of a space update; `next` holds only the sent fields. */
+export function spaceUpdateChanges(
+  current: { name: string; logo: string | null },
+  next: { name?: string | null; logo?: string | null }
+): AuditChange[] {
+  const changes: AuditChange[] = []
+  if (next.name != null && next.name !== current.name) {
+    changes.push({ field: "name", from: current.name, to: next.name })
+  }
+  const logo = next.logo === undefined ? undefined : next.logo || null
+  if (logo !== undefined && logo !== (current.logo || null)) {
+    changes.push({ field: "logo", from: current.logo || null, to: logo })
+  }
+  return changes
+}

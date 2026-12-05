@@ -670,15 +670,28 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           },
           viewer.userId
         )
-        await recordEventUpdateAudit(tx, {
-          organizationId,
-          actor: actorOf(c),
-          event: { id: found.event.id, title: edited.row.title },
-          before: found.calendar,
-          after: chosen,
-          changes: edited.changes,
-          applied: edited,
-        })
+        const target = { id: found.event.id, title: edited.row.title }
+        if (edited.restored && edited.changes.length === 0) {
+          // Nothing but the comeback: the diff alone would log nothing.
+          await recordEventAudit(tx, {
+            action: "event.restore",
+            organizationId,
+            actor: actorOf(c),
+            event: target,
+            calendar: chosen,
+            applied: edited,
+          })
+        } else {
+          await recordEventUpdateAudit(tx, {
+            organizationId,
+            actor: actorOf(c),
+            event: target,
+            before: found.calendar,
+            after: chosen,
+            changes: edited.changes,
+            applied: edited,
+          })
+        }
         return { found, chosen, edited }
       }
 

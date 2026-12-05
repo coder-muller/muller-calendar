@@ -186,6 +186,8 @@ export type SeriesEdit = Edited & {
   scope: SeriesScope
   occurrence: { start: Date; allDay: boolean }
   changes: StoredChange[]
+  /** A cancelled occurrence came back to life. */
+  restored: boolean
 }
 
 type EditInput = {
@@ -233,12 +235,13 @@ export async function editSeries(
     { ...edited.row, recurrence: rule }
   )
   const targeted = { start: occurrence, allDay: before.row.allDay }
+  // Editing a cancelled occurrence brings it back.
+  const restored = cancelled && scope === "this"
   await recordActivity(tx, {
     organizationId: master.organizationId,
     eventId: master.id,
     actorId,
-    // Editing a cancelled occurrence brings it back.
-    action: cancelled && scope === "this" ? "restored" : "updated",
+    action: restored ? "restored" : "updated",
     calendars: { from: master.calendarId, to: input.calendarId },
     scope,
     occurrence: targeted,
@@ -248,7 +251,7 @@ export async function editSeries(
   if (plan === "split") {
     await copyHistory(tx, master.id, edited.series?.id ?? edited.row.id)
   }
-  return { ...edited, scope, occurrence: targeted, changes }
+  return { ...edited, scope, occurrence: targeted, changes, restored }
 }
 
 async function editThis(tx: Executor, input: EditInput): Promise<Edited> {

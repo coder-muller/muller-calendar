@@ -312,6 +312,15 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     }
 
     const row = await db.transaction(async (tx) => {
+      // Locked and re-read so the audit diff is against the row as it is now,
+      // not as it was before a concurrent rename.
+      const [before] = await tx
+        .select(calendarColumns)
+        .from(calendars)
+        .where(eq(calendars.id, current.id))
+        .for("update")
+      if (!before) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+
       const [updated] = await tx
         .update(calendars)
         .set({
@@ -320,15 +329,14 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         })
         .where(eq(calendars.id, current.id))
         .returning(calendarColumns)
-      // Deleted between the read and the update.
       if (!updated) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
 
       const changes: AuditChange[] = []
-      if (updated.name !== current.name) {
-        changes.push({ field: "name", from: current.name, to: updated.name })
+      if (updated.name !== before.name) {
+        changes.push({ field: "name", from: before.name, to: updated.name })
       }
-      if (updated.color !== current.color) {
-        changes.push({ field: "color", from: current.color, to: updated.color })
+      if (updated.color !== before.color) {
+        changes.push({ field: "color", from: before.color, to: updated.color })
       }
       if (changes.length > 0) {
         await recordCalendarAudit(tx, c, {

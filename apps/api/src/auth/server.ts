@@ -6,8 +6,11 @@ import { APIError, createAuthMiddleware } from "better-auth/api"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
-import { recordAudit } from "../audit/record"
-import type { AuditChange } from "../audit/shared"
+import {
+  recordAudit,
+  spaceUpdateChanges,
+  type AuditInput,
+} from "../audit/record"
 import {
   deletePrivateCalendars,
   insertDefaultCalendar,
@@ -77,6 +80,18 @@ const NEW_PASSWORD_FIELDS: Record<string, string> = {
 /** Anti-abuse cap on the spaces one user can belong to. */
 const SPACE_LIMIT_PER_USER = 50
 const SECONDS_PER_DAY = 24 * 60 * 60
+
+/**
+ * For hooks that run after better-auth already committed the change: a
+ * failing audit write must not turn a done action into an error response.
+ */
+async function recordAuditSafely(build: () => Promise<AuditInput>) {
+  try {
+    await recordAudit(getDb(), await build())
+  } catch (error) {
+    console.error("[audit] could not record an entry", error)
+  }
+}
 
 function createAuth() {
   const env = getEnv()
@@ -416,12 +431,12 @@ function createAuth() {
             await insertDefaultRoles(getDb(), created.id)
             await insertDefaultCalendar(getDb(), created.id, user.id)
             await insertHolidaysCalendar(getDb(), created.id)
-            await recordAudit(getDb(), {
+            await recordAuditSafely(async () => ({
               organizationId: created.id,
               actor: { id: user.id, name: user.name },
               action: "space.create",
               target: { id: created.id, label: created.name },
-            })
+            }))
           },
           /**
            * The audit entry is written here, not in `afterUpdateOrganization`:
@@ -430,39 +445,39 @@ function createAuth() {
            * right after the hooks, so an entry without its change is only
            * possible if that write itself fails.
            */
-          beforeUpdateOrganization: async ({ organization: next, user }) => {
-            const [current] = await getDb()
-              .select({
-                id: schema.organizations.id,
-                name: schema.organizations.name,
-                logo: schema.organizations.logo,
-              })
-              .from(schema.organizations)
-              .where(eq(schema.organizations.id, next.id))
-              .limit(1)
-            if (!current) return
+          beforeUpdateOrganization: async ({
+            organization: next,
+            user,
+            member,
+          }) => {
+            // `next` is only the incoming fields; the id lives on the member.
+            const organizationId = member?.organizationId
+            if (!organizationId) return
+            try {
+              const [current] = await getDb()
+                .select({
+                  id: schema.organizations.id,
+                  name: schema.organizations.name,
+                  logo: schema.organizations.logo,
+                })
+                .from(schema.organizations)
+                .where(eq(schema.organizations.id, organizationId))
+                .limit(1)
+              if (!current) return
 
-            const changes: AuditChange[] = []
-            if (next.name !== undefined && next.name !== current.name) {
-              changes.push({ field: "name", from: current.name, to: next.name })
-            }
-            const logo = next.logo === undefined ? undefined : next.logo || null
-            if (logo !== undefined && logo !== (current.logo || null)) {
-              changes.push({
-                field: "logo",
-                from: current.logo || null,
-                to: logo,
-              })
-            }
-            if (changes.length === 0) return
+              const changes = spaceUpdateChanges(current, next)
+              if (changes.length === 0) return
 
-            await recordAudit(getDb(), {
-              organizationId: current.id,
-              actor: { id: user.id, name: user.name },
-              action: "space.update",
-              target: { id: current.id, label: next.name ?? current.name },
-              details: { changes },
-            })
+              await recordAudit(getDb(), {
+                organizationId: current.id,
+                actor: { id: user.id, name: user.name },
+                action: "space.update",
+                target: { id: current.id, label: next.name ?? current.name },
+                details: { changes },
+              })
+            } catch (error) {
+              console.error("[audit] could not record a space update", error)
+            }
           },
           /**
            * A second membership in the same space (an invitation accepted by
@@ -495,7 +510,7 @@ function createAuth() {
             member,
             user,
           }) => {
-            await recordAudit(getDb(), {
+            await recordAuditSafely(async () => ({
               organizationId: space.id,
               actor: { id: user.id, name: user.name },
               action: "member.join",
@@ -506,7 +521,7 @@ function createAuth() {
                 ),
                 email: user.email,
               },
-            })
+            }))
             await publishChange({ spaceId: space.id, topics: ["space"] })
           },
           afterRejectInvitation: async ({
@@ -514,7 +529,7 @@ function createAuth() {
             organization: space,
             user,
           }) => {
-            await recordAudit(getDb(), {
+            await recordAuditSafely(async () => ({
               organizationId: space.id,
               actor: { id: user.id, name: user.name },
               action: "invitation.reject",
@@ -525,7 +540,7 @@ function createAuth() {
                   await loadRoles(getDb(), space.id)
                 ),
               },
-            })
+            }))
           },
           afterRemoveMember: async ({ organization: space, user }) => {
             await deletePrivateCalendars(getDb(), space.id, user.id)

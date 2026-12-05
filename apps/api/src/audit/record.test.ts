@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { StoredChange } from "../calendar/activity"
-import { auditEventChanges } from "./record"
+import { auditEventChanges, spaceUpdateChanges } from "./record"
 
 const blue = { id: "c1", name: "Geral", color: "blue" }
 
@@ -71,5 +71,28 @@ describe("auditEventChanges", () => {
       new Map()
     )
     expect(result).toEqual([{ field: "links", added: ["c"], removed: ["a"] }])
+  })
+})
+
+describe("spaceUpdateChanges", () => {
+  const current = { name: "Casa", logo: "a.png" }
+
+  test("diffs only the fields that were sent and changed", () => {
+    expect(spaceUpdateChanges(current, { name: "Lar" })).toEqual([
+      { field: "name", from: "Casa", to: "Lar" },
+    ])
+    expect(
+      spaceUpdateChanges(current, { name: "Casa", logo: "a.png" })
+    ).toEqual([])
+    expect(spaceUpdateChanges(current, {})).toEqual([])
+  })
+
+  test("treats an empty logo as removed", () => {
+    expect(spaceUpdateChanges(current, { logo: "" })).toEqual([
+      { field: "logo", from: "a.png", to: null },
+    ])
+    expect(
+      spaceUpdateChanges({ name: "Casa", logo: null }, { logo: "" })
+    ).toEqual([])
   })
 })
