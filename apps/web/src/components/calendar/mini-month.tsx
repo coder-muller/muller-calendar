@@ -134,10 +134,12 @@ function Readout({ band }: { band: ResolvedBand }) {
  *
  * With `onSelectRange` a period can be chosen too: drag across days (mouse,
  * pen, or a long press and drag on touch), Shift+click, or Shift+Arrows then
- * Enter. A double-click opens just that day (`onOpenDay`). While it is chosen the band follows the pointer 1:1 (no transition:
+ * Enter. While it is chosen the band follows the pointer 1:1 (no transition:
  * it is direct manipulation), the band's two ends are ink circles and the
- * month title gives way to a readout of the period. Without it the month behaves exactly as a
- * plain picker.
+ * month title gives way to a readout of the period. Without it the month
+ * behaves exactly as a plain picker.
+ *
+ * With `onOpenDay` a double-click opens just that day.
  */
 export function MiniMonth({
   month,
@@ -191,6 +193,10 @@ export function MiniMonth({
   const today = useToday()
   const gridRef = useRef<HTMLDivElement>(null)
   const pendingFocus = useRef<string | null>(null)
+  // The day the first click of a double-click picked. That click can move the
+  // grid (a greyed day of another month), so the second one may land on a
+  // different day: the double-click opens the first one.
+  const clickedDay = useRef<Date | null>(null)
 
   const picker = caption === "dropdowns"
   const first = startOfMonth(month)
@@ -637,12 +643,16 @@ export function MiniMonth({
                                 )
                                 return
                               }
+                              // The second click of a double-click is the
+                              // double-click's, not a new pick.
+                              if (onOpenDay && event.detail > 1) return
+                              clickedDay.current = startOfDay(day)
                               onSelect(startOfDay(day))
                             }}
                             onDoubleClick={(event) => {
                               if (!onOpenDay || event.shiftKey) return
                               if (range.consumeClick()) return
-                              onOpenDay(startOfDay(day))
+                              onOpenDay(clickedDay.current ?? startOfDay(day))
                             }}
                             onFocus={() => setFocusedKey(key)}
                             onKeyDown={(event) => onKeyDown(event, day)}
