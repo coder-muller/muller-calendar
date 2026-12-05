@@ -13,10 +13,13 @@ export function Highlight({
   text,
   ranges,
   className,
+  tone = "wash",
 }: {
   text: string
   ranges: readonly Range[]
   className?: string
+  /** "wash": faint ink background. "weight": the hit in full ink and semibold, no background. */
+  tone?: "wash" | "weight"
 }) {
   if (ranges.length === 0) return <span className={className}>{text}</span>
   const parts: React.ReactNode[] = []
@@ -26,7 +29,11 @@ export function Highlight({
     parts.push(
       <mark
         key={`m${i}`}
-        className="rounded-[3px] bg-foreground/[0.09] text-foreground [box-decoration-break:clone] dark:bg-foreground/[0.14]"
+        className={
+          tone === "weight"
+            ? "bg-transparent font-semibold text-foreground"
+            : "rounded-[3px] bg-foreground/[0.09] text-foreground [box-decoration-break:clone] dark:bg-foreground/[0.14]"
+        }
       >
         {text.slice(start, end)}
       </mark>

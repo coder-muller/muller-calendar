@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react"
 
 import { loadData, type DataSet, type ProtoData } from "./data"
-import { FindVariant } from "./variants/find"
 import { PaletteVariant } from "./variants/palette"
-import { PanelVariant } from "./variants/panel"
+import { InlineVariant, ListVariant, SideVariant } from "./variants/refined"
 
 /**
  * The prototype harness: one variant at a time, full size, on the real
@@ -14,9 +13,10 @@ import { PanelVariant } from "./variants/panel"
 type Variant = { name: string; Component: ComponentType<{ data: ProtoData }> }
 
 const VARIANTS: Variant[] = [
-  { name: "Paleta", Component: PaletteVariant },
-  { name: "Na grade", Component: FindVariant },
-  { name: "Painel", Component: PanelVariant },
+  { name: "Lista", Component: ListVariant },
+  { name: "Prévia", Component: SideVariant },
+  { name: "Na linha", Component: InlineVariant },
+  { name: "Rodada 1", Component: PaletteVariant },
 ]
 
 type Screen = "desktop" | "phone" | "side"
