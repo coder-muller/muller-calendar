@@ -14,7 +14,13 @@ import { MiniMonth } from "@/components/calendar/mini-month"
 import { resolveSelection } from "@/components/calendar/mini-month-range"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
-import { startOfMonth, visibleRange } from "@/lib/calendar/dates"
+import {
+  addDays,
+  startOfMonth,
+  startOfWeek,
+  visibleDays,
+  visibleRange,
+} from "@/lib/calendar/dates"
 
 import { CalendarList } from "./calendar-list"
 import { useMarkedDays } from "./use-marked-days"
@@ -59,29 +65,57 @@ function CollapseButton() {
   )
 }
 
-function monthKey(date: Date): number {
-  return date.getFullYear() * 12 + date.getMonth()
+/** The six-week grid a mini month draws for `month` (end exclusive). */
+function gridOf(month: Date): { start: Date; end: Date } {
+  const start = startOfWeek(startOfMonth(month))
+  return { start, end: addDays(start, 42) }
 }
 
 /**
- * The mini month. It shows the month of the day you are on, and follows when
- * navigation takes the main view to another month; its own ‹ › only browse,
- * they never move the main view. Picking a day keeps the current view, and
- * dragging across days picks a period (one day, a week, N days or N weeks);
- * on a phone either closes the drawer so the result is in sight.
+ * Whether the shown month already shows `range` well: every day of it is in
+ * the grid, and at least one of them belongs to the month itself (not only
+ * to the greyed days around it).
+ */
+function shows(month: Date, range: { start: Date; end: Date }): boolean {
+  const grid = gridOf(month)
+  const first = startOfMonth(month)
+  const next = new Date(first.getFullYear(), first.getMonth() + 1, 1)
+  return (
+    range.start >= grid.start &&
+    range.end <= grid.end &&
+    range.start < next &&
+    range.end > first
+  )
+}
+
+/**
+ * The mini month. It shows the month of the period on screen and follows
+ * when navigation takes the period out of sight; its own ‹ › only browse,
+ * they never move the main view. A period it still shows keeps the month
+ * where it is: dragging 2 → 24 Dec gives weeks from 29 Nov, and jumping to
+ * November there would pull the grid away from under the pointer. When it
+ * does move, it goes to the month of the period's middle day (most of it).
+ * Picking a day keeps the current view, and dragging across days picks a
+ * period (one day, a week, N days or N weeks); on a phone either closes the
+ * drawer so the result is in sight.
  */
 function SidebarMonth({ nav }: { nav: CalendarNav }) {
   const { isMobile, setOpenMobile } = useSidebar()
-  const [month, setMonth] = useState(() => startOfMonth(nav.anchor))
-  const [followed, setFollowed] = useState(() => monthKey(nav.anchor))
-  if (followed !== monthKey(nav.anchor)) {
-    setFollowed(monthKey(nav.anchor))
-    setMonth(startOfMonth(nav.anchor))
+  // What the main view spans: "N dias" and "N semanas" need their count.
+  const span = { compact: nav.compact, count: nav.count }
+  const days = visibleDays(nav.view, nav.anchor, span)
+  const middle = days[Math.floor(days.length / 2)] ?? nav.anchor
+  const range = visibleRange(nav.view, nav.anchor, span)
+  const rangeKey = `${range.start.getTime()}:${range.end.getTime()}`
+
+  const [month, setMonth] = useState(() => startOfMonth(middle))
+  const [followed, setFollowed] = useState(rangeKey)
+  if (followed !== rangeKey) {
+    setFollowed(rangeKey)
+    if (!shows(month, range)) setMonth(startOfMonth(middle))
   }
 
   const markedDays = useMarkedDays(month)
-  // What the main view spans: "N dias" and "N semanas" need their count.
-  const span = { compact: nav.compact, count: nav.count }
 
   return (
     <MiniMonth
