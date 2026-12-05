@@ -99,7 +99,8 @@ function shows(month: Date, range: { start: Date; end: Date }): boolean {
  * where it is: dragging 2 → 24 Dec gives weeks from 29 Nov, and jumping to
  * November there would pull the grid away from under the pointer. When it
  * does move, it goes to the month of the period's middle day (most of it).
- * Picking a day keeps the current view, and dragging across days picks a
+ * Picking a day keeps the current view, a double-click opens just that day
+ * (Day view, leaving any custom period), and dragging across days picks a
  * period (one day, a week, N days or N weeks); on a phone either closes the
  * drawer so the result is in sight.
  */
@@ -128,6 +129,10 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
       selected={nav.anchor}
       onSelect={(day) => {
         nav.goToDate(day)
+        if (isMobile) setOpenMobile(false)
+      }}
+      onOpenDay={(day) => {
+        nav.goToDate(day, "day")
         if (isMobile) setOpenMobile(false)
       }}
       onSelectRange={(from, to) => {
