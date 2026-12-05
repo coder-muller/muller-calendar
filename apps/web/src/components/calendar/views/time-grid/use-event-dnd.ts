@@ -484,10 +484,12 @@ export function useEventDnd({
         }
         const node = dragOverlay.node
         const spring = springOr(reduce, LIFT_SPRING)
+        // `dragOverlay.rect` is where the card is now, already translated by
+        // `transform`, so the landing translation adds the remaining offset.
         const from = `translate3d(${transform.x}px, ${transform.y}px, 0)`
-        const to = `translate3d(${target.left - dragOverlay.rect.left}px, ${
-          target.top - dragOverlay.rect.top
-        }px, 0)`
+        const to = `translate3d(${
+          transform.x + target.left - dragOverlay.rect.left
+        }px, ${transform.y + target.top - dragOverlay.rect.top}px, 0)`
 
         const runs = [animate(node, { transform: [from, to] }, spring)]
         const lift = node.querySelector<HTMLElement>("[data-lift]")
