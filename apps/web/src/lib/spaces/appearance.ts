@@ -10,13 +10,47 @@ import type { CurrentSpace } from "@/lib/spaces/types"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { toast } from "@/lib/toast"
 
+const PALETTE_HINT_KEY = "event-palette:"
+
+/** The palette this browser last saw for the space; storage may be blocked. */
+function readHint(spaceId: string | null): EventPalette | undefined {
+  if (spaceId === null) return undefined
+  try {
+    return localStorage.getItem(PALETTE_HINT_KEY + spaceId) === "vivid"
+      ? "vivid"
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeHint(spaceId: string | null, palette: EventPalette) {
+  if (spaceId === null) return
+  try {
+    if (palette === "vivid") {
+      localStorage.setItem(PALETTE_HINT_KEY + spaceId, palette)
+    } else localStorage.removeItem(PALETTE_HINT_KEY + spaceId)
+  } catch {
+    // A hint only: without it the colours settle when `current` arrives.
+  }
+}
+
 /**
  * Puts the space's event palette on <html> (`data-event-palette`), where the
  * vivid tokens in globals.css take over. Soft is the default and leaves the
  * attribute off. Mounted once, in the app shell.
+ *
+ * While `current` loads, the palette this browser last saw for the space
+ * stands in, so a vivid space's events never paint soft and then repaint.
  */
 export function useApplyEventPalette() {
-  const palette = useCurrentSpace().data?.space.eventPalette
+  const spaceId = useActiveSpaceId()
+  const loaded = useCurrentSpace().data?.space.eventPalette
+  const palette = loaded ?? readHint(spaceId)
+
+  useEffect(() => {
+    if (loaded) writeHint(spaceId, loaded)
+  }, [spaceId, loaded])
 
   useEffect(() => {
     const root = document.documentElement

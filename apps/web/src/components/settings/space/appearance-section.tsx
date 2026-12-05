@@ -43,6 +43,7 @@ export function AppearanceSection({
 }) {
   const update = useUpdateEventPalette()
   const titleId = useId()
+  const descriptionId = useId()
 
   return (
     <SettingsGroup heading="Aparência">
@@ -50,15 +51,18 @@ export function AppearanceSection({
         inline
         label={<span id={titleId}>Cores vivas</span>}
         description={
-          canEdit
-            ? "Cores mais intensas nos eventos, para distinguir os calendários de relance."
-            : "Cores mais intensas nos eventos, para distinguir os calendários de relance. Só quem pode editar o espaço muda isso."
+          <span id={descriptionId}>
+            {canEdit
+              ? "Cores mais intensas nos eventos, para distinguir os calendários de relance."
+              : "Cores mais intensas nos eventos, para distinguir os calendários de relance. Só quem pode editar o espaço muda isso."}
+          </span>
         }
       >
         <Switch
           checked={palette === "vivid"}
           disabled={!canEdit}
           aria-labelledby={titleId}
+          aria-describedby={descriptionId}
           onCheckedChange={(next) => update.mutate(next ? "vivid" : "soft")}
           className="after:-inset-y-3.5"
         />

@@ -205,16 +205,6 @@
   --sidebar-border: oklch(0.94 0 0);
   --sidebar-ring: oklch(0.708 0 0);
   --calendar-now: oklch(0.66 0.12 25);
-  --event-blue: oklch(0.74 0.07 250);
-  --event-teal: oklch(0.74 0.07 200);
-  --event-green: oklch(0.74 0.07 150);
-  --event-amber: oklch(0.74 0.08 80);
-  --event-orange: oklch(0.74 0.08 50);
-  --event-rose: oklch(0.74 0.07 15);
-  --event-lilac: oklch(0.74 0.07 300);
-  --event-stone: oklch(0.74 0.02 70);
-  /* Opacity of an event's tinted surface over the card. */
-  --event-tint: 20%;
 }
 
 .dark {
@@ -250,6 +240,29 @@
   --sidebar-border: oklch(0.27 0 0);
   --sidebar-ring: oklch(0.556 0 0);
   --calendar-now: oklch(0.74 0.11 25);
+}
+
+/*
+ * Event colours, soft (the default). Also on `data-event-palette="soft"`, so
+ * a soft preview inside a vivid page stays soft.
+ */
+:root,
+[data-event-palette="soft"] {
+  --event-blue: oklch(0.74 0.07 250);
+  --event-teal: oklch(0.74 0.07 200);
+  --event-green: oklch(0.74 0.07 150);
+  --event-amber: oklch(0.74 0.08 80);
+  --event-orange: oklch(0.74 0.08 50);
+  --event-rose: oklch(0.74 0.07 15);
+  --event-lilac: oklch(0.74 0.07 300);
+  --event-stone: oklch(0.74 0.02 70);
+  /* Opacity of an event's tinted surface over the card. */
+  --event-tint: 20%;
+}
+
+.dark,
+.dark [data-event-palette="soft"],
+.dark[data-event-palette="soft"] {
   --event-blue: oklch(0.76 0.065 250);
   --event-teal: oklch(0.76 0.065 200);
   --event-green: oklch(0.76 0.065 150);
