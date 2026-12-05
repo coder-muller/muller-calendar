@@ -68,7 +68,8 @@ export function InviteStep({
   initialEmails: string[]
   onSent: (results: InviteResult[]) => void
   onSkip: () => void
-  onBack?: (() => void) | undefined
+  /** Gets the e-mails typed so far, so coming back can bring them along. */
+  onBack?: ((emails: string[]) => void) | undefined
 }) {
   const invite = useInviteMembers()
   const roles = useSpaceRoles()
@@ -187,7 +188,10 @@ export function InviteStep({
           </SubmitButton>
           <p className="flex items-center justify-center gap-6 pt-1">
             {onBack ? (
-              <AuthTextButton disabled={isSubmitting} onClick={onBack}>
+              <AuthTextButton
+                disabled={isSubmitting}
+                onClick={() => onBack(form.getValues("emails"))}
+              >
                 Voltar
               </AuthTextButton>
             ) : null}

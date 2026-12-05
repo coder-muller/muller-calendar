@@ -81,6 +81,11 @@ export function CalendarStep({ onContinue }: { onContinue: () => void }) {
   const updatePalette = useUpdateEventPalette()
   const updateHolidays = useUpdateHolidaySettings()
 
+  // Anyone in the space can reach this URL; only who may edit it saves.
+  const canEdit =
+    current.data !== undefined &&
+    (current.data.me.isOwner ||
+      (current.data.me.permissions.organization?.includes("update") ?? false))
   const palette = current.data?.space.eventPalette ?? "soft"
   const holidaysOn = holidays.data?.enabled ?? true
   const holidayData = holidays.data
@@ -98,14 +103,14 @@ export function CalendarStep({ onContinue }: { onContinue: () => void }) {
             title="Cores vivas"
             description="Cores mais intensas para distinguir os calendários."
             checked={palette === "vivid"}
-            disabled={current.data === undefined}
+            disabled={!canEdit}
             onChange={(next) => updatePalette.mutate(next ? "vivid" : "soft")}
           />
           <SwitchRow
             title="Feriados no Brasil"
             description="Feriados nacionais e pontos facultativos. Ajuste quais entram depois, nas configurações."
             checked={holidaysOn}
-            disabled={holidayData === undefined}
+            disabled={!canEdit || holidayData === undefined}
             onChange={(next) =>
               updateHolidays.mutate({
                 enabled: next,

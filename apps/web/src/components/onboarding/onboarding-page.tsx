@@ -162,8 +162,9 @@ export function OnboardingPage() {
             {step === "invite" ? (
               <InviteStep
                 initialEmails={retry}
-                onBack={() => {
+                onBack={(emails) => {
                   setDirection(-1)
+                  setRetry(emails)
                   void navigate({
                     to: "/onboarding",
                     search: { step: "calendar" },
