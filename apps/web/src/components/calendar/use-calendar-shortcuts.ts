@@ -16,7 +16,7 @@ const NON_TEXT_INPUTS = new Set([
 ])
 
 /** Fields where a letter is text, not a command. */
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target instanceof HTMLInputElement) {
     return !NON_TEXT_INPUTS.has(target.type)
@@ -38,7 +38,7 @@ const ARROW_OWNERS =
  * A sheet, dialog, the phone drawer, a menu or a listbox is open: the page
  * behind is inert, and a menu's typeahead owns the letters.
  */
-function isOverlayOpen(): boolean {
+export function isOverlayOpen(): boolean {
   return (
     document.querySelector(
       '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'

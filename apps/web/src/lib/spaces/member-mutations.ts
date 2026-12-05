@@ -19,6 +19,9 @@ function useInvalidateMembers() {
       // tab skips its own realtime echo, so it refreshes them itself.
       queryClient.invalidateQueries({ queryKey: queryKeys.calendars(spaceId) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.events(spaceId) }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.eventSearches(spaceId),
+      }),
     ])
 }
 

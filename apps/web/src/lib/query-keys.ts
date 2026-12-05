@@ -17,6 +17,16 @@ export const queryKeys = {
   holidays: (spaceId: string | null) => ["space", spaceId, "holidays"] as const,
   /** Prefix of every cached events window of the space. */
   events: (spaceId: string | null) => ["space", spaceId, "events"] as const,
+  /**
+   * Prefix of every cached global search of the space. Deliberately NOT under
+   * `events`: the event mutations read every query under that prefix as a
+   * list of events, and a search answer is a different shape.
+   */
+  eventSearches: (spaceId: string | null) =>
+    ["space", spaceId, "event-search"] as const,
+  /** One global search: the text and how many results were asked for. */
+  eventSearch: (spaceId: string | null, q: string, limit: number) =>
+    ["space", spaceId, "event-search", q, limit] as const,
   eventsRange: (spaceId: string | null, from: string, to: string) =>
     ["space", spaceId, "events", from, to] as const,
   /**

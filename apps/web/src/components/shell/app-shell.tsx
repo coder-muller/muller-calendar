@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/react-router"
 
+import { SearchProvider } from "@/components/search/search-provider"
 import { AppHeader } from "@/components/shell/app-header"
 import { PasskeyNudge } from "@/components/shell/passkey-nudge"
 import { RealtimeProvider } from "@/lib/realtime/realtime-provider"
@@ -20,16 +21,18 @@ export function AppShell() {
 
   return (
     <RealtimeProvider spaceId={spaceId}>
-      <div className="flex min-h-svh flex-col bg-background">
-        <AppHeader />
-        <main
-          key={spaceId ?? "none"}
-          className="flex min-w-0 flex-1 animate-quiet-fade flex-col"
-        >
-          <Outlet />
-        </main>
-        <PasskeyNudge />
-      </div>
+      <SearchProvider>
+        <div className="flex min-h-svh flex-col bg-background">
+          <AppHeader />
+          <main
+            key={spaceId ?? "none"}
+            className="flex min-w-0 flex-1 animate-quiet-fade flex-col"
+          >
+            <Outlet />
+          </main>
+          <PasskeyNudge />
+        </div>
+      </SearchProvider>
     </RealtimeProvider>
   )
 }

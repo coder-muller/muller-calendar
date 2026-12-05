@@ -23,6 +23,8 @@ export function keysForTopics(
         queryKeys.calendars(spaceId),
         queryKeys.holidays(spaceId),
         queryKeys.eventActivities(spaceId),
+        // A calendar's name is searchable, and its visibility scopes a search.
+        queryKeys.eventSearches(spaceId),
         // Every change is also a line in the audit log.
         queryKeys.audit(spaceId)
       )
@@ -31,6 +33,7 @@ export function keysForTopics(
       keys.push(
         queryKeys.events(spaceId),
         queryKeys.exportEventsAll(spaceId),
+        queryKeys.eventSearches(spaceId),
         queryKeys.eventActivities(spaceId),
         queryKeys.audit(spaceId)
       )
@@ -39,6 +42,8 @@ export function keysForTopics(
         queryKeys.current(spaceId),
         queryKeys.members(spaceId),
         queryKeys.roles(spaceId),
+        // A role decides which calendars a search may read.
+        queryKeys.eventSearches(spaceId),
         // A history names members, with their avatars.
         queryKeys.eventActivities(spaceId),
         queryKeys.audit(spaceId),

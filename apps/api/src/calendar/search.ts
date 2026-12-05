@@ -8,7 +8,7 @@ export function escapeLike(term: string) {
 }
 
 /** The SQL twin of `foldForSearch` (the tables travel as bound parameters). */
-export function foldedSql(expression: SQLWrapper) {
+function foldedSql(expression: SQLWrapper) {
   return sql`translate(lower(${expression}), ${FOLD_FROM}, ${FOLD_TO})`
 }
 
@@ -47,12 +47,12 @@ function byId(a: string, b: string) {
 }
 
 /** Soonest first, ties by id. */
-export function compareUpcoming<T>(a: Ranked<T>, b: Ranked<T>) {
+function compareUpcoming<T>(a: Ranked<T>, b: Ranked<T>) {
   return a.start - b.start || byId(a.id, b.id)
 }
 
 /** Latest first, ties by id. */
-export function comparePast<T>(a: Ranked<T>, b: Ranked<T>) {
+function comparePast<T>(a: Ranked<T>, b: Ranked<T>) {
   return b.start - a.start || byId(a.id, b.id)
 }
 

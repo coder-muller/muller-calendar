@@ -81,6 +81,9 @@ export function useUpdateHolidaySettings() {
           queryKey: queryKeys.calendars(spaceId),
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.events(spaceId) }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eventSearches(spaceId),
+        }),
       ])
     },
   })

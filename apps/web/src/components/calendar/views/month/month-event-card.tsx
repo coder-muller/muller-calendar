@@ -206,6 +206,7 @@ function DraggableCard({
       title={itemTooltip(item, day)}
       aria-haspopup="dialog"
       data-event-peek-anchor=""
+      data-event-key={item.event?.id}
       data-drag={isDragging ? "" : undefined}
       onClick={(e) => {
         if (activeItemId !== null || recentlyDragged()) {
