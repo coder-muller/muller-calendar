@@ -6,8 +6,8 @@ import { IS_MAC, MOD } from "@/components/search/modifier"
 import { useSearchPalette } from "@/components/search/search-provider"
 
 /**
- * The header's way into the search: a muted pill on a desk (it fills the
- * centre up to 260px), a 40px icon button on a phone.
+ * The header's way into the search: a muted pill beside the avatar on a desk
+ * (up to 260px wide), a 40px icon button on a phone.
  */
 export function SearchTrigger() {
   const { open, triggerRef } = useSearchPalette()
