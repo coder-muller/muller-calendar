@@ -134,7 +134,7 @@ function Readout({ band }: { band: ResolvedBand }) {
  *
  * With `onSelectRange` a period can be chosen too: drag across days (mouse,
  * pen, or a long press and drag on touch), Shift+click, or Shift+Arrows then
- * Enter. While it is chosen the band follows the pointer 1:1 (no transition:
+ * Enter. A double-click opens just that day (`onOpenDay`). While it is chosen the band follows the pointer 1:1 (no transition:
  * it is direct manipulation), the band's two ends are ink circles and the
  * month title gives way to a readout of the period. Without it the month behaves exactly as a
  * plain picker.
@@ -144,6 +144,7 @@ export function MiniMonth({
   onMonthChange,
   selected,
   onSelect,
+  onOpenDay,
   onSelectRange,
   resolveRange,
   previewRange,
@@ -158,6 +159,11 @@ export function MiniMonth({
   onMonthChange: (month: Date) => void
   selected?: Date
   onSelect: (day: Date) => void
+  /**
+   * Double-click on a day: open that one day on its own, leaving any custom
+   * period (the first click of the pair has already run `onSelect`).
+   */
+  onOpenDay?: (day: Date) => void
   /** Turns on choosing a period. Inclusive days, in any order. */
   onSelectRange?: (from: Date, to: Date) => void
   /**
@@ -632,6 +638,11 @@ export function MiniMonth({
                                 return
                               }
                               onSelect(startOfDay(day))
+                            }}
+                            onDoubleClick={(event) => {
+                              if (!onOpenDay || event.shiftKey) return
+                              if (range.consumeClick()) return
+                              onOpenDay(startOfDay(day))
                             }}
                             onFocus={() => setFocusedKey(key)}
                             onKeyDown={(event) => onKeyDown(event, day)}
