@@ -31,9 +31,32 @@ export type SegmentOption<Value extends string> = {
 const ENTER_SECONDS = 0.2
 /** Leaving is the same gesture backwards, a little shorter. */
 const LEAVE_SECONDS = 0.16
+/** Reduced motion: no travel or growth, the label just fades. */
+const REDUCED_FADE_IN_MS = 120
+const REDUCED_FADE_OUT_MS = 100
 
-/** Where the pill sits: the chosen label's box, measured from the fieldset. */
-type Rect = { x: number; w: number }
+/** The label of the radio that is checked right now. */
+function checkedLabel(fieldset: HTMLElement) {
+  return fieldset
+    .querySelector("input:checked")
+    ?.closest<HTMLLabelElement>("label")
+}
+
+/**
+ * Puts the pill on a label. Animated, it only writes the new `transform` and
+ * the pill's own CSS transition (compositor, interruptible by the browser)
+ * does the glide; otherwise the transition is switched off for this one write
+ * (the forced reflow makes the browser see it as a jump, not a change).
+ */
+function place(pill: HTMLElement, label: HTMLElement, animated: boolean) {
+  if (!animated) pill.style.transition = "none"
+  pill.style.width = `${label.offsetWidth}px`
+  pill.style.transform = `translateX(${label.offsetLeft}px)`
+  if (!animated) {
+    pill.getBoundingClientRect()
+    pill.style.transition = ""
+  }
+}
 
 /**
  * `count` equal columns and, while the transient one is in, a last one that
@@ -56,11 +79,16 @@ function setTracks(fieldset: HTMLElement, count: number, progress: number) {
  * swapping "Semana" for "Sem", the sidebar opening, a font arriving, a
  * segment growing in. A ResizeObserver keeps it there between moves.
  *
- * A `transient` option makes the group grow a column. That column's width
- * and the pill's travel are driven by ONE progress value (200ms in, 160ms
- * out, the house ease-out), and every frame the pill is re-aimed at the
- * label's live box: it can never drift off the segment while the columns
- * slide under it. The first paint and prefers-reduced-motion skip the glide.
+ * Between equal columns the pill's move is a plain CSS transition on
+ * `transform` (200ms, the house ease-out): compositor-only, retargeted by the
+ * browser. Only a `transient` option, which grows or shrinks a column, runs
+ * a JS loop: that column's width and the pill's travel are driven by ONE
+ * progress value (200ms in, 160ms out), and every frame the pill is re-aimed
+ * at the label's live box so it can never drift off the segment while the
+ * columns slide under it. The loop starts from the pill's computed position,
+ * so it takes over a CSS transition mid-flight without a jump. The first
+ * paint never animates; with prefers-reduced-motion the column appears at
+ * once and only its label fades (120ms in, 100ms out).
  *
  * It is a set of native radios: the browser gives it the tab stop (the chosen
  * one), the arrow keys and the announcement. The inputs are visually hidden;
@@ -88,7 +116,7 @@ export function SegmentedControl<Value extends string>({
   const ghostLabelRef = useRef<HTMLLabelElement>(null)
   const ghostSizeRef = useRef<HTMLSpanElement>(null)
   /** What is on screen right now: the extra column's share (0..1) and the pill. */
-  const drawn = useRef({ ghost: 0, x: 0, w: 0, ready: false })
+  const drawn = useRef({ ghost: 0, ready: false })
   const running = useRef<AnimationPlaybackControls | null>(null)
 
   const base = options.filter((option) => !option.transient)
@@ -115,68 +143,104 @@ export function SegmentedControl<Value extends string>({
   useLayoutEffect(() => {
     const fieldset = fieldsetRef.current
     const pill = pillRef.current
+    const ghostLabel = ghostLabelRef.current
     if (!fieldset || !pill) return undefined
-
-    const target = (): Rect | null => {
-      const label = fieldset
-        .querySelector("input:checked")
-        ?.closest<HTMLLabelElement>("label")
-      return label ? { x: label.offsetLeft, w: label.offsetWidth } : null
-    }
+    const label = checkedLabel(fieldset)
+    if (!label) return undefined
 
     const to = hasTransient ? 1 : 0
     const from = drawn.current.ghost
-    const start: Rect = { x: drawn.current.x, w: drawn.current.w }
     const { ready } = drawn.current
+    running.current?.stop()
+    running.current = null
 
-    /** One frame of the gesture: the column's width, its label, the pill. */
+    /** The column's share and its label's opacity, without any animation. */
+    const snapColumn = (share: number) => {
+      drawn.current.ghost = share
+      setTracks(fieldset, base.length, share)
+      if (ghostLabel) {
+        ghostLabel.style.transition = "none"
+        ghostLabel.style.opacity = String(share)
+      }
+    }
+
+    // First paint, or the column is where it should be (a plain move between
+    // equal columns, or a new count in the same column): no loop at all.
+    if (!ready || from === to) {
+      snapColumn(to)
+      place(pill, label, ready && !reduce)
+      drawn.current.ready = true
+      return undefined
+    }
+
+    if (reduce) {
+      // No travel, no growth: the column and the pill are just there, and the
+      // label alone fades.
+      place(pill, label, false)
+      if (hasTransient) {
+        snapColumn(1)
+        if (ghostLabel) {
+          ghostLabel.style.opacity = "0"
+          ghostLabel.getBoundingClientRect()
+          ghostLabel.style.transition = `opacity ${REDUCED_FADE_IN_MS}ms var(--ease-out-strong)`
+          ghostLabel.style.opacity = "1"
+        }
+        return undefined
+      }
+      if (ghostLabel) {
+        ghostLabel.style.transition = `opacity ${REDUCED_FADE_OUT_MS}ms var(--ease-out-strong)`
+        ghostLabel.style.opacity = "0"
+      }
+      const timer = window.setTimeout(() => {
+        drawn.current.ghost = 0
+        setTracks(fieldset, base.length, 0)
+        const now = checkedLabel(fieldset)
+        if (now) place(pill, now, false)
+        setMounted(false)
+      }, REDUCED_FADE_OUT_MS)
+      return () => window.clearTimeout(timer)
+    }
+
+    // The column grows or shrinks: one loop for the column, its label and the
+    // pill. It starts from where the pill is drawn right now (a CSS
+    // transition may be mid-flight) and switches that transition off.
+    const computed = getComputedStyle(pill)
+    const startX = new DOMMatrixReadOnly(computed.transform).m41
+    const startW = Number.parseFloat(computed.width) || 0
+    pill.style.transition = "none"
+    pill.style.width = `${startW}px`
+    pill.style.transform = `translateX(${startX}px)`
+    if (ghostLabel) ghostLabel.style.transition = "none"
+
+    /** One frame of the gesture: the column's share, its label, the pill. */
     const frame = (progress: number) => {
       const share = from + (to - from) * progress
       drawn.current.ghost = share
       setTracks(fieldset, base.length, share)
-      if (ghostLabelRef.current) {
-        ghostLabelRef.current.style.opacity = String(share)
-      }
+      if (ghostLabel) ghostLabel.style.opacity = String(share)
       // Measured after the column moved: the label's box is where it is NOW.
-      const end = target()
+      const end = checkedLabel(fieldset)
       if (!end) return
-      const x = start.x + (end.x - start.x) * progress
-      const w = start.w + (end.w - start.w) * progress
-      drawn.current.x = x
-      drawn.current.w = w
+      const x = startX + (end.offsetLeft - startX) * progress
+      const w = startW + (end.offsetWidth - startW) * progress
       pill.style.width = `${w}px`
       pill.style.transform = `translateX(${x}px)`
     }
 
-    const finish = () => {
-      running.current = null
-      drawn.current.ready = true
-      if (!hasTransient) {
-        drawn.current.ghost = 0
-        setTracks(fieldset, base.length, 0)
-        setMounted(false)
-      }
-    }
-
-    running.current?.stop()
-    const end = target()
-    const unchanged =
-      from === to &&
-      end !== null &&
-      Math.abs(end.x - start.x) < 0.5 &&
-      Math.abs(end.w - start.w) < 0.5
-    if (reduce || !ready || unchanged) {
-      frame(1)
-      finish()
-      return undefined
-    }
-
     frame(0)
     running.current = animate(0, 1, {
-      duration: hasTransient || from === to ? ENTER_SECONDS : LEAVE_SECONDS,
+      duration: hasTransient ? ENTER_SECONDS : LEAVE_SECONDS,
       ease: EASE_OUT_STRONG,
       onUpdate: frame,
-      onComplete: finish,
+      onComplete: () => {
+        running.current = null
+        pill.style.transition = ""
+        if (!hasTransient) {
+          drawn.current.ghost = 0
+          setTracks(fieldset, base.length, 0)
+          setMounted(false)
+        }
+      },
     })
     return () => {
       running.current?.stop()
@@ -199,16 +263,9 @@ export function SegmentedControl<Value extends string>({
       if (hasTransient && ghostSizeRef.current && ghostLabelRef.current) {
         drawn.current.ghost = 1
         setTracks(fieldset, base.length, 1)
-        ghostLabelRef.current.style.opacity = "1"
       }
-      const label = fieldset
-        .querySelector("input:checked")
-        ?.closest<HTMLLabelElement>("label")
-      if (!label) return
-      drawn.current.x = label.offsetLeft
-      drawn.current.w = label.offsetWidth
-      pill.style.width = `${label.offsetWidth}px`
-      pill.style.transform = `translateX(${label.offsetLeft}px)`
+      const label = checkedLabel(fieldset)
+      if (label) place(pill, label, false)
     }
 
     const observer = new ResizeObserver(sync)
@@ -234,7 +291,7 @@ export function SegmentedControl<Value extends string>({
       <span
         ref={pillRef}
         aria-hidden
-        className="pointer-events-none absolute inset-y-0.5 left-0 w-0 rounded-md bg-primary shadow-xs"
+        className="pointer-events-none absolute inset-y-0.5 left-0 w-0 rounded-md bg-primary shadow-xs transition-transform duration-200 ease-[var(--ease-out-strong)] motion-reduce:transition-none"
       />
       {base.map((option) => {
         const label = (
