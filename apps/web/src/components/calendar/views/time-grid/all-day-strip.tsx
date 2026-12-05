@@ -15,6 +15,7 @@ import { layoutLanes, type LanePlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
 import { RepeatGlyph } from "../repeat-glyph"
+import { useEventKeys } from "../use-event-keys"
 import { MAX_LANES } from "./geometry"
 
 export type AllDayDraft = {
@@ -54,7 +55,7 @@ export const AllDayStrip = memo(function AllDayStrip({
   lanes: LanePlacement<VisibleEvent>[]
   draft: AllDayDraft | null
   activeEventId: string | null
-  onOpenEvent: (event: VisibleEvent) => void
+  onOpenEvent: (event: VisibleEvent, anchor: HTMLElement) => void
   onCreate: (day: Date) => void
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -227,11 +228,12 @@ const LaneBar = memo(function LaneBar({
   /** Hidden behind the "+N" toggle: faded out and out of the tab order. */
   folded: boolean
   delay: number
-  onOpen: (event: VisibleEvent) => void
+  onOpen: (event: VisibleEvent, anchor: HTMLElement) => void
 }) {
   const { item: event, continuesBefore, continuesAfter } = placement
   const style = calendarColorStyle(event.calendar.color)
   const title = event.title.trim() || "Sem título"
+  const onKeyDown = useEventKeys(event)
 
   // The wrapper owns the fade (and its stagger), so the delay never leaks
   // into the button's own hover and press transitions.
@@ -251,7 +253,10 @@ const LaneBar = memo(function LaneBar({
         type="button"
         inert={folded}
         aria-label={`${title}, ${event.calendar.name}${event.series ? ", repete" : ""}`}
-        onClick={() => onOpen(event)}
+        aria-haspopup="dialog"
+        data-event-peek-anchor=""
+        onClick={(e) => onOpen(event, e.currentTarget)}
+        onKeyDown={onKeyDown}
         className={cn(
           "pointer-events-auto relative mx-0.5 my-px flex min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-md bg-card px-1.5 text-left text-xs font-medium outline-none",
           "transition-[transform,box-shadow] duration-150 ease-[var(--ease-out-strong)] hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
