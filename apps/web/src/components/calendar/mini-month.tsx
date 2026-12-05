@@ -277,6 +277,18 @@ export function MiniMonth({
     setHoverKey(day ? toDateKey(day) : null)
   }
 
+  // The header swap: the one leaving is gone (80ms) before the one arriving
+  // (120ms) starts, 60ms in, so it reads as one swap and not a double image.
+  // A swap the keyboard started (or is ending) does not animate at all.
+  const [lastSource, setLastSource] = useState<string | null>(null)
+  if (selection && selection.source !== lastSource) {
+    setLastSource(selection.source)
+  }
+  const byKeyboard = (selection?.source ?? lastSource) === "keyboard"
+  const swapOut = byKeyboard ? 0 : 0.08
+  const swapIn = byKeyboard ? 0 : 0.12
+  const swapDelay = byKeyboard ? 0 : 0.06
+
   const selectionBands = bandsFor(days, resolved ?? undefined)
   const highlightBands = bandsFor(
     days,
@@ -414,9 +426,13 @@ export function MiniMonth({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{
                       opacity: 0,
-                      transition: { duration: 0.08, ease: EASE_OUT_STRONG },
+                      transition: { duration: swapOut, ease: EASE_OUT_STRONG },
                     }}
-                    transition={{ duration: 0.12, ease: EASE_OUT_STRONG }}
+                    transition={{
+                      duration: swapIn,
+                      delay: swapDelay,
+                      ease: EASE_OUT_STRONG,
+                    }}
                     className="absolute inset-0 flex items-center truncate font-display text-sm font-semibold tracking-tight"
                   >
                     {monthLabel(first)}
@@ -430,7 +446,8 @@ export function MiniMonth({
               initial={false}
               animate={{ opacity: resolved ? 0 : 1 }}
               transition={{
-                duration: resolved ? 0.08 : 0.12,
+                duration: resolved ? swapOut : swapIn,
+                delay: resolved ? 0 : swapDelay,
                 ease: EASE_OUT_STRONG,
               }}
               className={cn(
@@ -465,9 +482,13 @@ export function MiniMonth({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{
                     opacity: 0,
-                    transition: { duration: 0.08, ease: EASE_OUT_STRONG },
+                    transition: { duration: swapOut, ease: EASE_OUT_STRONG },
                   }}
-                  transition={{ duration: 0.12, ease: EASE_OUT_STRONG }}
+                  transition={{
+                    duration: swapIn,
+                    delay: swapDelay,
+                    ease: EASE_OUT_STRONG,
+                  }}
                   className="absolute inset-0 flex items-center"
                 >
                   <Readout band={resolved} />
@@ -603,6 +624,8 @@ export function MiniMonth({
                               "relative flex size-7 items-center justify-center rounded-full font-mono text-xs tabular-nums transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.92] max-md:size-8 max-md:text-[13px]",
                               // Direct manipulation: nothing eases, nothing stays pressed.
                               "group-data-selecting/mini:transition-none group-data-selecting/mini:active:scale-100",
+                              // On release the caps drop with the band, in the same frame.
+                              held && "transition-none",
                               outside && !ink && "text-muted-foreground/50",
                               !ink && !band && "hover:bg-muted",
                               ink &&
