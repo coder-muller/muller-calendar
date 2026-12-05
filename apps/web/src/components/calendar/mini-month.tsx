@@ -242,6 +242,7 @@ export function MiniMonth({
     start: Date
     end: Date
     base: string
+    said: string
   } | null>(null)
   if (held && rangeKey(highlightRange) !== held.base) setHeld(null)
   useEffect(() => {
@@ -253,9 +254,15 @@ export function MiniMonth({
   const range = useRangeSelection({
     gridRef,
     enabled: rangeEnabled,
-    onCommit: (from, to) => {
-      const { start, end } = resolve(from, to)
-      setHeld({ start, end, base: rangeKey(highlightRange) })
+    onCommit: (from, to, source) => {
+      const band = resolve(from, to)
+      setHeld({
+        start: band.start,
+        end: band.end,
+        base: rangeKey(highlightRange),
+        // A pointer drag is watched by eye; the others are announced once.
+        said: source === "pointer" ? "" : announceRange(band),
+      })
       onSelectRange?.(from, to)
     },
   })
@@ -288,6 +295,16 @@ export function MiniMonth({
   const swapOut = byKeyboard ? 0 : 0.08
   const swapIn = byKeyboard ? 0 : 0.12
   const swapDelay = byKeyboard ? 0 : 0.06
+
+  // What assistive tech hears: the keyboard every step; a long press once when
+  // it starts and once when it commits (not every cell the finger crosses).
+  const liveText = selection
+    ? selection.source === "keyboard" && resolved
+      ? announceRange(resolved)
+      : selection.source === "touch"
+        ? announceRange(resolve(selection.origin, selection.origin))
+        : ""
+    : (held?.said ?? "")
 
   const selectionBands = bandsFor(days, resolved ?? undefined)
   const highlightBands = bandsFor(
@@ -532,9 +549,7 @@ export function MiniMonth({
         {rangeEnabled ? (
           <>
             <span className="sr-only" aria-live="polite">
-              {resolved && selection?.source !== "pointer"
-                ? announceRange(resolved)
-                : ""}
+              {liveText}
             </span>
           </>
         ) : null}

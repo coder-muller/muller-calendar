@@ -27,6 +27,8 @@ function isTouchEvent(event: Event): event is TouchEvent {
 const LONG_PRESS_MS = 300
 /** How far a finger may drift during that time before it is a scroll. */
 const LONG_PRESS_SLOP = 8
+/** A mouse must travel this far (px) from its press before it is a drag. */
+const DRAG_SLOP = 4
 /** The click a release leaves behind is ignored for this long. */
 const CLICK_GUARD_MS = 400
 
@@ -55,12 +57,19 @@ export function useRangeSelection({
   gridRef: RefObject<HTMLElement | null>
   enabled: boolean
   /** Inclusive days, `from` is where it began (so it may be after `to`). */
-  onCommit: (from: Date, to: Date) => void
+  onCommit: (from: Date, to: Date, source: SelectionSource) => void
 }) {
   const [selection, setSelection] = useState<DragSelection | null>(null)
   // The handlers below outlive a render: they read these, not the state.
   const selectionRef = useRef<DragSelection | null>(null)
-  const pressRef = useRef<{ id: number; origin: Date } | null>(null)
+  const pressRef = useRef<{
+    id: number
+    origin: Date
+    x: number
+    y: number
+  } | null>(null)
+  // Removes the window listeners that watch the press for its end.
+  const pressWatchRef = useRef<(() => void) | null>(null)
   const resetTouchRef = useRef<() => void>(() => {})
   const suppressRef = useRef(false)
   const suppressTimer = useRef(0)
@@ -97,24 +106,60 @@ export function useRangeSelection({
     }, CLICK_GUARD_MS)
   }, [])
 
-  const cancel = useCallback(() => {
+  /** A new gesture begins: the last one's click guard no longer applies. */
+  const releaseGuard = useCallback(() => {
+    suppressRef.current = false
+    window.clearTimeout(suppressTimer.current)
+  }, [])
+
+  /** The press is over (or never was one): forget it, let go of the pointer. */
+  const endPress = useCallback(() => {
     const press = pressRef.current
     pressRef.current = null
+    pressWatchRef.current?.()
+    pressWatchRef.current = null
     if (press) releaseCapture(press.id)
+  }, [releaseCapture])
+
+  const cancel = useCallback(() => {
+    endPress()
     resetTouchRef.current()
     if (selectionRef.current) update(null)
-  }, [releaseCapture, update])
+  }, [endPress, update])
 
   const commit = useCallback(() => {
     const current = selectionRef.current
     if (!current) return
-    const press = pressRef.current
-    pressRef.current = null
-    if (press) releaseCapture(press.id)
+    endPress()
     guardClick()
     update(null)
-    onCommitRef.current(current.origin, current.current)
-  }, [guardClick, releaseCapture, update])
+    onCommitRef.current(current.origin, current.current, current.source)
+  }, [endPress, guardClick, update])
+
+  /**
+   * A mouse press is watched on the window until it ends, wherever that is:
+   * released outside the grid, or the page stealing the pointerup, must not
+   * leave the press (and its origin) alive for the next one.
+   */
+  const watchPress = useCallback(
+    (id: number) => {
+      function onUp(event: globalThis.PointerEvent) {
+        if (event.pointerId !== id) return
+        if (selectionRef.current?.source === "pointer") commit()
+        else endPress()
+      }
+      function onCancel(event: globalThis.PointerEvent) {
+        if (event.pointerId === id) cancel()
+      }
+      window.addEventListener("pointerup", onUp, true)
+      window.addEventListener("pointercancel", onCancel, true)
+      pressWatchRef.current = () => {
+        window.removeEventListener("pointerup", onUp, true)
+        window.removeEventListener("pointercancel", onCancel, true)
+      }
+    },
+    [cancel, commit, endPress]
+  )
 
   const cellAt = useCallback(
     (x: number, y: number): Date | null => {
@@ -158,8 +203,9 @@ export function useRangeSelection({
   useEffect(
     () => () => {
       window.clearTimeout(suppressTimer.current)
+      endPress()
     },
-    []
+    [endPress]
   )
 
   // Touch. Native listeners, because the move must be cancelable. The
@@ -219,6 +265,7 @@ export function useRangeSelection({
     }
 
     function onTouchStart(event: TouchEvent) {
+      releaseGuard()
       // A second finger (a pinch, a palm) is never a selection.
       if (event.touches.length !== 1) {
         reset()
@@ -310,9 +357,10 @@ export function useRangeSelection({
       root.removeEventListener("touchstart", onTouchStart)
       root.removeEventListener("contextmenu", onContextMenu)
     }
-  }, [enabled, gridRef, cellAt, commit, update])
+  }, [enabled, gridRef, cellAt, commit, update, releaseGuard])
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
+    releaseGuard()
     if (
       !enabled ||
       event.pointerType === "touch" ||
@@ -328,8 +376,15 @@ export function useRangeSelection({
       containedIn(event.currentTarget)
     )
     if (!origin) return
-    suppressRef.current = false
-    pressRef.current = { id: event.pointerId, origin }
+    // A press that never saw its release must not hand its origin on.
+    endPress()
+    pressRef.current = {
+      id: event.pointerId,
+      origin,
+      x: event.clientX,
+      y: event.clientY,
+    }
+    watchPress(event.pointerId)
   }
 
   function onPointerMove(event: PointerEvent<HTMLElement>) {
@@ -345,8 +400,19 @@ export function useRangeSelection({
     const current = selectionRef.current
 
     if (!current) {
-      // Still a click until the pointer is over another day.
-      if (!day || isSameDay(day, press.origin)) return
+      // Still a click until the pointer has really moved, and is over
+      // another day: a click that drifts over a cell edge stays a click.
+      if (
+        !day ||
+        isSameDay(day, press.origin) ||
+        !exceedsSlop(
+          event.clientX - press.x,
+          event.clientY - press.y,
+          DRAG_SLOP
+        )
+      ) {
+        return
+      }
       try {
         event.currentTarget.setPointerCapture(event.pointerId)
       } catch {
@@ -359,20 +425,6 @@ export function useRangeSelection({
     if (day && !isSameDay(day, current.current)) {
       update({ ...current, current: day })
     }
-  }
-
-  function onPointerUp(event: PointerEvent<HTMLElement>) {
-    const press = pressRef.current
-    if (!press || press.id !== event.pointerId) return
-    if (selectionRef.current) {
-      commit()
-      return
-    }
-    pressRef.current = null
-  }
-
-  function onPointerCancel(event: PointerEvent<HTMLElement>) {
-    if (pressRef.current?.id === event.pointerId) cancel()
   }
 
   function onLostPointerCapture(event: PointerEvent<HTMLElement>) {
@@ -412,8 +464,6 @@ export function useRangeSelection({
     gridProps: {
       onPointerDown,
       onPointerMove,
-      onPointerUp,
-      onPointerCancel,
       onLostPointerCapture,
       onBlur,
     },
