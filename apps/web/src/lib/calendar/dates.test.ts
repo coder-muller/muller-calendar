@@ -2,6 +2,12 @@ import { describe, expect, test } from "bun:test"
 
 import {
   addDays,
+  clampCount,
+  isRangeView,
+  MAX_RANGE_DAYS,
+  MAX_RANGE_WEEKS,
+  selectionFromRange,
+  spanLabel,
   addMonths,
   formatDuration,
   formatHourLabel,
@@ -189,5 +195,275 @@ describe("compact week (phone)", () => {
   test("short hour labels", () => {
     expect(formatHourLabelShort(9)).toBe("9h")
     expect(formatHourLabelShort(21)).toBe("21h")
+  })
+})
+
+const keys = (days: Date[]) => days.map(toDateKey)
+
+describe("days view (custom period of N days)", () => {
+  const thursday = new Date(2026, 11, 3)
+
+  test("N consecutive days starting at the anchor", () => {
+    expect(keys(visibleDays("days", thursday, { count: 3 }))).toEqual([
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+    ])
+    expect(
+      visibleDays("days", new Date(2026, 11, 3, 17), { count: 5 })
+    ).toHaveLength(5)
+    expect(
+      visibleDays("days", new Date(2026, 11, 3, 17), {
+        count: 5,
+      })[0]?.getHours()
+    ).toBe(0)
+  })
+
+  test("count is clamped and defaults to 2", () => {
+    expect(visibleDays("days", thursday)).toHaveLength(2)
+    expect(visibleDays("days", thursday, { count: 1 })).toHaveLength(2)
+    expect(visibleDays("days", thursday, { count: 0 })).toHaveLength(2)
+    expect(visibleDays("days", thursday, { count: 99 })).toHaveLength(
+      MAX_RANGE_DAYS
+    )
+  })
+
+  test("compact does not change it", () => {
+    expect(
+      visibleDays("days", thursday, { compact: true, count: 4 })
+    ).toHaveLength(4)
+  })
+
+  test("crosses month and year boundaries", () => {
+    expect(
+      keys(visibleDays("days", new Date(2026, 11, 30), { count: 4 }))
+    ).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"])
+  })
+
+  test("steps over DST changes by calendar days", () => {
+    for (const start of [
+      new Date(2026, 2, 6),
+      new Date(2026, 9, 31),
+      new Date(2026, 10, 1),
+    ]) {
+      const days = visibleDays("days", start, { count: 5 })
+      expect(keys(days)).toEqual(
+        Array.from({ length: 5 }, (_, i) =>
+          toDateKey(
+            new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+          )
+        )
+      )
+      expect(days.every((day) => day.getHours() === 0)).toBe(true)
+    }
+  })
+
+  test("range end is exclusive", () => {
+    const { start, end } = visibleRange("days", thursday, { count: 3 })
+    expect(toDateKey(start)).toBe("2026-12-03")
+    expect(toDateKey(end)).toBe("2026-12-06")
+  })
+
+  test("shiftAnchor steps by count days", () => {
+    expect(toDateKey(shiftAnchor("days", thursday, 1, { count: 4 }))).toBe(
+      "2026-12-07"
+    )
+    expect(toDateKey(shiftAnchor("days", thursday, -1, { count: 4 }))).toBe(
+      "2026-11-29"
+    )
+    expect(toDateKey(shiftAnchor("days", thursday, 1))).toBe("2026-12-05")
+    expect(
+      toDateKey(shiftAnchor("days", new Date(2026, 11, 30), 1, { count: 3 }))
+    ).toBe("2027-01-02")
+  })
+
+  test("toolbar range", () => {
+    expect(
+      formatToolbarRange("days", new Date(2026, 10, 9), { count: 5 })
+    ).toBe("9 – 13 nov")
+    expect(
+      formatToolbarRange("days", new Date(2026, 10, 29), { count: 7 })
+    ).toBe("29 nov – 5 dez")
+    expect(
+      formatToolbarRange("days", new Date(2026, 11, 28), { count: 7 })
+    ).toBe("28 dez 2026 – 3 jan 2027")
+  })
+})
+
+describe("weeks view (custom period of N weeks)", () => {
+  const thursday = new Date(2026, 11, 3)
+
+  test("whole weeks from the anchor's Sunday", () => {
+    const days = visibleDays("weeks", thursday, { count: 2 })
+    expect(days).toHaveLength(14)
+    expect(toDateKey(days[0])).toBe("2026-11-29")
+    expect(toDateKey(days[13])).toBe("2026-12-12")
+    expect(days[0]?.getDay()).toBe(0)
+  })
+
+  test("count is clamped and defaults to 2", () => {
+    expect(visibleDays("weeks", thursday)).toHaveLength(14)
+    expect(visibleDays("weeks", thursday, { count: 1 })).toHaveLength(14)
+    expect(visibleDays("weeks", thursday, { count: 3 })).toHaveLength(21)
+    expect(visibleDays("weeks", thursday, { count: 50 })).toHaveLength(
+      MAX_RANGE_WEEKS * 7
+    )
+  })
+
+  test("range end is exclusive and DST does not skew it", () => {
+    const { start, end } = visibleRange("weeks", new Date(2026, 2, 5), {
+      count: 3,
+    })
+    expect(toDateKey(start)).toBe("2026-03-01")
+    expect(toDateKey(end)).toBe("2026-03-22")
+    expect(end.getHours()).toBe(0)
+    const fall = visibleRange("weeks", new Date(2026, 10, 1), { count: 2 })
+    expect(toDateKey(fall.end)).toBe("2026-11-15")
+  })
+
+  test("shiftAnchor steps by count weeks", () => {
+    expect(toDateKey(shiftAnchor("weeks", thursday, 1, { count: 3 }))).toBe(
+      "2026-12-24"
+    )
+    expect(toDateKey(shiftAnchor("weeks", thursday, -1, { count: 2 }))).toBe(
+      "2026-11-19"
+    )
+    expect(toDateKey(shiftAnchor("weeks", thursday, 1))).toBe("2026-12-17")
+  })
+
+  test("toolbar range", () => {
+    expect(formatToolbarRange("weeks", thursday, { count: 2 })).toBe(
+      "29 nov – 12 dez"
+    )
+    expect(
+      formatToolbarRange("weeks", new Date(2026, 11, 30), { count: 2 })
+    ).toBe("27 dez 2026 – 9 jan 2027")
+    expect(
+      formatToolbarRange("weeks", new Date(2026, 5, 10), { count: 2 })
+    ).toBe("7 – 20 jun")
+  })
+})
+
+describe("span helpers", () => {
+  test("spanLabel", () => {
+    expect(spanLabel("day")).toBe("Dia")
+    expect(spanLabel("week")).toBe("Semana")
+    expect(spanLabel("month")).toBe("Mês")
+    expect(spanLabel("days", 3)).toBe("3 dias")
+    expect(spanLabel("weeks", 4)).toBe("4 semanas")
+    expect(spanLabel("days", 40)).toBe("7 dias")
+    expect(spanLabel("weeks", 40)).toBe("6 semanas")
+    expect(spanLabel("weeks")).toBe("2 semanas")
+  })
+
+  test("isRangeView and clampCount", () => {
+    expect(isRangeView("days")).toBe(true)
+    expect(isRangeView("weeks")).toBe(true)
+    expect(isRangeView("week")).toBe(false)
+    expect(clampCount("days", 1)).toBe(2)
+    expect(clampCount("days", 9)).toBe(7)
+    expect(clampCount("weeks", 9)).toBe(6)
+    expect(clampCount("weeks", 3.7)).toBe(3)
+  })
+})
+
+describe("selectionFromRange", () => {
+  const d = (month: number, day: number, year = 2026) =>
+    new Date(year, month - 1, day)
+
+  test("a single day is the day view", () => {
+    const s = selectionFromRange(d(12, 3), d(12, 3))
+    expect(s.view).toBe("day")
+    expect(toDateKey(s.date)).toBe("2026-12-03")
+    expect(s.count).toBeUndefined()
+  })
+
+  test("order does not matter", () => {
+    const s = selectionFromRange(d(12, 5), d(12, 3))
+    expect(s.view).toBe("days")
+    expect(toDateKey(s.date)).toBe("2026-12-03")
+    expect(s.count).toBe(3)
+  })
+
+  test("Sunday to Saturday is the week view", () => {
+    const s = selectionFromRange(d(11, 29), d(12, 5))
+    expect(s.view).toBe("week")
+    expect(toDateKey(s.date)).toBe("2026-11-29")
+  })
+
+  test("Monday to Sunday is 7 days", () => {
+    expect(selectionFromRange(d(11, 30), d(12, 6))).toMatchObject({
+      view: "days",
+      count: 7,
+    })
+  })
+
+  test("compact: Sunday to Saturday is 7 days, three days is the week", () => {
+    expect(
+      selectionFromRange(d(11, 29), d(12, 5), { compact: true })
+    ).toMatchObject({
+      view: "days",
+      count: 7,
+    })
+    const three = selectionFromRange(d(12, 3), d(12, 5), { compact: true })
+    expect(three.view).toBe("week")
+    expect(toDateKey(three.date)).toBe("2026-12-03")
+    expect(selectionFromRange(d(12, 3), d(12, 5)).view).toBe("days")
+    expect(
+      selectionFromRange(d(12, 3), d(12, 6), { compact: true })
+    ).toMatchObject({
+      view: "days",
+      count: 4,
+    })
+  })
+
+  test("5 days across a row break", () => {
+    const s = selectionFromRange(d(12, 4), d(12, 8))
+    expect(s.view).toBe("days")
+    expect(toDateKey(s.date)).toBe("2026-12-04")
+    expect(s.count).toBe(5)
+  })
+
+  test("8 days are 2 whole weeks starting at the first week", () => {
+    const s = selectionFromRange(d(12, 3), d(12, 10))
+    expect(s.view).toBe("weeks")
+    expect(toDateKey(s.date)).toBe("2026-11-29")
+    expect(s.count).toBe(2)
+  })
+
+  test("20 days", () => {
+    // Thu 12/3 -> Tue 12/22: weeks of 11/29, 12/6, 12/13, 12/20.
+    expect(selectionFromRange(d(12, 3), d(12, 22))).toMatchObject({
+      view: "weeks",
+      count: 4,
+    })
+  })
+
+  test("60 days clamp to 6 weeks, keeping the first ones", () => {
+    const s = selectionFromRange(d(12, 3), d(2, 1, 2027))
+    expect(s.view).toBe("weeks")
+    expect(s.count).toBe(6)
+    expect(toDateKey(s.date)).toBe("2026-11-29")
+  })
+
+  test("across the year end", () => {
+    const s = selectionFromRange(d(12, 29), d(1, 2, 2027))
+    expect(s.view).toBe("days")
+    expect(s.count).toBe(5)
+    const long = selectionFromRange(d(12, 29), d(1, 10, 2027))
+    expect(long.view).toBe("weeks")
+    expect(toDateKey(long.date)).toBe("2026-12-27")
+    expect(long.count).toBe(3)
+  })
+
+  test("DST does not change the day count", () => {
+    expect(selectionFromRange(d(3, 6), d(3, 10))).toMatchObject({
+      view: "days",
+      count: 5,
+    })
+    expect(selectionFromRange(d(10, 30), d(11, 3))).toMatchObject({
+      view: "days",
+      count: 5,
+    })
   })
 })

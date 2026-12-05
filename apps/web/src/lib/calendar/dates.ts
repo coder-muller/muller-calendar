@@ -4,7 +4,13 @@
  * never by adding 24h of milliseconds, so a DST change cannot skew a day.
  */
 
-export type CalendarView = "day" | "week" | "month"
+export type CalendarView = "day" | "week" | "month" | "days" | "weeks"
+
+/** Longest "days" period (a full week is the "week" view). */
+export const MAX_RANGE_DAYS = 7
+/** Longest "weeks" period. */
+export const MAX_RANGE_WEEKS = 6
+const MIN_RANGE_COUNT = 2
 
 const LOCALE = "pt-BR"
 const MINUTES_PER_DAY = 24 * 60
@@ -120,18 +126,44 @@ const COMPACT_WEEK_DAYS = 3
 /**
  * `compact` is the phone's week: three days starting at the anchor itself
  * (not at the week's Sunday). It only changes the `week` view.
+ *
+ * `count` is how many days ("days") or weeks ("weeks") a custom period spans;
+ * the other views ignore it.
  */
-export type SpanOptions = { compact?: boolean }
+export type SpanOptions = { compact?: boolean; count?: number }
+
+/** The views whose length is a free `count` (a period dragged by the user). */
+export function isRangeView(view: CalendarView): view is "days" | "weeks" {
+  return view === "days" || view === "weeks"
+}
+
+/** A range view's count forced into its allowed range (2..7 days, 2..6 weeks). */
+export function clampCount(view: "days" | "weeks", count: number): number {
+  const max = view === "days" ? MAX_RANGE_DAYS : MAX_RANGE_WEEKS
+  const whole = Number.isFinite(count) ? Math.trunc(count) : MIN_RANGE_COUNT
+  return Math.min(max, Math.max(MIN_RANGE_COUNT, whole))
+}
 
 export function visibleDays(
   view: CalendarView,
   anchor: Date,
-  { compact = false }: SpanOptions = {}
+  { compact = false, count }: SpanOptions = {}
 ): Date[] {
   const day = startOfDay(anchor)
 
   if (view === "day") {
     return [day]
+  }
+
+  if (view === "days") {
+    const length = clampCount(view, count ?? MIN_RANGE_COUNT)
+    return Array.from({ length }, (_, index) => addDays(day, index))
+  }
+
+  if (view === "weeks") {
+    const length = clampCount(view, count ?? MIN_RANGE_COUNT) * 7
+    const first = startOfWeek(day)
+    return Array.from({ length }, (_, index) => addDays(first, index))
   }
 
   if (view === "week" && compact) {
@@ -142,8 +174,8 @@ export function visibleDays(
 
   const first =
     view === "week" ? startOfWeek(day) : startOfWeek(startOfMonth(day))
-  const count = view === "week" ? 7 : MONTH_GRID_DAYS
-  return Array.from({ length: count }, (_, index) => addDays(first, index))
+  const length = view === "week" ? 7 : MONTH_GRID_DAYS
+  return Array.from({ length }, (_, index) => addDays(first, index))
 }
 
 /** `end` is exclusive: local midnight after the last visible day. */
@@ -162,10 +194,22 @@ export function shiftAnchor(
   view: CalendarView,
   anchor: Date,
   direction: -1 | 1,
-  { compact = false }: SpanOptions = {}
+  { compact = false, count }: SpanOptions = {}
 ): Date {
   if (view === "day") {
     return addDays(anchor, direction)
+  }
+  if (view === "days") {
+    return addDays(
+      anchor,
+      direction * clampCount(view, count ?? MIN_RANGE_COUNT)
+    )
+  }
+  if (view === "weeks") {
+    return addDays(
+      anchor,
+      direction * clampCount(view, count ?? MIN_RANGE_COUNT) * 7
+    )
   }
   if (view === "week") {
     return addDays(anchor, direction * (compact ? COMPACT_WEEK_DAYS : 7))
@@ -218,28 +262,94 @@ export function formatToolbarRange(
     return dayRangeFormat.format(anchor)
   }
 
-  if (view === "week") {
-    const days = visibleDays("week", anchor, options)
-    const first = days[0] ?? anchor
-    const last = days[days.length - 1] ?? first
-    const sameYear = first.getFullYear() === last.getFullYear()
-    const sameMonth = sameYear && first.getMonth() === last.getMonth()
-
-    const part = (date: Date, withYear: boolean) => {
-      const month = withoutDot(monthShortFormat.format(date))
-      const base = `${date.getDate()} ${month}`
-      return withYear ? `${base} ${date.getFullYear()}` : base
-    }
-
-    if (sameMonth) {
-      return `${first.getDate()} – ${part(last, false)}`
-    }
-    return `${part(first, !sameYear)} – ${part(last, !sameYear)}`
+  if (view === "month") {
+    const first = startOfMonth(anchor)
+    const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0)
+    return `1 – ${lastDay.getDate()} de ${monthLongFormat.format(first)}`
   }
 
-  const first = startOfMonth(anchor)
-  const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0)
-  return `1 – ${lastDay.getDate()} de ${monthLongFormat.format(first)}`
+  return formatDaysSpan(visibleDays(view, anchor, options), anchor)
+}
+
+/** "9 – 13 nov", "29 nov – 5 dez", "28 dez 2026 – 3 jan 2027". */
+function formatDaysSpan(days: Date[], fallback: Date): string {
+  const first = days[0] ?? fallback
+  const last = days[days.length - 1] ?? first
+  const sameYear = first.getFullYear() === last.getFullYear()
+  const sameMonth = sameYear && first.getMonth() === last.getMonth()
+
+  const part = (date: Date, withYear: boolean) => {
+    const month = withoutDot(monthShortFormat.format(date))
+    const base = `${date.getDate()} ${month}`
+    return withYear ? `${base} ${date.getFullYear()}` : base
+  }
+
+  if (sameMonth) {
+    return `${first.getDate()} – ${part(last, false)}`
+  }
+  return `${part(first, !sameYear)} – ${part(last, !sameYear)}`
+}
+
+/**
+ * The name of a view's span: "Dia", "Semana", "Mês", "3 dias", "2 semanas".
+ * Used by the toolbar segment and the drag chip.
+ */
+export function spanLabel(view: CalendarView, count?: number): string {
+  if (view === "day") return "Dia"
+  if (view === "week") return "Semana"
+  if (view === "month") return "Mês"
+  const n = clampCount(view, count ?? MIN_RANGE_COUNT)
+  return view === "days" ? `${n} dias` : `${n} semanas`
+}
+
+/** What a dragged (or clicked) period turns into: a view plus its count. */
+export type RangeSelection = { view: CalendarView; date: Date; count?: number }
+
+/** Whole calendar days from `a` to `b` (DST-safe: compares UTC midnights). */
+function calendarDaysBetween(a: Date, b: Date): number {
+  const from = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
+  const to = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
+  return Math.round((to - from) / 86_400_000)
+}
+
+/**
+ * Maps a period dragged in the mini month (`a` and `b` are inclusive days, in
+ * any order) to the view that shows it: one day is the day view, exactly
+ * Sunday to Saturday is the week view, 2-7 other days are a time grid of N
+ * days, and longer periods become whole weeks (at most six, the first six when
+ * it is longer). On a phone the week view is already three days from the
+ * anchor, so three days is the week there, not a duplicate "3 dias".
+ */
+export function selectionFromRange(
+  a: Date,
+  b: Date,
+  { compact = false }: { compact?: boolean } = {}
+): RangeSelection {
+  const first = startOfDay(a)
+  const second = startOfDay(b)
+  const [start, end] = first <= second ? [first, second] : [second, first]
+  const length = calendarDaysBetween(start, end) + 1
+
+  if (length === 1) {
+    return { view: "day", date: start }
+  }
+  if (length === 7 && start.getDay() === 0 && !compact) {
+    return { view: "week", date: start }
+  }
+  if (compact && length === 3) {
+    return { view: "week", date: start }
+  }
+  if (length <= MAX_RANGE_DAYS) {
+    return { view: "days", date: start, count: length }
+  }
+
+  const weekStart = startOfWeek(start)
+  const weeks = Math.ceil((calendarDaysBetween(weekStart, end) + 1) / 7)
+  return {
+    view: "weeks",
+    date: weekStart,
+    count: clampCount("weeks", weeks),
+  }
 }
 
 function pad(value: number): string {

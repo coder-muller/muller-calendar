@@ -4,8 +4,10 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 
 import {
+  isRangeView,
   isSameDay,
   parseDateKey,
+  selectionFromRange,
   shiftAnchor,
   startOfDay,
   toDateKey,
@@ -25,10 +27,14 @@ export type CalendarNav = {
   direction: CalendarDirection
   /** Phone: the week view is three days starting at the anchor. */
   compact: boolean
+  /** Only for "days" and "weeks": how many days / weeks are on screen. */
+  count: number | undefined
   setView: (view: CalendarView) => void
   goToday: () => void
   go: (direction: -1 | 1) => void
   goToDate: (date: Date, view?: CalendarView) => void
+  /** A period dragged in the mini month (inclusive days, any order). */
+  selectRange: (from: Date, to: Date) => void
 }
 
 function subscribeToNewDay(onChange: () => void) {
@@ -65,9 +71,10 @@ export function useToday(): Date {
 }
 
 /**
- * The calendar's place, read from and written to the URL (`view`, `date`).
+ * The calendar's place, read from and written to the URL (`view`, `date`,
+ * and `count` for a custom period of days / weeks).
  *
- * History: changing the VIEW pushes an entry, so Back returns from a day to
+ * History: changing the VIEW (or the count of a custom period) pushes an entry, so Back returns from a day to
  * the month it was opened from. Stepping through PERIODS (‹ › Hoje, a day of
  * the mini month, shortcuts) replaces the entry, so twenty "next week"
  * presses do not need twenty Backs. The defaults (week, today) are left out
@@ -80,6 +87,7 @@ export function useCalendarNav(): CalendarNav {
   const compact = useCompactWeek()
 
   const view = search.view ?? DEFAULT_VIEW
+  const count = isRangeView(view) ? search.count : undefined
   const dateKey = search.date
   const anchor = useMemo(
     () => (dateKey ? parseDateKey(dateKey) : null) ?? today,
@@ -88,40 +96,47 @@ export function useCalendarNav(): CalendarNav {
 
   // The direction comes from comparing where we were with where we are, so
   // back/forward and the mini month slide the right way too, not just ‹ ›.
-  const periodStart = visibleRange(view, anchor, { compact }).start.getTime()
+  const periodStart = visibleRange(view, anchor, {
+    compact,
+    count,
+  }).start.getTime()
   const [seen, setSeen] = useState<{
     view: CalendarView
+    count: number | undefined
     compact: boolean
     periodStart: number
     direction: CalendarDirection
-  }>({ view, compact, periodStart, direction: 0 })
+  }>({ view, count, compact, periodStart, direction: 0 })
   let direction = seen.direction
   if (
     seen.view !== view ||
+    seen.count !== count ||
     seen.compact !== compact ||
     seen.periodStart !== periodStart
   ) {
     direction =
-      seen.view !== view || seen.compact !== compact
+      seen.view !== view || seen.count !== count || seen.compact !== compact
         ? 0
         : periodStart > seen.periodStart
           ? 1
           : -1
-    setSeen({ view, compact, periodStart, direction })
+    setSeen({ view, count, compact, periodStart, direction })
   }
 
   const commit = useCallback(
-    (nextView: CalendarView, nextDate: Date) => {
+    (nextView: CalendarView, nextDate: Date, nextCount?: number) => {
+      const writtenCount = isRangeView(nextView) ? nextCount : undefined
       void navigate({
         to: "/calendar",
         search: {
           view: nextView === DEFAULT_VIEW ? undefined : nextView,
+          count: writtenCount,
           date: isSameDay(nextDate, today) ? undefined : toDateKey(nextDate),
         },
-        replace: nextView === view,
+        replace: nextView === view && writtenCount === count,
       })
     },
-    [navigate, today, view]
+    [navigate, today, view, count]
   )
 
   return useMemo<CalendarNav>(
@@ -130,13 +145,28 @@ export function useCalendarNav(): CalendarNav {
       anchor,
       direction,
       compact,
+      count,
       setView: (next) => {
-        if (next !== view) commit(next, anchor)
+        if (next === view) return
+        // A range view needs a length: only the current one is kept, so asking
+        // for "days" / "weeks" without one on screen is a no-op.
+        if (isRangeView(next) && count === undefined) return
+        commit(next, anchor, count)
       },
-      goToday: () => commit(view, today),
-      go: (step) => commit(view, shiftAnchor(view, anchor, step, { compact })),
-      goToDate: (date, next = view) => commit(next, startOfDay(date)),
+      goToday: () => commit(view, today, count),
+      go: (step) =>
+        commit(
+          view,
+          shiftAnchor(view, anchor, step, { compact, count }),
+          count
+        ),
+      goToDate: (date, next = view) =>
+        commit(next, startOfDay(date), next === view ? count : undefined),
+      selectRange: (from, to) => {
+        const selection = selectionFromRange(from, to, { compact })
+        commit(selection.view, selection.date, selection.count)
+      },
     }),
-    [view, anchor, direction, compact, commit, today]
+    [view, anchor, direction, compact, count, commit, today]
   )
 }
