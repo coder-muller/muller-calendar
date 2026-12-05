@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react"
-import type { ComponentProps, KeyboardEvent } from "react"
+import type { ComponentProps, KeyboardEvent, MouseEvent } from "react"
 import { m } from "motion/react"
 import {
   IconCheck,
   IconDots,
   IconEye,
+  IconFocus2,
   IconPalette,
   IconPencil,
+  IconStack2,
   IconTrash,
 } from "@tabler/icons-react"
 import {
@@ -44,6 +46,8 @@ import { toast } from "@/lib/toast"
  * One calendar: its checkbox in its own pastel (shows or hides it, at once),
  * its name (truncated, full name in the tooltip), and a menu that is quiet
  * until the row is hovered or focused (always there on a touch screen).
+ * Double-clicking the row (or "Mostrar só este" in the menu) shows only this
+ * calendar; doing it again on the only visible one shows them all.
  *
  * Rename happens in place: the name becomes a field of the same height, so
  * nothing moves; Enter saves, Escape cancels, leaving the field saves. The
@@ -55,14 +59,20 @@ export function CalendarRow({
   deleteBlock,
   reduce,
   variants,
+  soloState,
   onDelete,
+  onToggleSolo,
 }: {
   calendar: Calendar
   /** Why this calendar cannot be deleted, or null when it can. */
   deleteBlock: string | null
   reduce: boolean
   variants: ComponentProps<typeof m.li>["variants"]
+  /** "none": the only calendar, nothing to toggle. "solo": the only one shown. */
+  soloState: "solo" | "other" | "none"
   onDelete: (calendar: Calendar) => void
+  /** `wasSolo`: it was the only one shown, so the toggle shows them all. */
+  onToggleSolo: (calendar: Calendar, wasSolo: boolean) => void
 }) {
   const setHidden = useSetCalendarHidden()
   const update = useUpdateCalendar()
@@ -79,11 +89,14 @@ export function CalendarRow({
   // One save per edit: Enter unmounts the field, and its blur must not save again.
   const finished = useRef(false)
   const renameRequested = useRef(false)
+  // The solo state before the double-click's first click toggled the box.
+  const soloAtPress = useRef(soloState)
 
   const name = shown.name ?? calendar.name
   const color = shown.color ?? calendar.color
   const style = calendarColorStyle(color)
-  const hasMenu = calendar.canEdit || calendar.canDelete
+  const canManage = calendar.canEdit || calendar.canDelete
+  const hasMenu = canManage || soloState !== "none"
   // Shared with me as "Só vê" (the holidays calendar is always so: no mark).
   const viewOnly =
     calendar.visibility === "space" &&
@@ -169,6 +182,24 @@ export function CalendarRow({
     }
   }
 
+  // The first click of a double-click already toggled the checkbox (the solo
+  // overrides it); the second must not undo it, and must not select the name.
+  function onLabelClickCapture(event: MouseEvent) {
+    if (editing || event.detail < 2) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  function onLabelMouseDown(event: MouseEvent) {
+    if (event.detail <= 1) soloAtPress.current = soloState
+    else if (!editing) event.preventDefault()
+  }
+
+  function onLabelDoubleClick() {
+    if (editing || soloAtPress.current === "none") return
+    onToggleSolo(calendar, soloAtPress.current === "solo")
+  }
+
   return (
     <m.li
       ref={rowRef}
@@ -180,7 +211,14 @@ export function CalendarRow({
       exit="exit"
       className="group/row flex h-11 items-center rounded-lg pr-1 pl-2 transition-colors duration-150 hover:bg-muted/60 has-[[data-popup-open]]:bg-muted/60"
     >
-      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch">
+      {/* Pointer shortcut only: the menu item is the keyboard path. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <label
+        onClickCapture={onLabelClickCapture}
+        onMouseDown={onLabelMouseDown}
+        onDoubleClick={onLabelDoubleClick}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 self-stretch"
+      >
         <Checkbox
           checked={!calendar.hidden}
           aria-label={`Mostrar ${name}`}
@@ -255,6 +293,21 @@ export function CalendarRow({
               return true
             }}
           >
+            {soloState !== "none" ? (
+              <>
+                <DropdownMenuItem
+                  onClick={() => onToggleSolo(calendar, soloState === "solo")}
+                >
+                  {soloState === "solo" ? (
+                    <IconStack2 aria-hidden />
+                  ) : (
+                    <IconFocus2 aria-hidden />
+                  )}
+                  {soloState === "solo" ? "Mostrar todos" : "Mostrar só este"}
+                </DropdownMenuItem>
+                {canManage ? <DropdownMenuSeparator /> : null}
+              </>
+            ) : null}
             {calendar.canEdit ? (
               <>
                 <DropdownMenuItem onClick={startRename}>
@@ -301,22 +354,26 @@ export function CalendarRow({
                 <DropdownMenuSeparator />
               </>
             ) : null}
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={deleteBlock !== null}
-              aria-describedby={deleteBlock ? blockId : undefined}
-              onClick={() => onDelete(calendar)}
-            >
-              <IconTrash aria-hidden />
-              Excluir
-            </DropdownMenuItem>
-            {deleteBlock ? (
-              <p
-                id={blockId}
-                className="px-2 pt-0.5 pb-1.5 text-xs text-muted-foreground"
-              >
-                {deleteBlock}
-              </p>
+            {canManage ? (
+              <>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={deleteBlock !== null}
+                  aria-describedby={deleteBlock ? blockId : undefined}
+                  onClick={() => onDelete(calendar)}
+                >
+                  <IconTrash aria-hidden />
+                  Excluir
+                </DropdownMenuItem>
+                {deleteBlock ? (
+                  <p
+                    id={blockId}
+                    className="px-2 pt-0.5 pb-1.5 text-xs text-muted-foreground"
+                  >
+                    {deleteBlock}
+                  </p>
+                ) : null}
+              </>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>

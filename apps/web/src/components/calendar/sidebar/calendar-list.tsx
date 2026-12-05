@@ -25,7 +25,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { rowVariants } from "@/components/settings/members/row-motion"
 import { apiErrorMessage } from "@/lib/api"
-import { useDeleteCalendar } from "@/lib/calendar/mutations"
+import {
+  useDeleteCalendar,
+  useShowOnlyCalendar,
+} from "@/lib/calendar/mutations"
 import { useCalendars } from "@/lib/calendar/queries"
 import type { Calendar } from "@/lib/calendar/types"
 import { useCan } from "@/lib/spaces/queries"
@@ -64,6 +67,7 @@ function ListSkeleton() {
  * "+" opens the creation form in place (and turns into a "×" to close it).
  * A row that arrives rises in; one that leaves fades while the rest close
  * the gap at once (see members/row-motion.ts for the house timing).
+ * Double-clicking a row shows only that calendar; again, all of them.
  */
 export function CalendarList() {
   const calendars = useCalendars()
@@ -72,6 +76,7 @@ export function CalendarList() {
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
   const deleteCalendar = useDeleteCalendar()
+  const showOnly = useShowOnlyCalendar()
 
   const [creating, setCreating] = useState(false)
   const [target, setTarget] = useState<Calendar | null>(null)
@@ -87,6 +92,7 @@ export function CalendarList() {
   // The generated holidays calendar is shared too, but it is not one of the
   // space's own: it sits in a group of its own and never counts toward
   // "the last shared calendar".
+  const visibleCount = all.filter((calendar) => !calendar.hidden).length
   const holidays = all.filter((calendar) => calendar.kind === "holidays")
   const shared = all.filter(
     (calendar) =>
@@ -131,6 +137,15 @@ export function CalendarList() {
     }
   }
 
+  function soloStateOf(calendar: Calendar) {
+    if (all.length <= 1) return "none"
+    return !calendar.hidden && visibleCount === 1 ? "solo" : "other"
+  }
+
+  function toggleSolo(calendar: Calendar, wasSolo: boolean) {
+    showOnly.mutate({ onlyId: wasSolo ? null : calendar.id })
+  }
+
   function renderRows(items: Calendar[]) {
     return (
       <AnimatePresence initial={false} mode="popLayout" custom={false}>
@@ -141,7 +156,9 @@ export function CalendarList() {
             deleteBlock={deleteBlockFor(calendar, shared.length)}
             reduce={reduce}
             variants={variants}
+            soloState={soloStateOf(calendar)}
             onDelete={ask}
+            onToggleSolo={toggleSolo}
           />
         ))}
       </AnimatePresence>
