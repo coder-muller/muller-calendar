@@ -43,12 +43,15 @@ const ENTRANCE_CLASS: Record<Entrance, string> = {
 export function CalendarViews({
   view,
   anchor,
+  count,
   direction,
   onNavigate,
   onOpenDay,
 }: {
   view: CalendarView
   anchor: Date
+  /** How many days or weeks a custom period spans. */
+  count?: number
   /** The last navigation, for the slide direction. */
   direction: -1 | 0 | 1
   /** A swipe on a phone. */
@@ -68,12 +71,12 @@ export function CalendarViews({
     [anchorKey]
   )
   const days = useMemo(
-    () => visibleDays(view, day, { compact }),
-    [view, day, compact]
+    () => visibleDays(view, day, { compact, count }),
+    [view, day, compact, count]
   )
   const range = useMemo(
-    () => visibleRange(view, day, { compact }),
-    [view, day, compact]
+    () => visibleRange(view, day, { compact, count }),
+    [view, day, compact, count]
   )
 
   const events = useVisibleEvents(range)
@@ -86,29 +89,32 @@ export function CalendarViews({
     for (const step of [-1, 1] as const) {
       const neighbour = visibleRange(
         view,
-        shiftAnchor(view, day, step, { compact }),
-        { compact }
+        shiftAnchor(view, day, step, { compact, count }),
+        { compact, count }
       )
       void queryClient.prefetchQuery(eventsQueryOptions(spaceId, neighbour))
     }
-  }, [queryClient, spaceId, view, day, compact])
+  }, [queryClient, spaceId, view, day, compact, count])
 
   // The entrance is decided once, when the content changes, and kept while it
   // is mounted: swapping the class later would replay the animation.
-  const contentKey = `${view}:${days[0]?.getTime() ?? 0}`
+  // A custom period of another length is another kind of content, so the
+  // length is part of both the key and the "same shape" check below.
+  const shape = `${view}:${count ?? ""}`
+  const contentKey = `${shape}:${days[0]?.getTime() ?? 0}`
   const [shown, setShown] = useState<{
     key: string
-    view: CalendarView
+    shape: string
     entrance: Entrance
-  }>({ key: contentKey, view, entrance: "none" })
+  }>({ key: contentKey, shape, entrance: "none" })
   if (shown.key !== contentKey) {
     const entrance: Entrance =
-      shown.view !== view || direction === 0
+      shown.shape !== shape || direction === 0
         ? "fade"
         : direction > 0
           ? "next"
           : "prev"
-    setShown({ key: contentKey, view, entrance })
+    setShown({ key: contentKey, shape, entrance })
   }
 
   const loading = events.isPending
@@ -136,9 +142,10 @@ export function CalendarViews({
             ENTRANCE_CLASS[shown.entrance]
           )}
         >
-          {view === "month" ? (
+          {view === "month" || view === "weeks" ? (
             <MonthView
               days={days}
+              dimOutsideMonth={view === "month"}
               anchor={day}
               events={events.data}
               loading={loading}
