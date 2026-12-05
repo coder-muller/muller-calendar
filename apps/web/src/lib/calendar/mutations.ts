@@ -58,8 +58,16 @@ export function useUpdateCalendar() {
         )
       ).calendar
     },
+    // A calendar's name is searchable.
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.calendars(spaceId) }),
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.calendars(spaceId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eventSearches(spaceId),
+        }),
+      ]),
   })
 }
 
@@ -84,6 +92,9 @@ export function useDeleteCalendar() {
         queryClient.invalidateQueries({ queryKey: queryKeys.events(spaceId) }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.exportEventsAll(spaceId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eventSearches(spaceId),
         }),
       ]),
   })
@@ -134,7 +145,14 @@ export function useSetCalendarHidden() {
         )
       )
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+    // Hidden calendars are left out of a search by the server.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: key }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eventSearches(spaceId),
+        }),
+      ]),
   })
 }
 
@@ -178,7 +196,14 @@ export function useShowOnlyCalendar() {
         )
       )
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+    // Hidden calendars are left out of a search by the server.
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: key }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eventSearches(spaceId),
+        }),
+      ]),
   })
 }
 
@@ -277,6 +302,9 @@ function useEventsCache() {
       })
       void queryClient.invalidateQueries({
         queryKey: queryKeys.exportEventsAll(spaceId),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.eventSearches(spaceId),
       })
       return queryClient.invalidateQueries({ queryKey: prefix })
     },

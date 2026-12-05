@@ -11,6 +11,7 @@ import {
   ExportPanelProvider,
   useExportActions,
 } from "@/components/calendar/export/export-panel-context"
+import { SearchReveal } from "@/components/search/search-reveal"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
 import { useNewEvent } from "@/components/calendar/toolbar/use-new-event"
@@ -63,6 +64,7 @@ function CalendarLayout() {
         />
       </div>
       <ExportPanel nav={nav} />
+      <SearchReveal />
     </>
   )
 }

@@ -1,10 +1,22 @@
-import { and, asc, eq, gt, isNotNull, isNull, lt, or } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
-import { calendars, events, users } from "../db/schema"
+import { calendarPreferences, calendars, events, users } from "../db/schema"
 import { actorOf, auditEventChanges, recordAudit } from "../audit/record"
 import type { AuditAction, AuditDetails, AuditRef } from "../audit/shared"
 import { ApiError } from "../http/errors"
@@ -38,6 +50,7 @@ import {
   loadViewer,
   visibleTo,
 } from "./queries"
+import { matchCondition, pageResults, textMatches, type Ranked } from "./search"
 import {
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
@@ -45,6 +58,12 @@ import {
   MAXIMUM_EVENT_LINKS,
   MAXIMUM_EVENTS_PER_QUERY,
   MAXIMUM_EVENTS_RANGE_DAYS,
+  SEARCH_DEFAULT_LIMIT,
+  SEARCH_MAX_LIMIT,
+  SEARCH_MAX_SERIES,
+  SEARCH_QUERY_MAX,
+  SEARCH_SERIES_HORIZON_DAYS,
+  searchTerms,
 } from "./shared"
 import {
   deleteSeries,
@@ -78,6 +97,16 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),
   to: z.iso.datetime({ offset: true }),
+})
+
+const searchQuery = z.object({
+  q: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(SEARCH_MAX_LIMIT)
+    .default(SEARCH_DEFAULT_LIMIT),
 })
 
 const eventBody = z.object({
@@ -191,35 +220,50 @@ function assertCanCreateIn(
 }
 
 /**
- * The holidays of the space's holidays calendar (if it has one) overlapping
- * the window, shaped like stored events: all-day, UTC midnight to the next.
+ * The space's holidays calendar when the viewer's roles reach it (and, for
+ * search, they have not hidden it); null when it does not exist.
  */
-async function holidayEvents(
+async function findHolidaysCalendar(
   organizationId: string,
   viewer: Viewer,
-  window: { startsAt: Date; endsAt: Date }
+  skipHidden = false
 ) {
   const [calendar] = await getDb()
     .select({
       id: calendars.id,
+      name: calendars.name,
       holidayCategories: calendars.holidayCategories,
     })
     .from(calendars)
+    .leftJoin(
+      calendarPreferences,
+      and(
+        eq(calendarPreferences.calendarId, calendars.id),
+        eq(calendarPreferences.userId, viewer.userId)
+      )
+    )
     .where(
       and(
         // Hidden from this viewer's roles: no holidays at all for them.
         visibleTo(organizationId, viewer),
-        eq(calendars.kind, "holidays")
+        eq(calendars.kind, "holidays"),
+        skipHidden ? sql`${calendarPreferences.hidden} is not true` : undefined
       )
     )
     .limit(1)
-  if (!calendar?.holidayCategories) return []
+  return calendar?.holidayCategories ? calendar : null
+}
 
+/** Holidays overlapping the window, shaped like stored events: all-day, UTC midnight to the next. */
+function holidayItems(
+  calendar: NonNullable<Awaited<ReturnType<typeof findHolidaysCalendar>>>,
+  window: { startsAt: Date; endsAt: Date }
+) {
   const { firstDay, endDay } = utcDayWindow(window)
   return brazilHolidaysBetween(
     firstDay,
     endDay,
-    calendar.holidayCategories.filter(isHolidayCategory)
+    (calendar.holidayCategories ?? []).filter(isHolidayCategory)
   ).map((holiday) => {
     const startsAt = new Date(`${holiday.date}T00:00:00.000Z`)
     const endsAt = new Date(startsAt.getTime() + DAY_MS)
@@ -230,6 +274,7 @@ async function holidayEvents(
     })
     return {
       startsAt,
+      endsAt,
       id: holiday.id,
       dto: {
         id: holiday.id,
@@ -248,6 +293,16 @@ async function holidayEvents(
       },
     }
   })
+}
+
+/** The holidays of the space's holidays calendar (if it has one) overlapping the window. */
+async function holidayEvents(
+  organizationId: string,
+  viewer: Viewer,
+  window: { startsAt: Date; endsAt: Date }
+) {
+  const calendar = await findHolidaysCalendar(organizationId, viewer)
+  return calendar ? holidayItems(calendar, window) : []
 }
 
 async function findAuthor(userId: string | null) {
@@ -544,6 +599,203 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       })),
     ].toSorted(byStart)
     return c.json({ events: merged.map(({ dto }) => dto) })
+  })
+
+  .get("/search", queryParams(searchQuery), async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = await loadViewer(c)
+    const { q, limit } = c.req.valid("query")
+    const terms = searchTerms(q)
+    const now = new Date()
+    const nowMs = now.getTime()
+    const horizonMs = SEARCH_SERIES_HORIZON_DAYS * DAY_MS
+    const db = getDb()
+    const masters = alias(events, "masters")
+
+    // Rows of calendars the viewer sees and has not hidden, whose title,
+    // description, links or calendar name hold every term.
+    const matches = and(
+      eq(events.organizationId, organizationId),
+      visibleTo(organizationId, viewer),
+      sql`${calendarPreferences.hidden} is not true`,
+      matchCondition(terms, [
+        events.title,
+        sql`coalesce(${events.description}, '')`,
+        sql`array_to_string(${events.links}, ' ')`,
+        calendars.name,
+      ])
+    )
+
+    // Singles and overrides of one bucket; `limit + 1` makes `hasMore` exact.
+    const singlesOf = (upcoming: boolean) =>
+      db
+        .select({
+          event: eventColumns,
+          calendar: calendarColumns,
+          authorName: users.name,
+          master: {
+            id: masters.id,
+            recurrence: masters.recurrence,
+            timeZone: masters.timeZone,
+            startsAt: masters.startsAt,
+          },
+        })
+        .from(events)
+        .innerJoin(calendars, eq(calendars.id, events.calendarId))
+        .leftJoin(
+          calendarPreferences,
+          and(
+            eq(calendarPreferences.calendarId, calendars.id),
+            eq(calendarPreferences.userId, viewer.userId)
+          )
+        )
+        .leftJoin(users, eq(users.id, events.createdBy))
+        .leftJoin(masters, eq(masters.id, events.seriesId))
+        .where(
+          and(
+            matches,
+            isNull(events.recurrence),
+            upcoming ? gt(events.endsAt, now) : lte(events.endsAt, now)
+          )
+        )
+        .orderBy(
+          upcoming ? asc(events.startsAt) : desc(events.startsAt),
+          asc(events.id)
+        )
+        .limit(limit + 1)
+
+    const [upcomingRows, pastRows, seriesRows, holidaysCalendar] =
+      await Promise.all([
+        singlesOf(true),
+        singlesOf(false),
+        db
+          .select({
+            event: eventColumns,
+            calendar: calendarColumns,
+            authorName: users.name,
+          })
+          .from(events)
+          .innerJoin(calendars, eq(calendars.id, events.calendarId))
+          .leftJoin(
+            calendarPreferences,
+            and(
+              eq(calendarPreferences.calendarId, calendars.id),
+              eq(calendarPreferences.userId, viewer.userId)
+            )
+          )
+          .leftJoin(users, eq(users.id, events.createdBy))
+          .where(
+            and(
+              matches,
+              isNotNull(events.recurrence),
+              // A series over before the horizon has nothing to show.
+              or(
+                isNull(events.recurrenceEndsAt),
+                gt(events.recurrenceEndsAt, new Date(nowMs - horizonMs))
+              )
+            )
+          )
+          // Past the cap, the most recently started series win: they are the
+          // likeliest to have occurrences near now.
+          .orderBy(desc(events.startsAt), asc(events.id))
+          .limit(SEARCH_MAX_SERIES),
+        findHolidaysCalendar(organizationId, viewer, true),
+      ])
+
+    const overridden = await overrideStarts(
+      db,
+      seriesRows.map(({ event }) => event.id)
+    )
+
+    type Dto = ReturnType<typeof toDto>
+    const upcoming: Ranked<Dto>[] = []
+    const past: Ranked<Dto>[] = []
+    const rank = (dto: Dto, startsAt: Date): Ranked<Dto> => ({
+      start: startsAt.getTime(),
+      id: dto.id,
+      item: dto,
+    })
+
+    for (const [rows, bucket] of [
+      [upcomingRows, upcoming],
+      [pastRows, past],
+    ] as const) {
+      for (const { event, calendar, authorName, master } of rows) {
+        const series =
+          master?.recurrence && event.originalStart
+            ? seriesDto(
+                { ...master, recurrence: master.recurrence },
+                event.originalStart,
+                true
+              )
+            : null
+        bucket.push(
+          rank(
+            toDto(event, authorOf(event, authorName), calendar, viewer, series),
+            event.startsAt
+          )
+        )
+      }
+    }
+
+    // Every occurrence is its own result: upcoming ones from now on, past
+    // ones back from now (the last `limit + 1` are the latest).
+    for (const { event, calendar, authorName } of seriesRows) {
+      if (!isMaster(event)) continue
+      const exclude = new Set(overridden.get(event.id))
+      for (const date of event.exdates) exclude.add(date.getTime())
+      const author = authorOf(event, authorName)
+      const input = seriesInputOf(event)
+      const dtoOf = (occurrence: ReturnType<typeof expandSeries>[number]) =>
+        rank(
+          toDto(
+            { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
+            author,
+            calendar,
+            viewer,
+            seriesDto(event, occurrence.occurrence, false)
+          ),
+          occurrence.start
+        )
+      for (const occurrence of expandSeries(
+        input,
+        { from: now, to: new Date(nowMs + horizonMs) },
+        { exclude, limit: limit + 1 }
+      )) {
+        upcoming.push(dtoOf(occurrence))
+      }
+      const pastFrom = new Date(
+        Math.max(event.startsAt.getTime(), nowMs - horizonMs)
+      )
+      const ended = expandSeries(
+        input,
+        { from: pastFrom, to: now },
+        // Daily is the finest rule: at most one a day over the horizon.
+        { exclude, limit: SEARCH_SERIES_HORIZON_DAYS + 2 }
+      ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
+      for (const occurrence of ended.slice(-(limit + 1))) {
+        past.push(dtoOf(occurrence))
+      }
+    }
+
+    if (holidaysCalendar) {
+      const holidays = holidayItems(holidaysCalendar, {
+        startsAt: new Date(nowMs - 365 * DAY_MS),
+        endsAt: new Date(nowMs + 365 * DAY_MS),
+      }).filter((holiday) =>
+        textMatches(terms, holiday.dto.title, holidaysCalendar.name)
+      )
+      for (const holiday of holidays) {
+        const ranked = rank(holiday.dto, holiday.startsAt)
+        if (holiday.endsAt.getTime() > nowMs) upcoming.push(ranked)
+        else past.push(ranked)
+      }
+    }
+
+    const { items, hasMore } = pageResults(upcoming, past, limit)
+    // Series past the cap were never expanded: there may be more.
+    const capped = seriesRows.length >= SEARCH_MAX_SERIES
+    return c.json({ events: items, hasMore: hasMore || capped })
   })
 
   .post("/", jsonBody(createBody), async (c) => {

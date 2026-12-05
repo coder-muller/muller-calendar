@@ -13,11 +13,13 @@ describe("keysForTopics", () => {
       ["space", "s1", "calendars"],
       ["space", "s1", "holidays"],
       ["space", "s1", "event-activity"],
+      ["space", "s1", "event-search"],
       ["space", "s1", "audit"],
     ])
     expect(keysForTopics("s1", ["events"])).toEqual([
       ["space", "s1", "events"],
       ["space", "s1", "export-events"],
+      ["space", "s1", "event-search"],
       ["space", "s1", "event-activity"],
       ["space", "s1", "audit"],
     ])
@@ -25,6 +27,7 @@ describe("keysForTopics", () => {
       ["space", "s1", "current"],
       ["space", "s1", "members"],
       ["space", "s1", "roles"],
+      ["space", "s1", "event-search"],
       ["space", "s1", "event-activity"],
       ["space", "s1", "audit"],
       ["spaces", "mine"],

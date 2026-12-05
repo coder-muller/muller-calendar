@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 
 import { LogoMark } from "@/components/logo"
+import { SearchTrigger } from "@/components/search/search-trigger"
 import { SpaceSwitcher } from "@/components/shell/space-switcher"
 import { UserMenu } from "@/components/shell/user-menu"
 import { siteName } from "@/lib/site"
@@ -48,7 +49,11 @@ export function AppHeader() {
         </Link>
         <HeaderSlash />
         <SpaceSwitcher />
-        <div className="ml-auto flex shrink-0 items-center">
+        {/* The search: a centred pill on a desk, an icon beside the avatar on a phone. */}
+        <div className="flex min-w-0 flex-1 justify-center px-2 max-md:justify-end md:px-4">
+          <SearchTrigger />
+        </div>
+        <div className="flex shrink-0 items-center">
           <UserMenu />
         </div>
       </div>

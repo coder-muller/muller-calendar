@@ -139,6 +139,7 @@ function BlockButton({
       ref={setRef}
       type="button"
       data-event-id={event.id}
+      data-event-key={event.id}
       data-active={active || undefined}
       data-dragging={dnd?.isDragging || undefined}
       aria-label={`${title}, ${formatTime(event.start)} a ${formatTime(event.end)}, ${event.calendar.name}${event.series ? ", repete" : ""}`}

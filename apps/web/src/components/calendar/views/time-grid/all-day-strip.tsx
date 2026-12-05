@@ -255,6 +255,7 @@ const LaneBar = memo(function LaneBar({
         aria-label={`${title}, ${event.calendar.name}${event.series ? ", repete" : ""}`}
         aria-haspopup="dialog"
         data-event-peek-anchor=""
+        data-event-key={event.id}
         onClick={(e) => onOpen(event, e.currentTarget)}
         onKeyDown={onKeyDown}
         className={cn(

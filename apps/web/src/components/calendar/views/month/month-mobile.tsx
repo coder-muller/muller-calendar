@@ -298,6 +298,7 @@ function AgendaRow({
       type="button"
       aria-haspopup="dialog"
       data-event-peek-anchor=""
+      data-event-key={item.event?.id}
       data-drag={isDragging ? "" : undefined}
       onClick={(e) => {
         if (activeItemId !== null || recentlyDragged()) {
