@@ -117,9 +117,34 @@ function ScopeChoices({
   const copy = COPY[action]
   const name = useId()
   const [chosen, setChosen] = useState<SeriesScope | undefined>(allowed[0])
+  const form = useRef<HTMLFormElement>(null)
+
+  // Deleting: Delete again confirms the scope in view (the keys asked for
+  // it). Native listener, so every control of the dialog is covered.
+  useEffect(() => {
+    const element = form.current
+    if (action !== "delete" || !chosen || !element) return undefined
+    const scope = chosen
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Delete" && event.key !== "Backspace") return
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.shiftKey) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest("input:not([type=radio]), textarea")
+      ) {
+        return
+      }
+      event.preventDefault()
+      onResolve(scope)
+    }
+    element.addEventListener("keydown", onKeyDown)
+    return () => element.removeEventListener("keydown", onKeyDown)
+  }, [action, chosen, onResolve])
 
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
