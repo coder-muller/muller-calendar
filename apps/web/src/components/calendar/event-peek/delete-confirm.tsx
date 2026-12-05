@@ -46,11 +46,12 @@ export function DeleteConfirm({
         size="sm"
         initialFocus={cancelRef}
         onKeyDown={(keyEvent) => {
-          if (keyEvent.repeat || !current) return
+          // Only while asked: the old event stays mounted during the exit.
+          if (keyEvent.repeat || !event) return
           if (keyEvent.metaKey || keyEvent.ctrlKey || keyEvent.altKey) return
           if (keyEvent.key === "Delete" || keyEvent.key === "Backspace") {
             keyEvent.preventDefault()
-            onConfirm(current)
+            onConfirm(event)
           }
         }}
       >
@@ -73,7 +74,7 @@ export function DeleteConfirm({
             size="lg"
             className="h-11 w-full rounded-lg px-4 sm:h-10"
             aria-keyshortcuts="Delete Backspace"
-            onClick={() => current && onConfirm(current)}
+            onClick={() => event && onConfirm(event)}
           >
             Excluir
             <Kbd className="ml-1.5 border-destructive/25 bg-transparent text-destructive/80">

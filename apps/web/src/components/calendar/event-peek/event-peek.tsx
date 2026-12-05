@@ -53,7 +53,7 @@ function handleKeyDown(
   peek: { canDelete: boolean; meetingUrl: string | undefined },
   actions: { onEdit: () => void; onDelete: () => void }
 ) {
-  if (event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   const target = event.target
   if (!(target instanceof Element)) return
   if (target.closest("input, textarea, [contenteditable='true']")) return
@@ -146,8 +146,13 @@ export function EventPeek({
     />
   ) : null
 
-  // Handing off to the dialog or the sheet: focus must not go back to the event.
-  const finalFocus = () => (handoffRef.current ? false : (peek?.anchor ?? true))
+  // Focus goes back to the event only after a key: handing off to the dialog
+  // or the sheet, or a click elsewhere, must not leave it on the event (where
+  // a later Delete would target it).
+  const finalFocus = (closeType: string) =>
+    handoffRef.current || closeType !== "keyboard"
+      ? false
+      : (peek?.anchor ?? true)
 
   return (
     <>

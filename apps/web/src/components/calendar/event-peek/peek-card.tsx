@@ -21,6 +21,7 @@ import { describeEventStatus } from "@/lib/calendar/event-status"
 import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { VisibleEvent } from "@/lib/calendar/types"
+import { toast } from "@/lib/toast"
 
 /** Marks the rows the arrow keys walk through. */
 export const ACTION_ATTR = "data-peek-action"
@@ -29,7 +30,7 @@ export const ACTION_ATTR = "data-peek-action"
 const MAX_OTHER_LINKS = 2
 
 const COPIED_MS = 1600
-const STATUS_REFRESH_MS = 30_000
+const STATUS_REFRESH_MS = 15_000
 
 type Command = {
   id: string
@@ -45,7 +46,7 @@ function openLink(url: string) {
   window.open(url, "_blank", "noopener,noreferrer")
 }
 
-/** "Começa em 15 min" and friends, refreshed every 30 s while the card is open. */
+/** "Começa em 15 min" and friends, refreshed every 15 s while the card is open. */
 function useEventStatus(event: VisibleEvent, active: boolean) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -105,8 +106,15 @@ export function PeekCard({
     .slice(0, MAX_OTHER_LINKS)
     .map((url) => ({ url, label: describeLink(url).label }))
 
-  function copyMeeting(url: string) {
-    void navigator.clipboard?.writeText(url)
+  async function copyMeeting(url: string) {
+    // "Link copiado" only once the browser said so.
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard")
+      await navigator.clipboard.writeText(url)
+    } catch {
+      toast.error("Não foi possível copiar o link.")
+      return
+    }
     setCopy((current) => ({ copied: true, count: current.count + 1 }))
   }
 
@@ -124,7 +132,7 @@ export function PeekCard({
       id: "copy",
       label: copied ? "Link copiado" : "Copiar link da reunião",
       icon: copied ? <IconCheck /> : <IconCopy />,
-      run: () => copyMeeting(meeting.url),
+      run: () => void copyMeeting(meeting.url),
     })
   }
   for (const link of otherLinks) {
@@ -172,10 +180,20 @@ export function PeekCard({
             {event.calendar.name}
           </span>
           {isPrivate ? (
-            <IconLock aria-label="Só eu" className="size-3 shrink-0" />
+            <IconLock
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an svg icon, not an <img>
+              role="img"
+              aria-label="Só eu"
+              className="size-3 shrink-0"
+            />
           ) : null}
           {rule ? (
-            <IconRepeat aria-label="Repete" className="size-3 shrink-0" />
+            <IconRepeat
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an svg icon, not an <img>
+              role="img"
+              aria-label="Repete"
+              className="size-3 shrink-0"
+            />
           ) : null}
         </p>
         <h2

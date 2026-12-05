@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "api/calendar-shared"
 
 import {
@@ -51,12 +52,14 @@ import {
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
 import { NO_WRITABLE_CALENDAR } from "@/components/calendar/event-sheet/use-can-create-event"
 import { useCalendars } from "@/lib/calendar/queries"
+import { queryKeys } from "@/lib/query-keys"
+import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import {
   useDeleteRunner,
   type DeleteUndo,
 } from "@/components/calendar/event-sheet/use-delete-flow"
 import { useRestoreEvent, useUpdateEvent } from "@/lib/calendar/mutations"
-import type { VisibleEvent } from "@/lib/calendar/types"
+import type { CalendarEvent, VisibleEvent } from "@/lib/calendar/types"
 import { apiErrorMessage, isApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
@@ -132,8 +135,26 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
   )
 }
 
+/** The newest copy of an event in any cached window of the space. */
+function findCachedEvent(
+  queryClient: QueryClient,
+  spaceId: string | null,
+  id: string
+): CalendarEvent | undefined {
+  const lists = queryClient.getQueriesData<CalendarEvent[]>({
+    queryKey: queryKeys.events(spaceId),
+  })
+  for (const [, list] of lists) {
+    const found = list?.find((event) => event.id === id)
+    if (found) return found
+  }
+  return undefined
+}
+
 export function EventSheetProvider({ children }: { children: ReactNode }) {
   const calendars = useCalendars()
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
   const { mutateAsync: restoreEvent } = useRestoreEvent()
   const { mutateAsync: updateEvent } = useUpdateEvent()
 
@@ -172,6 +193,9 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   // back to the event as it closes.
   const handoffRef = useRef(false)
   const keyRef = useRef(0)
+  // A deletion is being asked or run: another request waits for it, so a
+  // second press never replaces the dialog the first one opened.
+  const deletingRef = useRef(false)
   // Whether the form has unsaved edits: a ref, because it changes on every
   // keystroke and nothing on screen depends on it.
   const dirtyRef = useRef(false)
@@ -356,14 +380,21 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   const deleteNow = useCallback(
     async (event: VisibleEvent, from: PeekState | null) => {
-      if ((await runDeleteRef.current(event)) === "cancelled") reopenPeek(from)
+      try {
+        if ((await runDeleteRef.current(event)) === "cancelled") {
+          reopenPeek(from)
+        }
+      } finally {
+        deletingRef.current = false
+      }
     },
     [reopenPeek]
   )
 
   const requestDelete = useCallback(
     (event: VisibleEvent) => {
-      if (!event.canDelete) return
+      if (!event.canDelete || deletingRef.current) return
+      deletingRef.current = true
       const current = peekRef.current
       const from = current?.open ? current : null
       closePeek(true)
@@ -391,6 +422,40 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   // The card's event is "selected" too, when no sheet event is.
   const peekId = peek?.open ? peek.event.id : null
+
+  // The open card follows the cache: another copy of its event replaces the
+  // one it opened with, and an event gone from every window (deleted or its
+  // calendar hidden) closes it.
+  useEffect(() => {
+    if (peekId === null || !calendars.data) return undefined
+    const byId = new Map(calendars.data.map((item) => [item.id, item]))
+    let last: {
+      raw: CalendarEvent
+      calendar: VisibleEvent["calendar"]
+    } | null = null
+    const sync = () => {
+      const raw = findCachedEvent(queryClient, spaceId, peekId)
+      const calendar = raw ? byId.get(raw.calendarId) : undefined
+      if (!raw || !calendar || calendar.hidden) {
+        closePeek(false)
+        return
+      }
+      if (last?.raw === raw && last.calendar === calendar) return
+      last = { raw, calendar }
+      setPeek((current) =>
+        current?.event.id === peekId
+          ? { ...current, event: { ...raw, calendar } }
+          : current
+      )
+    }
+    sync()
+    return queryClient.getQueryCache().subscribe((cacheEvent) => {
+      const key = cacheEvent.query.queryKey
+      if (key[0] === "space" && key[1] === spaceId && key[2] === "events") {
+        sync()
+      }
+    })
+  }, [peekId, calendars.data, queryClient, spaceId, closePeek])
   const merged = useMemo<Live>(
     () => ({
       draft: live.draft,
@@ -425,6 +490,8 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       <DeleteConfirm
         event={confirm?.event ?? null}
         onCancel={() => {
+          if (!confirm) return
+          deletingRef.current = false
           const from = confirm?.from ?? null
           setConfirm(null)
           reopenPeek(from)
