@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 import {
   IconDownload,
@@ -148,7 +148,14 @@ function ExportRow() {
  * phone: the same content in the drawer.
  */
 export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
-  const { open, isMobile } = useSidebar()
+  const { open, isMobile, openMobile } = useSidebar()
+  const { cancelPendingOpen } = useExportActions()
+
+  // The drawer coming back before the panel's delayed opening: two modal
+  // drawers must not overlap, so the panel stays closed.
+  useEffect(() => {
+    if (openMobile) cancelPendingOpen()
+  }, [openMobile, cancelPendingOpen])
 
   return (
     <Sidebar className={HEADER_OFFSET}>

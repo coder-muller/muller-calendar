@@ -18,6 +18,8 @@ type ExportActions = {
    * `delayMs` to leave, so two modal drawers never overlap.
    */
   openPanelAfter: (delayMs: number) => void
+  /** Drops an `openPanelAfter` that has not fired yet. */
+  cancelPendingOpen: () => void
 }
 
 /**
@@ -54,6 +56,7 @@ export function ExportPanelProvider({ children }: { children: ReactNode }) {
         cancelPending()
         timer.current = window.setTimeout(() => setOpen(true), delayMs)
       },
+      cancelPendingOpen: cancelPending,
     }),
     [cancelPending]
   )

@@ -6,12 +6,30 @@ import {
 
 const MAXIMUM_SLUG_LENGTH = 40
 
+/** Letters NFD does not decompose into a base letter and a mark. */
+const TRANSLITERATIONS: Record<string, string> = {
+  ß: "ss",
+  æ: "ae",
+  Æ: "AE",
+  œ: "oe",
+  Œ: "OE",
+  ø: "o",
+  Ø: "O",
+  ł: "l",
+  Ł: "L",
+  đ: "d",
+  Đ: "D",
+  þ: "th",
+  Þ: "TH",
+}
+
 /**
  * "Família Müller" becomes "familia-muller": ASCII only, so the name is safe
  * in any file system, e-mail attachment or download header.
  */
 function slugify(text: string): string {
   return text
+    .replace(/[ßæœøłđþ]/gi, (letter) => TRANSLITERATIONS[letter] ?? letter)
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()

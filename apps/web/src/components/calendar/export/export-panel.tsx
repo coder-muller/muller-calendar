@@ -165,7 +165,21 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
   const calendarIds = useMemo(() => chosen.map((item) => item.id), [chosen])
   const chosenSet = useMemo(() => new Set(calendarIds), [calendarIds])
 
-  const data = useExportData({ open, period, calendarIds })
+  const holidayCalendarIds = useMemo(
+    () =>
+      new Set(
+        calendars
+          .filter((calendar) => calendar.kind === "holidays")
+          .map((calendar) => calendar.id)
+      ),
+    [calendars]
+  )
+  const data = useExportData({
+    open,
+    period,
+    calendarIds,
+    holidayCalendarIds,
+  })
 
   // Warm the renderer while the person is still choosing.
   const { format } = preferences
@@ -198,6 +212,10 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
 
   async function handleExport() {
     if (busyRef.current) return
+    if (calendarsQuery.isError) {
+      void calendarsQuery.refetch()
+      return
+    }
     if (data.error) {
       data.refetch()
       return
@@ -217,7 +235,7 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
       )
       if (signal.aborted) return
 
-      const spaceName = space.data?.space.name ?? "Agenda"
+      const spaceName = space.data?.space.name ?? ""
       const options: ExportOptions = { ...preferences, period, calendarIds }
       const doc = buildExportDocument({
         events: data.events,
@@ -266,27 +284,31 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
       </>
     )
 
+  const calendarsError = calendarsQuery.isError
   const note =
     check !== "ok"
       ? "Revise o período para exportar."
-      : data.error
-        ? "Não foi possível carregar os eventos. Tente de novo."
-        : data.truncated
-          ? "Período com eventos demais: escolha um menor para não perder nenhum."
-          : empty && !emptyAllowed
-            ? "Nenhum evento nesse período."
-            : undefined
+      : calendarsError
+        ? "Não foi possível carregar os calendários. Tente de novo."
+        : data.error
+          ? "Não foi possível carregar os eventos. Tente de novo."
+          : data.truncated
+            ? "Período com eventos demais: escolha um menor para não perder nenhum."
+            : empty && !emptyAllowed
+              ? "Nenhum evento nesse período."
+              : undefined
 
   // Calendars still loading: nothing to export yet, and no "Todos" to claim.
   const calendarsLoading = calendarsQuery.isPending
+  const retrying = calendarsError || data.error
   // Real `disabled` only when there is nothing valid to export; a count on its
   // way is `pending` (muted, click ignored) so the button does not blink.
   const disabled =
     check !== "ok" ||
     calendarsLoading ||
-    calendarIds.length === 0 ||
-    (!data.error && empty && !emptyAllowed)
-  const pending = !disabled && !data.error && !data.ready
+    (!calendarsError && calendarIds.length === 0) ||
+    (!retrying && empty && !emptyAllowed)
+  const pending = !disabled && !retrying && !data.ready
 
   const pages: Record<string, ExportSheetPage> = {
     period: {
@@ -375,7 +397,7 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
           label={exportLabel({
             count,
             format: EXPORT_FORMAT_COPY[format].label,
-            error: data.error,
+            error: retrying,
             emptyAllowed,
             truncated: data.truncated,
           })}

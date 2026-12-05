@@ -203,11 +203,19 @@ export function ExportSheet({
     onOpenChange(next)
   }
 
+  // Opening lands on the format (the first choice, and what the arrow keys
+  // then change), not on the corner "Fechar".
+  const panesRef = useRef<HTMLDivElement>(null)
+  const initialFocus = () =>
+    panesRef.current?.querySelector<HTMLElement>(
+      'fieldset input[type="radio"]:checked'
+    ) ?? true
+
   const Title = mobile ? DrawerTitle : SheetTitle
   const Description = mobile ? DrawerDescription : SheetDescription
 
   const panes = (
-    <div className="relative min-h-0 flex-1 overflow-hidden">
+    <div ref={panesRef} className="relative min-h-0 flex-1 overflow-hidden">
       <div
         inert={onSub}
         onFocusCapture={(event) => {
@@ -287,7 +295,7 @@ export function ExportSheet({
         }}
         showSwipeHandle
       >
-        <DrawerContent className={PHONE_DRAWER}>
+        <DrawerContent className={PHONE_DRAWER} initialFocus={initialFocus}>
           <CloseButton mobile />
           {panes}
         </DrawerContent>
@@ -307,6 +315,7 @@ export function ExportSheet({
         showCloseButton={false}
         overlayClassName={LIGHT_VEIL}
         className={DESKTOP_SHEET}
+        initialFocus={initialFocus}
       >
         <CloseButton mobile={false} />
         {panes}

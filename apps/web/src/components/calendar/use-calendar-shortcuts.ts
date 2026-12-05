@@ -34,10 +34,15 @@ function isTyping(target: EventTarget | null): boolean {
 const ARROW_OWNERS =
   'input[type="radio"], input[type="range"], [role="menu"], [role="listbox"], [role="slider"], [role="tablist"]'
 
-/** A sheet, dialog or the phone drawer is open: the page behind is inert. */
+/**
+ * A sheet, dialog, the phone drawer, a menu or a listbox is open: the page
+ * behind is inert, and a menu's typeahead owns the letters.
+ */
 function isOverlayOpen(): boolean {
   return (
-    document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
+    document.querySelector(
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+    ) !== null
   )
 }
 

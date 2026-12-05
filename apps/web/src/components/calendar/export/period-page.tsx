@@ -130,9 +130,12 @@ export function PeriodPage({
             value={from}
             span={span}
             onSelect={(day) => {
-              // Past "Até": it comes along to the same day.
+              // Past "Até": it comes along to the same day; more than a year
+              // before it: "Até" is pulled in to the limit.
               const key = toDateKey(day)
-              onDays({ from: key, to: period.to < key ? key : period.to })
+              const last = lastAllowedDay(key)
+              const end = period.to < key ? key : period.to
+              onDays({ from: key, to: end > last ? last : end })
             }}
           />
           <DateRow

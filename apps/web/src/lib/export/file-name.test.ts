@@ -76,4 +76,13 @@ describe("exportFileName", () => {
       exportFileName({ spaceName: "🎉🎉", period: day, format: "docx" })
     ).toBe("agenda-2026-12-05.docx")
   })
+
+  test("letters NFD does not decompose are transliterated", () => {
+    expect(nameOf("Straße")).toBe("agenda-strasse-2026-12-05.pdf")
+    expect(nameOf("Łódź")).toBe("agenda-lodz-2026-12-05.pdf")
+    expect(nameOf("Ørsted")).toBe("agenda-orsted-2026-12-05.pdf")
+    expect(nameOf("Đàm Æon Œuvre Þor")).toBe(
+      "agenda-dam-aeon-oeuvre-thor-2026-12-05.pdf"
+    )
+  })
 })
