@@ -26,7 +26,8 @@ const DEFAULT_START_MINUTES = 9 * 60
 export function useNewEvent(
   view: CalendarView,
   anchor: Date,
-  compact: boolean
+  compact: boolean,
+  count?: number
 ) {
   const { openCreate } = useEventSheetActions()
   const today = useToday()
@@ -39,12 +40,12 @@ export function useNewEvent(
       toast(NO_WRITABLE_CALENDAR, { id: "no-writable-calendar" })
       return
     }
-    const { start, end } = visibleRange(view, anchor, { compact })
+    const { start, end } = visibleRange(view, anchor, { compact, count })
     if (today >= start && today < end) {
       openCreate()
       return
     }
     const from = atMinutes(anchor, DEFAULT_START_MINUTES)
     openCreate({ start: from, end: addMinutes(from, 60), allDay: false })
-  }, [openCreate, canCreate, today, view, anchor, compact])
+  }, [openCreate, canCreate, today, view, anchor, compact, count])
 }

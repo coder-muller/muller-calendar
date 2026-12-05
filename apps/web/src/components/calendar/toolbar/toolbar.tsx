@@ -20,8 +20,11 @@ import {
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import {
+  clampCount,
   formatToolbarRange,
   formatToolbarTitle,
+  isRangeView,
+  spanLabel,
   type CalendarView,
 } from "@/lib/calendar/dates"
 
@@ -68,6 +71,30 @@ const COMPACT_VIEW_OPTIONS = [
   viewOption("week", "3 dias", "3 dias", "S"),
   VIEW_OPTIONS[2],
 ] as const
+
+/**
+ * The fourth segment, there only while a custom period is on screen: "5 dias"
+ * or "3 semanas" (a short "5 d" / "3 sem" on a tablet's narrow toolbar). It
+ * is always the chosen one, so it has no shortcut; D / S / M leave it.
+ */
+function periodOption(
+  view: "days" | "weeks",
+  count: number | undefined
+): SegmentOption<CalendarView> {
+  const full = spanLabel(view, count)
+  const short = `${clampCount(view, count ?? 0)} ${view === "days" ? "d" : "sem"}`
+  return {
+    value: view,
+    name: full,
+    transient: true,
+    label: (
+      <>
+        <span className="md:@max-3xl:hidden">{full}</span>
+        <span className="hidden md:@max-3xl:inline">{short}</span>
+      </>
+    ),
+  }
+}
 
 /**
  * Phone: opens the drawer. Desktop: shows the sidebar again once it is
@@ -209,10 +236,15 @@ function NewEventFab({
  * queries), since an open sidebar takes 264px from the same screen.
  */
 export function Toolbar({ nav }: { nav: CalendarNav }) {
-  const { view, anchor, direction, compact, setView, goToday, go } = nav
+  const { view, anchor, direction, compact, count, setView, goToday, go } = nav
   const today = useToday()
-  const newEvent = useNewEvent(view, anchor, compact)
+  const newEvent = useNewEvent(view, anchor, compact, count)
   const canCreate = useCanCreateEvent()
+
+  const viewOptions = [
+    ...(compact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS),
+    ...(isRangeView(view) ? [periodOption(view, count)] : []),
+  ]
 
   return (
     <>
@@ -222,21 +254,22 @@ export function Toolbar({ nav }: { nav: CalendarNav }) {
           <DateTile today={today} onClick={goToday} />
           <div className="min-w-0 flex-1 md:px-1">
             <ToolbarTitle
-              title={formatToolbarTitle(view, anchor)}
-              range={formatToolbarRange(view, anchor, { compact })}
+              title={formatToolbarTitle(view, anchor, { compact, count })}
+              range={formatToolbarRange(view, anchor, { compact, count })}
               direction={direction}
             />
           </div>
           <PeriodNav
             view={view}
             compact={compact}
+            count={count}
             onPrevious={() => go(-1)}
             onToday={goToday}
             onNext={() => go(1)}
           />
           <SegmentedControl
             value={view}
-            options={compact ? COMPACT_VIEW_OPTIONS : VIEW_OPTIONS}
+            options={viewOptions}
             onChange={setView}
             aria-label="Visualização"
             className="h-11 max-md:w-full max-md:basis-full"

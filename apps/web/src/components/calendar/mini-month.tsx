@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import type { KeyboardEvent, ReactNode } from "react"
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 import {
   IconChevronDown,
@@ -10,13 +10,28 @@ import {
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  announceRange,
+  bandsFor,
+  chipParts,
+  containedIn,
+  dayFromElement,
+  extendKeyboardRange,
+  keyboardTarget,
+  plainSelection,
+  rangeKey,
+  shortSpan,
+  type ResolvedBand,
+} from "@/components/calendar/mini-month-range"
 import { useToday } from "@/components/calendar/use-calendar-nav"
+import { useRangeSelection } from "@/components/calendar/use-range-selection"
 import {
   addDays,
   addMonths,
   formatDayLong,
   isSameDay,
   isSameMonth,
+  parseDateKey,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -86,15 +101,25 @@ function monthIndex(date: Date): number {
   return date.getFullYear() * 12 + date.getMonth()
 }
 
-/** Where the arrow keys go, in days; the rest are handled apart. */
-const ARROW_STEPS: Record<string, number> = {
-  ArrowLeft: -1,
-  ArrowRight: 1,
-  ArrowUp: -7,
-  ArrowDown: 7,
+/**
+ * The selection readout that takes the month title's place while a period is
+ * chosen: an ink pill with the count ("5 dias", the number in mono so it does
+ * not jitter as it counts), then the span in muted text, which truncates.
+ */
+function Readout({ band }: { band: ResolvedBand }) {
+  const { count, unit } = chipParts(band.label)
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="inline-flex h-6 shrink-0 items-center gap-[0.3em] rounded-full bg-primary px-2.5 text-xs font-medium whitespace-nowrap text-primary-foreground">
+        <span className="font-mono tabular-nums">{count}</span>
+        {unit ? <span>{unit}</span> : null}
+      </span>
+      <span className="truncate text-xs text-muted-foreground">
+        {shortSpan(band.start, addDays(band.end, -1))}
+      </span>
+    </div>
+  )
 }
-
-type Band = { start: boolean; end: boolean } | null
 
 /**
  * A month to jump around in. `highlightRange` (end exclusive) is drawn as a
@@ -106,12 +131,22 @@ type Band = { start: boolean; end: boolean } | null
  * Keyboard: one tab stop (the selected day, else today, else the 1st); the
  * arrows move by day and week across month edges, Home/End go to the row's
  * ends, PageUp/PageDown change the month, Enter or Space selects.
+ *
+ * With `onSelectRange` a period can be chosen too: drag across days (mouse,
+ * pen, or a long press and drag on touch), Shift+click, or Shift+Arrows then
+ * Enter. While it is chosen the band follows the pointer 1:1 (no transition:
+ * it is direct manipulation), the band's two ends are ink circles and the
+ * month title gives way to a readout of the period. Without it the month behaves exactly as a
+ * plain picker.
  */
 export function MiniMonth({
   month,
   onMonthChange,
   selected,
   onSelect,
+  onSelectRange,
+  resolveRange,
+  previewRange,
   highlightRange,
   markedDays,
   headerEnd,
@@ -123,6 +158,15 @@ export function MiniMonth({
   onMonthChange: (month: Date) => void
   selected?: Date
   onSelect: (day: Date) => void
+  /** Turns on choosing a period. Inclusive days, in any order. */
+  onSelectRange?: (from: Date, to: Date) => void
+  /**
+   * The band to draw while a period is chosen (already snapped, `end`
+   * exclusive) and its name ("5 dias"). Without it the days dragged over are it.
+   */
+  resolveRange?: (from: Date, to: Date) => ResolvedBand
+  /** What a click on `day` would show: a faint band while hovering it. */
+  previewRange?: (day: Date) => { start: Date; end: Date } | undefined
   /** `end` is exclusive, like every range in the calendar. */
   highlightRange?: { start: Date; end: Date }
   /** `toDateKey()` of the days that have events. */
@@ -187,23 +231,90 @@ export function MiniMonth({
     gridRef.current?.querySelector<HTMLElement>(`[data-day="${key}"]`)?.focus()
   })
 
-  function inRange(day: Date): boolean {
-    return (
-      highlightRange !== undefined &&
-      day >= highlightRange.start &&
-      day < highlightRange.end
-    )
+  // Choosing a period. The state lives in the hook; here it is only drawn.
+  const rangeEnabled = onSelectRange !== undefined
+  const resolve = (from: Date, to: Date): ResolvedBand =>
+    resolveRange ? resolveRange(from, to) : plainSelection(from, to)
+
+  // The period just chosen stays drawn until the new highlight arrives (the
+  // route takes a moment), so the band never flashes back to the old one.
+  const [held, setHeld] = useState<{
+    start: Date
+    end: Date
+    base: string
+    said: string
+  } | null>(null)
+  if (held && rangeKey(highlightRange) !== held.base) setHeld(null)
+  useEffect(() => {
+    if (!held) return undefined
+    const timer = window.setTimeout(() => setHeld(null), 900)
+    return () => window.clearTimeout(timer)
+  }, [held])
+
+  const range = useRangeSelection({
+    gridRef,
+    enabled: rangeEnabled,
+    onCommit: (from, to, source) => {
+      const band = resolve(from, to)
+      setHeld({
+        start: band.start,
+        end: band.end,
+        base: rangeKey(highlightRange),
+        // A pointer drag is watched by eye; the others are announced once.
+        said: source === "pointer" ? "" : announceRange(band),
+      })
+      onSelectRange?.(from, to)
+    },
+  })
+  const selection = range.selection
+  const resolved = selection
+    ? resolve(selection.origin, selection.current)
+    : null
+
+  // Hover preview: the period a click here would show, only for a mouse.
+  const [hoverKey, setHoverKey] = useState<string | null>(null)
+  const hoverDay = hoverKey ? parseDateKey(hoverKey) : null
+  const previewing = previewRange !== undefined && !picker && !selection
+
+  function onGridPointerMove(event: PointerEvent<HTMLDivElement>) {
+    range.gridProps.onPointerMove(event)
+    if (!previewing || event.pointerType !== "mouse") return
+    const grid = gridRef.current
+    const day = grid ? dayFromElement(event.target, containedIn(grid)) : null
+    setHoverKey(day ? toDateKey(day) : null)
   }
 
-  function bandOf(day: Date, index: number): Band {
-    if (!inRange(day)) return null
-    const previous = days[index - 1]
-    const next = days[index + 1]
-    return {
-      start: day.getDay() === 0 || !previous || !inRange(previous),
-      end: day.getDay() === 6 || !next || !inRange(next),
-    }
+  // The header swap: the one leaving is gone (80ms) before the one arriving
+  // (120ms) starts, 60ms in, so it reads as one swap and not a double image.
+  // A swap the keyboard started (or is ending) does not animate at all.
+  const [lastSource, setLastSource] = useState<string | null>(null)
+  if (selection && selection.source !== lastSource) {
+    setLastSource(selection.source)
   }
+  const byKeyboard = (selection?.source ?? lastSource) === "keyboard"
+  const swapOut = byKeyboard ? 0 : 0.08
+  const swapIn = byKeyboard ? 0 : 0.12
+  const swapDelay = byKeyboard ? 0 : 0.06
+
+  // What assistive tech hears: the keyboard every step; a long press once when
+  // it starts and once when it commits (not every cell the finger crosses).
+  const liveText = selection
+    ? selection.source === "keyboard" && resolved
+      ? announceRange(resolved)
+      : selection.source === "touch"
+        ? announceRange(resolve(selection.origin, selection.origin))
+        : ""
+    : (held?.said ?? "")
+
+  const selectionBands = bandsFor(days, resolved ?? undefined)
+  const highlightBands = bandsFor(
+    days,
+    selection ? undefined : (held ?? highlightRange)
+  )
+  const previewBands = bandsFor(
+    days,
+    previewing && hoverDay ? previewRange(hoverDay) : undefined
+  )
 
   function moveTo(target: Date) {
     const key = toDateKey(target)
@@ -219,13 +330,39 @@ export function MiniMonth({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, day: Date) {
-    const step = ARROW_STEPS[event.key]
-    if (step !== undefined) {
-      moveTo(addDays(day, step))
-    } else if (event.key === "Home") {
-      moveTo(addDays(day, -day.getDay()))
-    } else if (event.key === "End") {
-      moveTo(addDays(day, 6 - day.getDay()))
+    if (rangeEnabled) {
+      // A period growing from the keyboard: Enter or Space takes it.
+      if (
+        (event.key === "Enter" || event.key === " ") &&
+        range.commitKeyboard()
+      ) {
+        // Space also comes up as a click, which must not pick the one day.
+        range.guardClick()
+        event.preventDefault()
+        return
+      }
+      if (event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        const next = extendKeyboardRange(
+          selection?.source === "keyboard" ? selection : null,
+          day,
+          event.key
+        )
+        if (next) {
+          range.extend(next.origin, next.current)
+          moveTo(next.current)
+          event.preventDefault()
+          return
+        }
+      }
+      // A plain move ends a pending period.
+      if (selection?.source === "keyboard" && keyboardTarget(event.key, day)) {
+        range.cancel()
+      }
+    }
+
+    const target = keyboardTarget(event.key, day)
+    if (target) {
+      moveTo(target)
     } else if (event.key === "PageUp" || event.key === "PageDown") {
       moveTo(addMonths(day, event.key === "PageUp" ? -1 : 1))
     } else {
@@ -236,7 +373,10 @@ export function MiniMonth({
   }
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div
+      data-selecting={selection ? "" : undefined}
+      className={cn("group/mini flex flex-col gap-2", className)}
+    >
       {picker ? (
         <div className="flex items-center justify-between">
           <Button
@@ -287,39 +427,93 @@ export function MiniMonth({
           </Button>
         </div>
       ) : (
-        <div
-          className={cn(
-            "flex items-center justify-between pl-2",
-            headerEnd && "md:h-11"
-          )}
-        >
-          <h2
-            aria-live="polite"
-            className="font-display text-sm font-semibold tracking-tight"
-          >
-            {monthLabel(first)}
-          </h2>
-          <div className="flex items-center">
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label="Mês anterior"
-              onClick={() => onMonthChange(addMonths(first, -1))}
-              className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+        <div className={cn("flex items-center pl-2", headerEnd && "md:h-11")}>
+          {/* Title and ‹ › share one area, always as tall as the buttons, so
+              nothing in the header moves. While a period is chosen the readout
+              covers all of it: the arrows are no use mid-drag, so they fade
+              out with the title and the readout gets the whole width. */}
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <div className="relative h-9 min-w-0 flex-1 md:h-7">
+              <AnimatePresence initial={false}>
+                {resolved ? null : (
+                  <m.h2
+                    key="title"
+                    aria-live="polite"
+                    initial={{ opacity: 0, y: reduce ? 0 : -3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{
+                      opacity: 0,
+                      transition: { duration: swapOut, ease: EASE_OUT_STRONG },
+                    }}
+                    transition={{
+                      duration: swapIn,
+                      delay: swapDelay,
+                      ease: EASE_OUT_STRONG,
+                    }}
+                    className="absolute inset-0 flex items-center truncate font-display text-sm font-semibold tracking-tight"
+                  >
+                    {monthLabel(first)}
+                  </m.h2>
+                )}
+              </AnimatePresence>
+            </div>
+            <m.div
+              inert={resolved !== null}
+              aria-hidden={resolved !== null ? true : undefined}
+              initial={false}
+              animate={{ opacity: resolved ? 0 : 1 }}
+              transition={{
+                duration: resolved ? swapOut : swapIn,
+                delay: resolved ? 0 : swapDelay,
+                ease: EASE_OUT_STRONG,
+              }}
+              className={cn(
+                "flex items-center",
+                resolved && "pointer-events-none"
+              )}
             >
-              <IconChevronLeft aria-hidden className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label="Próximo mês"
-              onClick={() => onMonthChange(addMonths(first, 1))}
-              className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
-            >
-              <IconChevronRight aria-hidden className="size-4" />
-            </Button>
-            {headerEnd}
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label="Mês anterior"
+                onClick={() => onMonthChange(addMonths(first, -1))}
+                className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+              >
+                <IconChevronLeft aria-hidden className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label="Próximo mês"
+                onClick={() => onMonthChange(addMonths(first, 1))}
+                className="size-9 rounded-lg px-0 text-muted-foreground hover:text-foreground md:size-7"
+              >
+                <IconChevronRight aria-hidden className="size-4" />
+              </Button>
+            </m.div>
+            <AnimatePresence initial={false}>
+              {resolved ? (
+                <m.div
+                  key="readout"
+                  initial={{ opacity: 0, y: reduce ? 0 : 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{
+                    opacity: 0,
+                    transition: { duration: swapOut, ease: EASE_OUT_STRONG },
+                  }}
+                  transition={{
+                    duration: swapIn,
+                    delay: swapDelay,
+                    ease: EASE_OUT_STRONG,
+                  }}
+                  className="absolute inset-0 flex items-center"
+                >
+                  <Readout band={resolved} />
+                </m.div>
+              ) : null}
+            </AnimatePresence>
           </div>
+          {headerEnd}
         </div>
       )}
 
@@ -334,8 +528,31 @@ export function MiniMonth({
         ))}
       </div>
 
-      {/* Clips the slide, with room for the focus rings. */}
-      <div ref={gridRef} className="relative -mx-1 -mt-2 overflow-x-clip px-1">
+      {/* Clips the slide, with room for the focus rings. No text selection or
+          iOS callout here: a long press is a gesture, not a request to copy.
+          The phone drawer (Base UI) listens to every touchmove on the
+          document in the capture phase and stops it when the content cannot
+          scroll, so a long-press drag would never reach this grid; a touch
+          that starts on the days is the grid's, not the drawer's swipe. */}
+      <div
+        ref={gridRef}
+        {...range.gridProps}
+        data-base-ui-swipe-ignore={rangeEnabled ? "" : undefined}
+        onPointerMove={onGridPointerMove}
+        onPointerLeave={() => setHoverKey(null)}
+        onPointerDownCapture={() => setHoverKey(null)}
+        className={cn(
+          "relative -mx-1 -mt-2 overflow-x-clip px-1",
+          rangeEnabled && "select-none [-webkit-touch-callout:none]"
+        )}
+      >
+        {rangeEnabled ? (
+          <>
+            <span className="sr-only" aria-live="polite">
+              {liveText}
+            </span>
+          </>
+        ) : null}
         <AnimatePresence initial={false}>
           <m.table
             key={monthIndex(first)}
@@ -363,19 +580,33 @@ export function MiniMonth({
                     const isToday = isSameDay(day, today)
                     const isSelected =
                       selected !== undefined && isSameDay(day, selected)
-                    const ink = picker ? isSelected : isToday
+                    // The band's first and last day are ink too, so it reads as one capsule
+                    // even when a long drag snaps out to whole weeks.
+                    const cap =
+                      resolved !== null &&
+                      (isSameDay(day, resolved.start) ||
+                        isSameDay(day, addDays(resolved.end, -1)))
+                    const ink = (picker ? isSelected : isToday) || cap
                     const outside = !isSameMonth(day, first)
                     const marked = markedDays?.has(key) ?? false
-                    const band = bandOf(day, index)
+                    const choosing = selectionBands[index]
+                    const highlighted = highlightBands[index]
+                    const previewed = highlighted ? null : previewBands[index]
+                    const band = choosing ?? highlighted ?? previewed ?? null
 
                     return (
-                      <td key={key} className="p-0">
+                      <td key={key} data-cell={key} className="p-0">
                         <div className="relative flex h-9 items-center justify-center max-md:h-10">
                           {band ? (
                             <span
                               aria-hidden
                               className={cn(
-                                "absolute inset-x-0 inset-y-1 bg-muted",
+                                "absolute inset-x-0 inset-y-1",
+                                choosing
+                                  ? "bg-foreground/10"
+                                  : highlighted
+                                    ? "bg-muted"
+                                    : "bg-foreground/[0.03]",
                                 band.start && "rounded-l-full",
                                 band.end && "rounded-r-full"
                               )}
@@ -388,11 +619,28 @@ export function MiniMonth({
                             aria-current={isToday ? "date" : undefined}
                             aria-pressed={isSelected}
                             aria-label={`${formatDayLong(day)}${marked ? ", com eventos" : ""}`}
-                            onClick={() => onSelect(startOfDay(day))}
+                            onClick={(event) => {
+                              if (range.consumeClick()) return
+                              // Shift+click: from the day you are on to this one.
+                              if (onSelectRange && event.shiftKey) {
+                                onSelectRange(
+                                  selected
+                                    ? startOfDay(selected)
+                                    : startOfDay(day),
+                                  startOfDay(day)
+                                )
+                                return
+                              }
+                              onSelect(startOfDay(day))
+                            }}
                             onFocus={() => setFocusedKey(key)}
                             onKeyDown={(event) => onKeyDown(event, day)}
                             className={cn(
                               "relative flex size-7 items-center justify-center rounded-full font-mono text-xs tabular-nums transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.92] max-md:size-8 max-md:text-[13px]",
+                              // Direct manipulation: nothing eases, nothing stays pressed.
+                              "group-data-selecting/mini:transition-none group-data-selecting/mini:active:scale-100",
+                              // On release the caps drop with the band, in the same frame.
+                              held && "transition-none",
                               outside && !ink && "text-muted-foreground/50",
                               !ink && !band && "hover:bg-muted",
                               ink &&

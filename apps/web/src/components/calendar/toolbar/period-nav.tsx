@@ -2,14 +2,28 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
-import type { CalendarView } from "@/lib/calendar/dates"
+import {
+  clampCount,
+  isRangeView,
+  type CalendarView,
+} from "@/lib/calendar/dates"
 
 import { ShortcutTooltip } from "./shortcut-tooltip"
 
-const LABELS: Record<CalendarView, { previous: string; next: string }> = {
+type Labels = { previous: string; next: string }
+
+const LABELS: Record<"day" | "week" | "month", Labels> = {
   day: { previous: "Dia anterior", next: "Próximo dia" },
   week: { previous: "Semana anterior", next: "Próxima semana" },
   month: { previous: "Mês anterior", next: "Próximo mês" },
+}
+
+/** A custom period steps by its own length: "3 dias anteriores". */
+function periodLabels(view: "days" | "weeks", count: number | undefined) {
+  const n = clampCount(view, count ?? 0)
+  return view === "days"
+    ? { previous: `${n} dias anteriores`, next: `Próximos ${n} dias` }
+    : { previous: `${n} semanas anteriores`, next: `Próximas ${n} semanas` }
 }
 
 /** The phone's week is three days. */
@@ -26,17 +40,23 @@ const SEGMENT =
 export function PeriodNav({
   view,
   compact,
+  count,
   onPrevious,
   onToday,
   onNext,
 }: {
   view: CalendarView
   compact: boolean
+  count: number | undefined
   onPrevious: () => void
   onToday: () => void
   onNext: () => void
 }) {
-  const labels = compact && view === "week" ? COMPACT_WEEK_LABELS : LABELS[view]
+  const labels: Labels = isRangeView(view)
+    ? periodLabels(view, count)
+    : compact && view === "week"
+      ? COMPACT_WEEK_LABELS
+      : LABELS[view]
 
   return (
     <fieldset className="m-0 flex h-11 min-w-0 shrink-0 items-stretch divide-x overflow-hidden rounded-lg border bg-card p-0 shadow-xs">
