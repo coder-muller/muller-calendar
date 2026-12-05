@@ -609,14 +609,16 @@ function tableColumns(ctx: Context, needDate: boolean): Column[] {
 
   const fixed: Partial<Record<Column["key"], number>> = {
     date: 1_450,
-    time: 900,
+    // "A partir de 08:00" (a multi-day start) still fits on two lines.
+    time: 1_200,
     duration: 1_150,
+    // Only the site's name ("eproc1g.tjrs.jus.br"), kept on one line.
+    links: 1_600,
   }
   const flex: Partial<Record<Column["key"], number>> = {
     title: 4,
     calendar: 1.5,
     description: 5,
-    links: 2.6,
     repeat: 1.7,
     createdBy: 1.4,
   }
