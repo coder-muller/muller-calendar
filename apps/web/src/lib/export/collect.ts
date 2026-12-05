@@ -6,8 +6,8 @@ import type { CalendarEvent } from "@/lib/calendar/types"
 import { queryClient } from "@/lib/query-client"
 
 /**
- * The API answers at most 62 days per request; 60 keeps a margin for the
- * day it pads on each side and for a 25-hour day.
+ * The API answers at most 62 days per request, checked on the from/to sent
+ * (unpadded); 60 is just a margin under that.
  */
 const WINDOW_DAYS = 60
 /** A year is seven windows: three at a time is quick without hammering. */
@@ -152,7 +152,11 @@ export async function fetchExportEvents(args: {
         // Windows are fetched one after another per worker on purpose.
         // oxlint-disable-next-line no-await-in-loop
         const events = await abortable(
-          queryClient.fetchQuery(eventsQueryOptions(spaceId, window)),
+          queryClient.fetchQuery({
+            ...eventsQueryOptions(spaceId, window),
+            // Every export reads the server, not a window up to 30s old.
+            staleTime: 0,
+          }),
           signal
         )
         results[index] = events

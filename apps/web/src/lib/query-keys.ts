@@ -23,6 +23,9 @@ export const queryKeys = {
    */
   exportEvents: (spaceId: string | null, from: string, to: string) =>
     ["space", spaceId, "export-events", from, to] as const,
+  /** Prefix of every cached export window of the space. */
+  exportEventsAll: (spaceId: string | null) =>
+    ["space", spaceId, "export-events"] as const,
   /**
    * Prefix of every event history of the space. Deliberately NOT under
    * `events`: the event mutations read every query under that prefix as a

@@ -34,16 +34,19 @@ function useSettled(value: Days, immediate: boolean): Days {
  * The events of the chosen period, fetched while the panel is open, and how
  * many of them the chosen calendars leave. `events` is empty while they do
  * not describe the current period; `count` keeps the previous number until
- * the new one is in (`pending` says it is on its way).
+ * the new one is in (`ready` says it is final).
  */
 export function useExportData({
   open,
   period,
   calendarIds,
+  holidayCalendarIds,
 }: {
   open: boolean
   period: ExportPeriod
   calendarIds: readonly string[]
+  /** Calendars of kind "holidays": generated, never counted as capped. */
+  holidayCalendarIds?: ReadonlySet<string>
 }) {
   const spaceId = useActiveSpaceId()
   const valid = checkPeriod(period.from, period.to) === "ok"
@@ -68,6 +71,7 @@ export function useExportData({
         start,
         end,
         signal,
+        holidayCalendarIds,
       })
     },
     enabled: open && spaceId !== null && fetchable,
@@ -106,8 +110,6 @@ export function useExportData({
     events,
     count: valid ? shown : null,
     truncated: current?.truncated ?? false,
-    /** The count on screen is not final yet: a settling pause or a request. */
-    pending: valid && !ready && !query.isError,
     error: fetchable && query.isError,
     ready,
     refetch: () => void query.refetch(),
