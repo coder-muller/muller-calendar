@@ -7,7 +7,8 @@ import type { CalendarColor } from "api/calendar-shared"
  *
  * - `dot`: small solid marker beside a calendar name
  * - `swatch`: solid fill for the colour picker
- * - `soft`: tinted event surface, low alpha so ink text reads in both themes
+ * - `soft`: tinted event surface; its alpha is `--event-tint`, set per theme
+ *   and palette, so ink text reads in both themes
  * - `accent`: border colour for the 3px left rule of an event block
  * - `ring`: selected / focus ring
  * - `check`: checked state of a calendar's checkbox
@@ -28,7 +29,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Azul",
       dot: "bg-event-blue",
       swatch: "bg-event-blue",
-      soft: "bg-event-blue/20 dark:bg-event-blue/18",
+      soft: "bg-event-blue/(--event-tint)",
       accent: "border-event-blue",
       ring: "ring-event-blue",
       check:
@@ -38,7 +39,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Turquesa",
       dot: "bg-event-teal",
       swatch: "bg-event-teal",
-      soft: "bg-event-teal/20 dark:bg-event-teal/18",
+      soft: "bg-event-teal/(--event-tint)",
       accent: "border-event-teal",
       ring: "ring-event-teal",
       check:
@@ -48,7 +49,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Verde",
       dot: "bg-event-green",
       swatch: "bg-event-green",
-      soft: "bg-event-green/20 dark:bg-event-green/18",
+      soft: "bg-event-green/(--event-tint)",
       accent: "border-event-green",
       ring: "ring-event-green",
       check:
@@ -58,7 +59,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Âmbar",
       dot: "bg-event-amber",
       swatch: "bg-event-amber",
-      soft: "bg-event-amber/20 dark:bg-event-amber/18",
+      soft: "bg-event-amber/(--event-tint)",
       accent: "border-event-amber",
       ring: "ring-event-amber",
       check:
@@ -68,7 +69,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Laranja",
       dot: "bg-event-orange",
       swatch: "bg-event-orange",
-      soft: "bg-event-orange/20 dark:bg-event-orange/18",
+      soft: "bg-event-orange/(--event-tint)",
       accent: "border-event-orange",
       ring: "ring-event-orange",
       check:
@@ -78,7 +79,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Rosa",
       dot: "bg-event-rose",
       swatch: "bg-event-rose",
-      soft: "bg-event-rose/20 dark:bg-event-rose/18",
+      soft: "bg-event-rose/(--event-tint)",
       accent: "border-event-rose",
       ring: "ring-event-rose",
       check:
@@ -88,7 +89,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Lilás",
       dot: "bg-event-lilac",
       swatch: "bg-event-lilac",
-      soft: "bg-event-lilac/20 dark:bg-event-lilac/18",
+      soft: "bg-event-lilac/(--event-tint)",
       accent: "border-event-lilac",
       ring: "ring-event-lilac",
       check:
@@ -98,7 +99,7 @@ export const CALENDAR_COLOR_STYLES: Record<CalendarColor, CalendarColorStyle> =
       label: "Areia",
       dot: "bg-event-stone",
       swatch: "bg-event-stone",
-      soft: "bg-event-stone/20 dark:bg-event-stone/18",
+      soft: "bg-event-stone/(--event-tint)",
       accent: "border-event-stone",
       ring: "ring-event-stone",
       check:

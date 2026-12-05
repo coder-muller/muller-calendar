@@ -142,7 +142,9 @@ function EventBlock({
         ...columnBox(event.day),
       }}
       className={cn(
-        "absolute flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 py-[3px]",
+        "absolute flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5",
+        // A half-hour block is one line tall: centre it instead of padding.
+        event.minutes < 60 ? "justify-center" : "py-[3px]",
         COLOR_TRANSITION,
         style.accent
       )}
