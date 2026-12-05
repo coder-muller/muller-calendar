@@ -42,9 +42,9 @@ export function AppHeader() {
         <Link
           to="/calendar"
           aria-label={`${siteName}, início`}
-          className="flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2 font-display text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="group/button flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2 font-display text-[15px] font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <LogoMark className="size-5 text-foreground" />
+          <LogoMark interactive className="size-5 text-foreground" />
           {/* The mark alone carries the brand on a phone. */}
           <span className="max-sm:hidden">{siteName}</span>
         </Link>

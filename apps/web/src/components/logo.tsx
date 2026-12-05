@@ -10,7 +10,7 @@ import { cn } from "@workspace/ui/lib/utils"
  * accent beside the wordmark. The line is cut through a mask, so it stays a
  * true gap whatever sits behind the mark.
  *
- * `interactive` is for the mark inside a button: when an ancestor
+ * `interactive` is for the mark inside a button or link: when an ancestor
  * `group/button` is hovered, the now line runs through the whole circle
  * (280ms in, 150ms back). Drawn small there, the line is thickened so it
  * still reads at 18px.
