@@ -220,6 +220,8 @@ export function useEventDnd({
   const session = useRef<Session | null>(null)
   const landing = useRef<{ left: number; top: number } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** Bumped per drag, so a landing that ends late never clears a new drag. */
+  const run = useRef(0)
   const latest = useRef({ days, columns, eventsById, reduce, onCommit })
 
   useLayoutEffect(() => {
@@ -381,6 +383,7 @@ export function useEventDnd({
         : differenceInMinutes(event.end, startOfDay(event.start))
 
     clearTimeout(timer.current)
+    run.current += 1
     landing.current = null
     session.current = {
       kind,
@@ -478,13 +481,14 @@ export function useEventDnd({
     () =>
       async ({ dragOverlay, transform }) => {
         const target = landing.current
+        const mine = run.current
         landing.current = null
         if (!target) {
           return
         }
         const node = dragOverlay.node
         const spring = springOr(reduce, LIFT_SPRING)
-        // `dragOverlay.rect` is where the card is now, already translated by
+        // dnd-kit measures `dragOverlay.rect` at drop, already translated by
         // `transform`, so the landing translation adds the remaining offset.
         const from = `translate3d(${transform.x}px, ${transform.y}px, 0)`
         const to = `translate3d(${
@@ -505,7 +509,9 @@ export function useEventDnd({
           runs.push(animate(chip, { opacity: 0 }, { duration: 0.1 }))
         }
         await Promise.all(runs)
-        finish()
+        if (run.current === mine) {
+          finish()
+        }
       },
     [reduce, finish]
   )
