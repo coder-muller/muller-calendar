@@ -11,6 +11,7 @@ import {
   ExportPanelProvider,
   useExportActions,
 } from "@/components/calendar/export/export-panel-context"
+import { ExportTrigger } from "@/components/calendar/export/export-trigger"
 import { SearchReveal } from "@/components/search/search-reveal"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
@@ -63,6 +64,8 @@ function CalendarLayout() {
           onOpenDay={openDay}
         />
       </div>
+      {/* Portals into the app header, so it lives only on this page. */}
+      <ExportTrigger />
       <ExportPanel nav={nav} />
       <SearchReveal />
     </>

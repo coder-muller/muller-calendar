@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 
 import { LogoMark } from "@/components/logo"
 import { SearchTrigger } from "@/components/search/search-trigger"
+import { HeaderSlotTarget } from "@/components/shell/header-slot"
 import { SpaceSwitcher } from "@/components/shell/space-switcher"
 import { UserMenu } from "@/components/shell/user-menu"
 import { siteName } from "@/lib/site"
@@ -49,9 +50,11 @@ export function AppHeader() {
         </Link>
         <HeaderSlash />
         <SpaceSwitcher />
-        {/* The search sits beside the avatar: a pill on a desk, an icon on a phone. */}
-        <div className="flex min-w-0 flex-1 justify-end pr-2 pl-2 md:pl-4">
+        {/* The search sits beside the avatar: a pill on a desk, an icon on a
+            phone. Page actions (the calendar's export) sit between the two. */}
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 pr-2 pl-2 md:pl-4">
           <SearchTrigger />
+          <HeaderSlotTarget />
         </div>
         <div className="flex shrink-0 items-center">
           <UserMenu />
