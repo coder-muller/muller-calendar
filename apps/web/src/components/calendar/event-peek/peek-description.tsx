@@ -8,13 +8,16 @@ import { cn } from "@workspace/ui/lib/utils"
 const EASE = [0.23, 1, 0.32, 1] as const
 const DURATION = 0.22
 
+const LINES = 3
+
 type Measure = { clamped: number; full: number; overflow: boolean }
 
 /**
- * Measures a clamped paragraph: does it overflow, and how tall is it clamped
- * and in full. The clamped height is only read while the clamp is on.
+ * Measures the paragraph: how tall three lines are, how tall the whole text
+ * is, and whether it overflows. Read from the line height so it stays right
+ * while open (a rotation can make the text fit again).
  */
-function useClamp(clampOn: boolean) {
+function useClamp() {
   // A callback ref: a plain useRef broke when the paragraph remounted.
   const [el, ref] = useState<HTMLParagraphElement | null>(null)
   const [measure, setMeasure] = useState<Measure | null>(null)
@@ -23,20 +26,15 @@ function useClamp(clampOn: boolean) {
     if (!el) return undefined
     const read = () => {
       const full = el.scrollHeight
-      if (clampOn) {
-        const clamped = el.clientHeight
-        setMeasure({ clamped, full, overflow: full > clamped + 1 })
-      } else {
-        setMeasure((prev) =>
-          prev && prev.full !== full ? { ...prev, full } : prev
-        )
-      }
+      const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight)
+      const clamped = Math.min(full, lineHeight * LINES)
+      setMeasure({ clamped, full, overflow: full > clamped + 1 })
     }
     read()
     const observer = new ResizeObserver(read)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [clampOn, el])
+  }, [el])
 
   return { ref, measure }
 }
@@ -57,7 +55,7 @@ export function PeekDescription({
   const [open, setOpen] = useState(false)
   // The clamp comes back only once the height has finished closing.
   const [clampOn, setClampOn] = useState(true)
-  const { ref, measure } = useClamp(clampOn)
+  const { ref, measure } = useClamp()
 
   const overflow = measure?.overflow ?? false
   const height =
@@ -85,7 +83,11 @@ export function PeekDescription({
         }}
         data-open={open}
         // overflow-hidden only here, so nothing else in the card is clipped.
-        className={cn("overflow-hidden", overflow && "peek-desc-fade")}
+        // The text size here too, so the fade (in em) is one line tall.
+        className={cn(
+          "overflow-hidden text-[13px]",
+          overflow && "peek-desc-fade"
+        )}
       >
         <p
           ref={ref}

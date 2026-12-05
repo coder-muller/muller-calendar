@@ -59,6 +59,11 @@ function handleKeyDown(
   if (target.closest("input, textarea, [contenteditable='true']")) return
 
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    // From anything that is not a row (the description toggle), the arrows
+    // scroll the card: an open description can be taller than it.
+    if (target !== event.currentTarget && !target.closest(`[${ACTION_ATTR}]`)) {
+      return
+    }
     event.preventDefault()
     const rows = [
       ...event.currentTarget.querySelectorAll<HTMLElement>(`[${ACTION_ATTR}]`),
