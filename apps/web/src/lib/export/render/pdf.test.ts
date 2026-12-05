@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import {
   PDFArray,
   PDFDict,
   PDFDocument,
   PDFName,
+  PDFPage,
   PDFString,
   decodePDFRawStream,
   type PDFRawStream,
@@ -82,6 +83,36 @@ const flex = (key: "title" | "calendar" | "description", weight: number) => ({
   weight,
   min: 52,
 })
+
+/** Every string a render draws, in order (the fonts are subset, so spy). */
+async function drawnTexts(doc: Parameters<typeof renderPdf>[0]) {
+  const spy = spyOn(PDFPage.prototype, "drawText")
+  try {
+    await renderPdf(doc)
+    return spy.mock.calls.map(([text]) => text)
+  } finally {
+    spy.mockRestore()
+  }
+}
+
+/** Heights of the rules in the softest grey: the agenda's dividers. */
+async function dividerYs(entries: number) {
+  const spy = spyOn(PDFPage.prototype, "drawLine")
+  try {
+    await renderPdf(makeDocument({ entries, grouping: "none" }))
+    return spy.mock.calls
+      .map(([options]) => options)
+      .filter(
+        (options) =>
+          options.color &&
+          "red" in options.color &&
+          Math.abs(options.color.red - 0xef / 255) < 0.001
+      )
+      .map((options) => options.start.y)
+  } finally {
+    spy.mockRestore()
+  }
+}
 
 /** Text drawn in the page body (above the footer), top to bottom. */
 const BODY_FLOOR = 50
@@ -255,6 +286,121 @@ describe("renderPdf", () => {
     expect(calendar.width).toBeGreaterThanOrEqual(MIN_FLEX_COLUMN)
     expect(title.width).toBeGreaterThan(calendar.width)
     expect(description.width).toBeGreaterThan(title.width)
+  })
+
+  for (const layout of ["agenda", "table"] as const) {
+    describe(`${layout} header and footer`, () => {
+      test("no generated stamp, no 'Agenda de', no running title", async () => {
+        const doc = makeDocument({ entries: 120, layout })
+        const texts = await drawnTexts(doc)
+        const joined = texts.join("\n")
+        expect(joined).not.toContain("Gerado em")
+        expect(joined).not.toContain("Agenda de")
+        expect(texts.filter((t) => t === doc.title)).toHaveLength(1)
+        expect(texts.filter((t) => /^Página \d+ de \d+$/.test(t)).length).toBe(
+          (await PDFDocument.load(await renderPdf(doc))).getPageCount()
+        )
+      })
+
+      test("the period line is dropped for a single day", async () => {
+        const doc = makeDocument({ entries: 2, layout })
+        expect(await drawnTexts(doc)).toContain(doc.periodLabel!)
+        const single = { ...doc, periodLabel: null }
+        const texts = await drawnTexts(single)
+        expect(texts).not.toContain(doc.periodLabel!)
+        expect(texts[0]).toBe(doc.title)
+      })
+
+      test("only the start time is printed", async () => {
+        const doc = makeDocument({
+          entries: 3,
+          layout,
+          entry: () => ({
+            timeLabel: "14:15",
+            timeShort: "14:15",
+            timeShortEnd: null,
+            duration: "",
+          }),
+        })
+        const texts = await drawnTexts(doc)
+        expect(texts).toContain("14:15")
+        expect(
+          texts.some((t) => /\d{2}:\d{2}\s*[–-]\s*\d{2}:\d{2}/.test(t))
+        ).toBe(false)
+      })
+    })
+  }
+
+  test("agenda: a rule between events, none above the first or at a page top", async () => {
+    expect(await dividerYs(1)).toHaveLength(0)
+    expect(await dividerYs(3)).toHaveLength(2)
+    // 40 events span pages: one rule per gap that did not cross a page.
+    const many = await dividerYs(40)
+    expect(many.length).toBeLessThan(39)
+    expect(many.length).toBeGreaterThan(30)
+    const top = 841.89 - 44
+    for (const y of many) expect(y).toBeLessThan(top - 10)
+  })
+
+  test("table: titles and descriptions are never cut and keep their lines", async () => {
+    const token = "12345678901234567890"
+    const title = `Audiência no processo ${token} ${"palavra ".repeat(30)}`
+    const doc = makeDocument({
+      entries: 1,
+      layout: "table",
+      grouping: "none",
+      orientation: "portrait",
+      fields: ["time", "title", "description", "links", "calendar"],
+      entry: () => ({
+        title,
+        description: "primeira linha\n\nsegunda linha\nterceira linha",
+        links: ["https://eproc1g.tjrs.jus.br/x"],
+        linkLabels: ["eproc1g.tjrs.jus.br"],
+      }),
+    })
+    const texts = await drawnTexts(doc)
+    expect(texts.some((t) => t.includes("…"))).toBe(false)
+    // Every character of the title is drawn, in order, across its lines.
+    expect(texts.join("").replace(/\s/g, "")).toContain(
+      title.replace(/\s/g, "")
+    )
+    for (const line of ["primeira linha", "segunda linha", "terceira linha"])
+      expect(texts).toContain(line)
+    expect(texts).toContain("eproc1g.tjrs.jus.br")
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(linkUris(pdf)).toEqual(["https://eproc1g.tjrs.jus.br/x"])
+  })
+
+  test("table: a row taller than a page continues on the next pages", async () => {
+    const lines = Array.from({ length: 400 }, (_, i) => `linha ${i}`)
+    const doc = makeDocument({
+      entries: 2,
+      layout: "table",
+      grouping: "none",
+      fields: ["title", "description", "links"],
+      entry: (index) =>
+        index === 0
+          ? {
+              description: lines.join("\n"),
+              links: ["https://eproc1g.tjrs.jus.br/x"],
+              linkLabels: ["eproc1g.tjrs.jus.br"],
+            }
+          : {},
+    })
+    const texts = await drawnTexts(doc)
+    expect(texts.some((t) => t.includes("…"))).toBe(false)
+    for (const line of lines) expect(texts).toContain(line)
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    expect(pdf.getPageCount()).toBeGreaterThan(2)
+    // The column header repeats on every page.
+    expect(texts.filter((t) => t === doc.headers.title)).toHaveLength(
+      pdf.getPageCount()
+    )
+    // Nothing is drawn below the page body.
+    for (const page of pageOps(pdf)) {
+      const body = page.texts.filter((t) => t.size >= 8)
+      expect(body.every((t) => t.y >= 50 - 3)).toBe(true)
+    }
   })
 
   test("an empty document is a single page", async () => {
