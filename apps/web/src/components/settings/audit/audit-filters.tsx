@@ -2,6 +2,7 @@ import { IconChevronDown } from "@tabler/icons-react"
 import { AUDIT_DOMAINS } from "api/audit-shared"
 
 import { Button } from "@workspace/ui/components/button"
+import { cn } from "@workspace/ui/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +22,9 @@ import type { SpaceMember } from "@/lib/spaces/types"
 /** The menus' value for "no filter": a radio item needs a string. */
 const ANY = "any"
 
-const TRIGGER = "h-9 min-w-0 gap-1.5 rounded-lg px-2.5 font-normal"
+/** A fixed width per menu: choosing a value must not move its neighbours. */
+const TRIGGER =
+  "h-9 min-w-0 justify-start gap-1.5 rounded-lg px-2.5 font-normal"
 
 function DomainMenu({
   value,
@@ -40,15 +43,17 @@ function DomainMenu({
             type="button"
             variant="outline"
             aria-label={`Tipo: ${label}`}
-            className={TRIGGER}
+            className={cn(TRIGGER, "w-44")}
           />
         }
       >
         <span className="text-muted-foreground">Tipo</span>
-        <span className="truncate font-medium">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-medium">
+          {label}
+        </span>
         <IconChevronDown
           aria-hidden
-          className="size-3.5 text-muted-foreground"
+          className="size-3.5 shrink-0 text-muted-foreground"
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-44">
@@ -95,7 +100,7 @@ function PersonMenu({
             type="button"
             variant="outline"
             aria-label={`Pessoa: ${label}`}
-            className={TRIGGER}
+            className={cn(TRIGGER, "w-56")}
           />
         }
       >
@@ -105,13 +110,15 @@ function PersonMenu({
             name={chosen.name}
             image={chosen.image}
             size="sm"
-            className="size-5 text-[9px]"
+            className="size-5 shrink-0 text-[9px]"
           />
         ) : null}
-        <span className="max-w-40 truncate font-medium">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-medium">
+          {label}
+        </span>
         <IconChevronDown
           aria-hidden
-          className="size-3.5 text-muted-foreground"
+          className="size-3.5 shrink-0 text-muted-foreground"
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-56">
@@ -131,8 +138,13 @@ function PersonMenu({
               value={member.userId}
               closeOnClick
             >
-              <MemberAvatar name={member.name} image={member.image} size="sm" />
-              <span className="max-w-52 truncate">{member.name}</span>
+              <MemberAvatar
+                name={member.name}
+                image={member.image}
+                size="sm"
+                className="shrink-0"
+              />
+              <span className="max-w-52 min-w-0 truncate">{member.name}</span>
               {member.isMe ? (
                 <span className="text-muted-foreground">(você)</span>
               ) : null}
@@ -191,16 +203,21 @@ export function AuditFilters({
           count={hidden}
           onChange={onChange}
         />
-        {active ? (
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onClear}
-            className="h-11 rounded-lg px-3 text-muted-foreground sm:h-9"
-          >
-            Limpar
-          </Button>
-        ) : null}
+        {/* Always laid out: it appears by turning visible, and nothing moves. */}
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!active}
+          aria-hidden={!active}
+          tabIndex={active ? undefined : -1}
+          onClick={onClear}
+          className={cn(
+            "h-11 rounded-lg px-3 text-muted-foreground sm:h-9",
+            !active && "invisible"
+          )}
+        >
+          Limpar
+        </Button>
       </div>
     </div>
   )

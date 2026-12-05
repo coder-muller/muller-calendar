@@ -50,4 +50,13 @@ describe("trackArrivals", () => {
     expect(next.fresh.size).toBe(0)
     expect([...next.known]).toEqual(["z", "b"])
   })
+
+  test("a burst of rows is a catch-up, not a stack of animations", () => {
+    const first = trackArrivals(null, "all", ["a"])
+    const burst = trackArrivals(first, "all", ["e", "d", "c", "b", "a"])
+    expect(burst.fresh.size).toBe(0)
+    expect(burst.known.size).toBe(5)
+    const few = trackArrivals(first, "all", ["d", "c", "b", "a"])
+    expect(few.fresh.size).toBe(3)
+  })
 })

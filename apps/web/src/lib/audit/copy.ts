@@ -82,7 +82,8 @@ function actorName(
   viewerId: string | null
 ): string {
   if (!actor) return "Alguém"
-  return actor.id !== null && actor.id === viewerId ? "Você" : actor.name
+  if (actor.id !== null && actor.id === viewerId) return "Você"
+  return actor.name.trim() === "" ? "Alguém" : actor.name
 }
 
 export type AuditSentence = {
@@ -105,7 +106,9 @@ export function describeAudit(
       ? VERBS[entry.action]
       : "fez uma alteração",
     target:
-      OWN_TARGET.has(entry.action) || !entry.target ? null : entry.target.label,
+      OWN_TARGET.has(entry.action) || !entry.target?.label.trim()
+        ? null
+        : entry.target.label,
   }
 }
 
@@ -124,6 +127,23 @@ const SCOPES = {
   all: "Toda a série",
 } as const
 
+const counts = new Intl.NumberFormat("pt-BR")
+
+/** "12.345", or null for a count that cannot be one (NaN, negative). */
+function formatCount(count: number): string | null {
+  return Number.isFinite(count) && count >= 0 ? counts.format(count) : null
+}
+
+/** What the count is of: "12.345 eventos" for a deleted calendar, else the bare number. */
+function countText(action: string, count: number | undefined): string | null {
+  if (count === undefined) return null
+  const text = formatCount(count)
+  if (text === null) return null
+  return action === "calendar.delete"
+    ? `${text} ${count === 1 ? "evento" : "eventos"}`
+    : text
+}
+
 export type AuditMeta = {
   calendar: AuditRef | null
   scope: string | null
@@ -137,13 +157,9 @@ export function describeMeta(
   const { calendar, scope, count } = entry.details
   return {
     calendar: calendar ?? null,
-    scope: scope ? SCOPES[scope] : null,
-    count:
-      count === undefined
-        ? null
-        : entry.action === "calendar.delete"
-          ? `${count} ${count === 1 ? "evento" : "eventos"}`
-          : String(count),
+    // A scope this build does not know reads as none.
+    scope: scope ? (SCOPES[scope] ?? null) : null,
+    count: countText(entry.action, count),
   }
 }
 
@@ -357,7 +373,14 @@ export function describeChanges(
   details: AuditDetails,
   now: Date
 ): ChangeView[] {
-  return (details.changes ?? []).flatMap((change) => viewsOf(change, now))
+  return (details.changes ?? []).flatMap((change) => {
+    try {
+      return viewsOf(change, now)
+    } catch {
+      // A change shaped by a newer server must not take the page down.
+      return []
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -389,6 +412,13 @@ export function describeFacts(
   const { details } = entry
   const facts: AuditFact[] = []
 
+  // The second line truncates these on a phone: the full values live here.
+  if (details.calendar?.name.trim()) {
+    facts.push({ label: "Calendário", value: details.calendar.name })
+  }
+  if (details.scope && SCOPES[details.scope]) {
+    facts.push({ label: "Alcance", value: SCOPES[details.scope] })
+  }
   if (details.occurrence) {
     const value = describeOccurrence(details.occurrence, now)
     if (value) facts.push({ label: "Ocorrência", value })
@@ -396,12 +426,37 @@ export function describeFacts(
   if (entry.action === "invitation.reject" && entry.target) {
     facts.push({ label: "E-mail", value: entry.target.label })
   }
-  if (details.email) facts.push({ label: "E-mail", value: details.email })
+  if (details.email && details.email !== entry.target?.label) {
+    facts.push({ label: "E-mail", value: details.email })
+  }
   if (details.role) facts.push({ label: "Cargo", value: details.role.label })
   if (details.note === "left") {
     facts.push({ label: "Depois", value: "Saiu do espaço" })
   } else if (details.note) {
     facts.push({ label: "Nota", value: details.note })
   }
+  const count = countText(entry.action, details.count)
+  if (count) {
+    facts.push({
+      label: entry.action === "calendar.delete" ? "Eventos" : "Quantidade",
+      value: count,
+    })
+  }
   return facts
+}
+
+/**
+ * Who and what, in full: the row's sentence truncates a 200-character title
+ * and a phone has no tooltip, so the opened row spells both out.
+ */
+export function describeParties(
+  entry: Pick<WireAuditEntry, "action" | "actor" | "target">
+): AuditFact[] {
+  const parties: AuditFact[] = [
+    { label: "Pessoa", value: entry.actor?.name.trim() || "Não identificada" },
+  ]
+  if (!OWN_TARGET.has(entry.action) && entry.target?.label.trim()) {
+    parties.push({ label: "Alvo", value: entry.target.label })
+  }
+  return parties
 }

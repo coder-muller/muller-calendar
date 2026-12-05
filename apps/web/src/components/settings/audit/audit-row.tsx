@@ -17,6 +17,8 @@ import { EASE_OUT_STRONG } from "@/lib/motion"
 
 /** One timing for the row's whole gesture: the height, the words, the chevron. */
 const OPEN_SECONDS = 0.2
+/** Closing is the user's decision already made: it leaves faster than it came. */
+const CLOSE_SECONDS = 0.14
 /** A row that arrives live takes a touch longer: it makes room for itself. */
 const ARRIVE_SECONDS = 0.22
 
@@ -122,33 +124,49 @@ export function AuditRow({
             ) : null}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-4 whitespace-nowrap text-muted-foreground">
-            <span className="shrink-0 font-mono">{entry.action}</span>
+            {/* The code is what the row is about, so it never truncates; only an unknown, longer one is capped (every known code fits in 24ch). */}
+            <span
+              className="max-w-[24ch] shrink-0 truncate font-mono"
+              title={entry.action}
+            >
+              {entry.action}
+            </span>
             {meta.calendar ? (
               <>
                 <Separator />
+                {/* The calendar comes next in line for room: it shrinks last. */}
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span
                     aria-hidden
                     className={cn(
-                      "size-2 shrink-0 rounded-full",
+                      "size-2 shrink-0 translate-y-px rounded-full",
                       calendarDot(meta.calendar.color)
                     )}
                   />
-                  <span className="truncate">{meta.calendar.name}</span>
+                  <span className="truncate" title={meta.calendar.name}>
+                    {meta.calendar.name}
+                  </span>
                 </span>
               </>
             ) : null}
             {meta.scope ? (
-              <>
+              // On a phone the calendar has the line; the scope is in the details.
+              <span
+                className={cn(
+                  "flex min-w-0 shrink-[3] items-center gap-1.5",
+                  meta.calendar && "max-sm:hidden"
+                )}
+              >
                 <Separator />
                 <span className="truncate">{meta.scope}</span>
-              </>
+              </span>
             ) : null}
             {meta.count ? (
-              <>
+              // The count is in the details; a phone's line is for the calendar.
+              <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
                 <Separator />
-                <span className="shrink-0">{meta.count}</span>
-              </>
+                <span className="tabular-nums">{meta.count}</span>
+              </span>
             ) : null}
           </span>
         </span>
@@ -177,7 +195,18 @@ export function AuditRow({
             id={panelId}
             initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
             animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            exit={
+              reduce
+                ? { opacity: 0, transition: { duration: 0.08 } }
+                : {
+                    height: 0,
+                    opacity: 0,
+                    transition: {
+                      duration: CLOSE_SECONDS,
+                      ease: EASE_OUT_STRONG,
+                    },
+                  }
+            }
             transition={{
               duration: reduce ? 0.1 : OPEN_SECONDS,
               ease: EASE_OUT_STRONG,

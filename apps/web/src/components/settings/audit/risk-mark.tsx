@@ -46,7 +46,8 @@ export function RiskMark({
         className
       )}
     >
-      <RiskDot risk={risk} />
+      {/* 12px lowercase text sits low in its line box: 1px down centres the dot on it. */}
+      <RiskDot risk={risk} className="translate-y-px" />
       {RISK_LABELS[risk]}
     </span>
   )

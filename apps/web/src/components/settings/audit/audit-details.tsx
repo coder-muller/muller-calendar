@@ -5,6 +5,7 @@ import { RiskMark } from "@/components/settings/audit/risk-mark"
 import {
   describeChanges,
   describeFacts,
+  describeParties,
   formatStamp,
   type ChangeView,
 } from "@/lib/audit/copy"
@@ -26,21 +27,12 @@ function After({ children }: { children: ReactNode }) {
 function Term({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="min-w-0 [overflow-wrap:anywhere] text-muted-foreground">
+        {label}
+      </dt>
       <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
-}
-
-/** Two changes can share a label (two links, two calendars): the content tells them apart. */
-function changeKey(change: ChangeView): string {
-  if (change.kind === "swap") {
-    return `${change.label}|${change.from}|${change.to}`
-  }
-  if (change.kind === "list") {
-    return `${change.label}|${change.added.join(",")}|${change.removed.join(",")}`
-  }
-  return `${change.label}|${change.text}`
 }
 
 function ChangeTerm({ change }: { change: ChangeView }) {
@@ -64,8 +56,10 @@ function ChangeTerm({ change }: { change: ChangeView }) {
   return (
     <Term label={change.label}>
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {change.added.map((item) => (
-          <li key={`+${item}`}>
+        {change.added.map((item, index) => (
+          // Two links to one service read alike: the position tells them apart.
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={`+${index}`}>
             <span aria-hidden className="mr-1.5 text-muted-foreground">
               +
             </span>
@@ -73,8 +67,9 @@ function ChangeTerm({ change }: { change: ChangeView }) {
             <After>{item}</After>
           </li>
         ))}
-        {change.removed.map((item) => (
-          <li key={`-${item}`}>
+        {change.removed.map((item, index) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <li key={`-${index}`}>
             <span aria-hidden className="mr-1.5 text-muted-foreground">
               −
             </span>
@@ -100,21 +95,24 @@ export function EntryDetails({
   now: Date
 }) {
   const changes = describeChanges(entry.details, now)
-  const facts = describeFacts(entry, now)
+  const facts = [...describeParties(entry), ...describeFacts(entry, now)]
 
   return (
     <div className="flex flex-col gap-3.5 bg-muted/40 py-3.5 pr-3 pl-12 text-[13px] leading-5 sm:pr-4">
       {changes.length > 0 ? (
         <dl className="m-0 flex flex-col gap-2">
-          {changes.map((change) => (
-            <ChangeTerm key={changeKey(change)} change={change} />
+          {changes.map((change, index) => (
+            // Changes never reorder, and two can read alike (two calendars of one name).
+            // oxlint-disable-next-line react/no-array-index-key
+            <ChangeTerm key={index} change={change} />
           ))}
         </dl>
       ) : null}
       <dl className="m-0 flex flex-col gap-1.5">
         <Term label="Quando">{formatStamp(new Date(entry.at))}</Term>
-        {facts.map((fact) => (
-          <Term key={`${fact.label}-${fact.value}`} label={fact.label}>
+        {facts.map((fact, index) => (
+          // oxlint-disable-next-line react/no-array-index-key
+          <Term key={`${index}-${fact.label}`} label={fact.label}>
             {fact.value}
           </Term>
         ))}

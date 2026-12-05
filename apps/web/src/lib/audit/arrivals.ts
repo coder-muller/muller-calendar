@@ -13,6 +13,13 @@ export type Arrivals = {
   fresh: ReadonlySet<string>
 }
 
+/**
+ * More rows than this landing at once (a reconnect, a long-idle tab) are a
+ * catch-up, not arrivals: animating the height of that many rows in one frame
+ * is layout work on all of them, so they simply appear.
+ */
+const MAX_ANIMATED_ARRIVALS = 3
+
 /** The next state for the newest-first `ids` of the list under `key`. */
 export function trackArrivals(
   previous: Arrivals | null,
@@ -36,6 +43,9 @@ export function trackArrivals(
   return {
     key,
     known: new Set([...previous.known, ...unknown]),
-    fresh: new Set([...previous.fresh, ...above]),
+    fresh:
+      above.length > MAX_ANIMATED_ARRIVALS
+        ? previous.fresh
+        : new Set([...previous.fresh, ...above]),
   }
 }

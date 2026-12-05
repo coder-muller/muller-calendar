@@ -138,11 +138,6 @@ export function AuditList({
       {hasNextPage ? (
         <div className="flex flex-col items-center gap-2">
           <div ref={sentinel} aria-hidden className="h-px w-full" />
-          {loadMoreFailed ? (
-            <p role="alert" className="text-sm text-muted-foreground">
-              Não foi possível carregar mais registros.
-            </p>
-          ) : null}
           <Button
             type="button"
             variant="outline"
@@ -156,6 +151,12 @@ export function AuditList({
                 ? "Carregando…"
                 : "Carregar mais"}
           </Button>
+          {/* Below the button: the error arrives without moving it. */}
+          {loadMoreFailed ? (
+            <p role="alert" className="text-sm text-muted-foreground">
+              Não foi possível carregar mais registros.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

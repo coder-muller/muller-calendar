@@ -48,7 +48,7 @@ export function RiskControl({
           <label
             key={option.value}
             className={cn(
-              "relative flex h-10 min-w-0 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,scale] duration-150 ease-out-strong select-none hover:text-foreground active:scale-[0.97] has-focus-visible:ring-3 has-focus-visible:ring-ring/50 sm:h-8 sm:px-3.5",
+              "relative flex h-11 min-w-0 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-150 ease-out-strong select-none hover:text-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50 sm:h-8 sm:px-3.5",
               checked && "text-primary-foreground hover:text-primary-foreground"
             )}
           >

@@ -148,13 +148,14 @@ export function FiltersDrawer({
                     name={member.name}
                     image={member.image}
                     size="sm"
+                    className="shrink-0"
                   />
-                  <span className="truncate">
-                    {member.name}
-                    {member.isMe ? (
-                      <span className="text-muted-foreground"> (você)</span>
-                    ) : null}
-                  </span>
+                  <span className="min-w-0 truncate">{member.name}</span>
+                  {member.isMe ? (
+                    <span className="shrink-0 text-muted-foreground">
+                      (você)
+                    </span>
+                  ) : null}
                 </Choice>
               ))}
             </Group>

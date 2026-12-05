@@ -13,6 +13,7 @@ import {
   describeChanges,
   describeFacts,
   describeMeta,
+  describeParties,
   DOMAIN_LABELS,
   formatStamp,
   groupAuditByDay,
@@ -486,5 +487,105 @@ describe("describeFacts", () => {
       label: "Ocorrência",
       value: "seg., 7 de dez. · 14:00",
     })
+  })
+})
+
+describe("worst-case data", () => {
+  const title = "Reunião de planejamento trimestral ".repeat(6).slice(0, 200)
+
+  test("counts group thousands and pluralize", () => {
+    expect(deletedCount(12345)).toBe("12.345 eventos")
+    expect(deletedCount(1000000)).toBe("1.000.000 eventos")
+    expect(deletedCount(-1)).toBeNull()
+    expect(deletedCount(Number.NaN)).toBeNull()
+    expect(
+      describeMeta({ action: "event.update", details: { count: 12345 } }).count
+    ).toBe("12.345")
+  })
+
+  test("a nameless actor or target still reads", () => {
+    const blank = entry({
+      actor: { id: "u9", name: "  ", image: null },
+      target: { id: "e1", label: " " },
+    })
+    expect(describeAudit(blank, null)).toEqual({
+      actor: "Alguém",
+      verb: "excluiu o evento",
+      target: null,
+    })
+    expect(describeParties(blank)).toEqual([
+      { label: "Pessoa", value: "Não identificada" },
+    ])
+  })
+
+  test("the details spell out what the row truncates", () => {
+    const long = entry({
+      actor: { id: "u1", name: "J", image: null },
+      target: { id: "e1", label: title },
+      details: { calendar: { id: "c1", name: title }, scope: "all", count: 1 },
+    })
+    expect(describeParties(long)).toEqual([
+      { label: "Pessoa", value: "J" },
+      { label: "Alvo", value: title },
+    ])
+    expect(describeFacts(long, NOW)).toEqual([
+      { label: "Calendário", value: title },
+      { label: "Alcance", value: "Toda a série" },
+      { label: "Quantidade", value: "1" },
+    ])
+  })
+
+  test("an unknown scope and a malformed change do not throw", () => {
+    // A newer server's shape arrives as JSON, not as a typed literal.
+    const details: AuditDetails = JSON.parse(
+      JSON.stringify({
+        scope: "someday",
+        changes: [
+          { field: "calendarAccess", from: "all", to: "restricted" },
+          { field: "title", from: "A", to: "B" },
+        ],
+      })
+    )
+    expect(describeMeta({ action: "event.update", details }).scope).toBeNull()
+    expect(describeChanges(details, NOW)).toEqual([
+      { kind: "swap", label: "Título", from: "A", to: "B" },
+    ])
+  })
+
+  test("twenty permission changes and thirty calendars stay one line each", () => {
+    const keys = ["calendar.create", "event.update", "unknown.key"]
+    const added = Array.from({ length: 20 }, (_, i) => `x.${i}`).concat(keys)
+    const [permissions] = describeChanges(
+      { changes: [{ field: "permissions", added, removed: [] }] },
+      NOW
+    )
+    expect(permissions).toMatchObject({ kind: "list" })
+
+    const calendars = Array.from({ length: 30 }, (_, i) => ({
+      calendar: { id: `c${i}`, name: `Calendário ${i}` },
+      from: "write" as const,
+      to: "hidden" as const,
+    }))
+    const views = describeChanges(
+      {
+        changes: [
+          { field: "calendarAccess", from: "all", to: "all", calendars },
+        ],
+      },
+      NOW
+    )
+    expect(views).toHaveLength(30)
+  })
+
+  test("an invitation e-mail is not repeated", () => {
+    const facts = describeFacts(
+      {
+        action: "invitation.reject",
+        target: { id: "i1", label: "ana@example.com" },
+        details: { email: "ana@example.com" },
+      },
+      NOW
+    )
+    expect(facts.filter((fact) => fact.label === "E-mail")).toHaveLength(1)
   })
 })
