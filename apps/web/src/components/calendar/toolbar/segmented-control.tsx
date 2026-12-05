@@ -35,12 +35,23 @@ const LEAVE_SECONDS = 0.16
 const REDUCED_FADE_IN_MS = 120
 const REDUCED_FADE_OUT_MS = 100
 
-/** The label of the radio that is checked right now. */
+/**
+ * The label of the radio that is checked right now; when `value` matches no
+ * option, the first segment (so the pill is never left at zero width).
+ */
 function checkedLabel(fieldset: HTMLElement) {
-  return fieldset
-    .querySelector("input:checked")
-    ?.closest<HTMLLabelElement>("label")
+  return (
+    fieldset
+      .querySelector("input:checked")
+      ?.closest<HTMLLabelElement>("label") ??
+    fieldset.querySelector("label") ??
+    undefined
+  )
 }
+
+/** Every segment's look and feel, so the transient one matches the rest. */
+const SEGMENT_LABEL =
+  "relative z-10 flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] select-none hover:text-foreground active:scale-[0.97] has-[:checked]:text-primary-foreground has-[:checked]:hover:text-primary-foreground has-[:disabled]:pointer-events-none has-[:disabled]:opacity-50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0"
 
 /**
  * Puts the pill on a label. Animated, it only writes the new `transform` and
@@ -63,10 +74,19 @@ function place(pill: HTMLElement, label: HTMLElement, animated: boolean) {
  * is `progress` of a normal share: at rest (progress 1) it is a plain
  * `repeat(count + 1, minmax(0, 1fr))`, so every segment is the same width.
  */
-function setTracks(fieldset: HTMLElement, count: number, progress: number) {
+function setTracks(
+  fieldset: HTMLElement,
+  count: number,
+  progress: number,
+  withGhost: boolean
+) {
   const tracks = `repeat(${count}, minmax(0, 1fr))`
-  fieldset.style.gridTemplateColumns =
-    progress > 0 ? `${tracks} minmax(0, ${progress}fr)` : tracks
+  // While the ghost label is in the DOM it always keeps its own track (a
+  // zero-width one at rest): left without, it would fall into an implicit
+  // auto column for a frame and squeeze the others.
+  fieldset.style.gridTemplateColumns = withGhost
+    ? `${tracks} minmax(0, ${progress}fr)`
+    : tracks
 }
 
 /**
@@ -157,7 +177,7 @@ export function SegmentedControl<Value extends string>({
     /** The column's share and its label's opacity, without any animation. */
     const snapColumn = (share: number) => {
       drawn.current.ghost = share
-      setTracks(fieldset, base.length, share)
+      setTracks(fieldset, base.length, share, ghostLabel !== null)
       if (ghostLabel) {
         ghostLabel.style.transition = "none"
         ghostLabel.style.opacity = String(share)
@@ -193,7 +213,7 @@ export function SegmentedControl<Value extends string>({
       }
       const timer = window.setTimeout(() => {
         drawn.current.ghost = 0
-        setTracks(fieldset, base.length, 0)
+        setTracks(fieldset, base.length, 0, true)
         const now = checkedLabel(fieldset)
         if (now) place(pill, now, false)
         setMounted(false)
@@ -216,7 +236,7 @@ export function SegmentedControl<Value extends string>({
     const frame = (progress: number) => {
       const share = from + (to - from) * progress
       drawn.current.ghost = share
-      setTracks(fieldset, base.length, share)
+      setTracks(fieldset, base.length, share, true)
       if (ghostLabel) ghostLabel.style.opacity = String(share)
       // Measured after the column moved: the label's box is where it is NOW.
       const end = checkedLabel(fieldset)
@@ -237,7 +257,7 @@ export function SegmentedControl<Value extends string>({
         pill.style.transition = ""
         if (!hasTransient) {
           drawn.current.ghost = 0
-          setTracks(fieldset, base.length, 0)
+          setTracks(fieldset, base.length, 0, true)
           setMounted(false)
         }
       },
@@ -249,6 +269,13 @@ export function SegmentedControl<Value extends string>({
     // `ghostKey` only re-runs the move when the period's length changes.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [value, hasTransient, ghostKey, reduce, base.length])
+
+  // The ghost's track goes in the same commit its label unmounts.
+  const hasGhost = ghost !== undefined
+  useLayoutEffect(() => {
+    const fieldset = fieldsetRef.current
+    if (fieldset && !hasGhost) setTracks(fieldset, base.length, 0, false)
+  }, [hasGhost, base.length])
 
   // Between moves: keep the pill (and the column's width) on the real boxes
   // when anything resizes them: the toolbar's container query, the sidebar,
@@ -262,7 +289,7 @@ export function SegmentedControl<Value extends string>({
       if (running.current) return
       if (hasTransient && ghostSizeRef.current && ghostLabelRef.current) {
         drawn.current.ghost = 1
-        setTracks(fieldset, base.length, 1)
+        setTracks(fieldset, base.length, 1, true)
       }
       const label = checkedLabel(fieldset)
       if (label) place(pill, label, false)
@@ -295,12 +322,7 @@ export function SegmentedControl<Value extends string>({
       />
       {base.map((option) => {
         const label = (
-          <label
-            className={cn(
-              "relative z-10 flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] select-none hover:text-foreground active:scale-[0.97] has-[:checked]:text-primary-foreground has-[:checked]:hover:text-primary-foreground has-[:disabled]:pointer-events-none has-[:disabled]:opacity-50 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
-              itemClassName
-            )}
-          >
+          <label className={cn(SEGMENT_LABEL, itemClassName)}>
             <input
               type="radio"
               name={name}
@@ -348,11 +370,7 @@ export function SegmentedControl<Value extends string>({
         <label
           ref={ghostLabelRef}
           inert={!hasTransient}
-          className={cn(
-            "relative z-10 flex min-w-0 cursor-pointer items-center justify-center overflow-hidden rounded-md text-sm font-medium whitespace-nowrap text-muted-foreground select-none has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
-            itemClassName,
-            "min-w-0 px-0"
-          )}
+          className={cn(SEGMENT_LABEL, itemClassName, "overflow-hidden px-0")}
           style={{ opacity: 0 }}
         >
           <input
