@@ -11,7 +11,11 @@ import {
   check,
 } from "drizzle-orm/pg-core"
 
-import { EVENT_PALETTES, type EventPalette } from "../../spaces/shared"
+import {
+  DEFAULT_EVENT_PALETTE,
+  EVENT_PALETTES,
+  type EventPalette,
+} from "../../spaces/shared"
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -126,7 +130,7 @@ export const organizations = pgTable(
     metadata: text("metadata"),
     eventPalette: text("event_palette")
       .$type<EventPalette>()
-      .default("soft")
+      .default(DEFAULT_EVENT_PALETTE)
       .notNull(),
   },
   (table) => [
