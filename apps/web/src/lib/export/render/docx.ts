@@ -371,7 +371,7 @@ function agendaTable(ctx: Context, day: ExportDay): Table {
           type: WidthType.DXA,
         },
         borders,
-        margins: { top: 120, bottom: 140, left: 0, right: 0 },
+        margins: { top: 240, bottom: 260, left: 0, right: 0 },
         children: agendaDetails(ctx, entry, datesEntries(ctx.doc, day)),
       })
       const cells = hasTime
@@ -379,7 +379,7 @@ function agendaTable(ctx: Context, day: ExportDay): Table {
             new TableCell({
               width: { size: TIME_COLUMN, type: WidthType.DXA },
               borders,
-              margins: { top: 120, bottom: 140, left: 0, right: 80 },
+              margins: { top: 240, bottom: 260, left: 0, right: 80 },
               children: agendaTime(entry),
             }),
             details,

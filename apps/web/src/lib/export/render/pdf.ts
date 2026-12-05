@@ -60,8 +60,8 @@ const TABLE_HEADER = 20.5
 const SPLIT_KEEP = ROW_PAD * 2 + ROW_LEAD * 3
 
 /** Agenda: the rule between two events of a day, and the air around it. */
-const DIVIDER_BEFORE = 3
-const DIVIDER_AFTER = 9
+const DIVIDER_BEFORE = 9
+const DIVIDER_AFTER = 15
 const DIVIDER = DIVIDER_BEFORE + DIVIDER_AFTER + 0.5
 
 type Fonts = { regular: PDFFont; semibold: PDFFont; mono: PDFFont }
