@@ -3,10 +3,18 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
-import { calendarPreferences, calendars, organizations } from "../db/schema"
+import { actorOf, recordAudit } from "../audit/record"
+import type { AuditAction, AuditChange, AuditRef } from "../audit/shared"
+import {
+  calendarPreferences,
+  calendars,
+  events,
+  organizations,
+} from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
+import type { Executor } from "../spaces/db"
 import { publishFromRequest } from "../realtime/publish"
 import {
   canCreateCalendar,
@@ -68,6 +76,35 @@ type CalendarRow = {
   kind: string
   ownerId: string | null
   createdBy: string | null
+}
+
+function calendarRef(calendar: {
+  id: string
+  name: string
+  color: string
+}): AuditRef {
+  return { id: calendar.id, name: calendar.name, color: calendar.color }
+}
+
+/** One entry for a calendar; the calendar also decides who may read it. */
+function recordCalendarAudit(
+  tx: Executor,
+  c: Parameters<typeof actorOf>[0],
+  input: {
+    action: Extract<AuditAction, `calendar.${string}`>
+    organizationId: string
+    calendar: CalendarRow
+    extra?: { changes?: AuditChange[]; count?: number }
+  }
+) {
+  return recordAudit(tx, {
+    organizationId: input.organizationId,
+    actor: actorOf(c),
+    action: input.action,
+    target: { id: input.calendar.id, label: input.calendar.name },
+    calendars: [input.calendar],
+    details: { calendar: calendarRef(input.calendar), ...input.extra },
+  })
 }
 
 function toDto(
@@ -242,6 +279,11 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         })
         .returning(calendarColumns)
       if (!row) throw new Error("Calendar was not created")
+      await recordCalendarAudit(tx, c, {
+        action: "calendar.create",
+        organizationId,
+        calendar: row,
+      })
       return { row, sharedCount: await countShared(tx, organizationId) }
     })
 
@@ -272,16 +314,43 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
     }
 
-    const [row] = await db
-      .update(calendars)
-      .set({
-        ...(body.name === undefined ? {} : { name: body.name }),
-        ...(body.color === undefined ? {} : { color: body.color }),
-      })
-      .where(eq(calendars.id, current.id))
-      .returning(calendarColumns)
-    // Deleted between the read and the update.
-    if (!row) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+    const row = await db.transaction(async (tx) => {
+      // Locked and re-read so the audit diff is against the row as it is now,
+      // not as it was before a concurrent rename.
+      const [before] = await tx
+        .select(calendarColumns)
+        .from(calendars)
+        .where(eq(calendars.id, current.id))
+        .for("update")
+      if (!before) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+
+      const [updated] = await tx
+        .update(calendars)
+        .set({
+          ...(body.name === undefined ? {} : { name: body.name }),
+          ...(body.color === undefined ? {} : { color: body.color }),
+        })
+        .where(eq(calendars.id, current.id))
+        .returning(calendarColumns)
+      if (!updated) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+
+      const changes: AuditChange[] = []
+      if (updated.name !== before.name) {
+        changes.push({ field: "name", from: before.name, to: updated.name })
+      }
+      if (updated.color !== before.color) {
+        changes.push({ field: "color", from: before.color, to: updated.color })
+      }
+      if (changes.length > 0) {
+        await recordCalendarAudit(tx, c, {
+          action: "calendar.update",
+          organizationId,
+          calendar: updated,
+          extra: { changes },
+        })
+      }
+      return updated
+    })
 
     const [preference] = await db
       .select({ hidden: calendarPreferences.hidden })
@@ -411,7 +480,18 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           )
         }
       }
+      // Counted before the cascade takes the events away.
+      const [removed] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(events)
+        .where(eq(events.calendarId, calendar.id))
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
+      await recordCalendarAudit(tx, c, {
+        action: "calendar.delete",
+        organizationId,
+        calendar,
+        extra: { count: removed?.count ?? 0 },
+      })
       return calendar
     })
 

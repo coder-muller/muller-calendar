@@ -1,10 +1,13 @@
 import { and, eq, or } from "drizzle-orm"
 
 import { deletePrivateCalendars } from "../calendar/db"
-import { members, organizationRoles, organizations } from "../db/schema"
+import { recordAudit } from "../audit/record"
+import { members, organizationRoles, organizations, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { findOldestSpaceId, repairActiveSpace, type Executor } from "./db"
+import type { AuditActor } from "./member-changes"
 import { hasOwnerRole } from "./permissions"
+import { loadRoles, roleRefOf } from "./roles"
 import { OWNER_ROLE } from "./shared"
 
 export type OwnershipAfter = { type: "keep"; role: string } | { type: "leave" }
@@ -19,11 +22,13 @@ export async function transferOwnership(
   input: {
     organizationId: string
     currentUserId: string
+    /** Who is asking, for the audit log; the owner themselves in practice. */
+    actor: AuditActor
     targetMemberId: string
     after: OwnershipAfter
   }
 ) {
-  const { organizationId, currentUserId, targetMemberId, after } = input
+  const { organizationId, currentUserId, actor, targetMemberId, after } = input
 
   const locked = await tx
     .select({ id: members.id, userId: members.userId, role: members.role })
@@ -95,6 +100,30 @@ export async function transferOwnership(
     await deletePrivateCalendars(tx, organizationId, currentUserId)
     await repairActiveSpace(tx, organizationId, currentUserId)
   }
+
+  const [person] = await tx
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, target.userId))
+  const roles = await loadRoles(tx, organizationId)
+  await recordAudit(tx, {
+    organizationId,
+    actor,
+    action: "space.transfer",
+    target: { id: target.userId, label: person?.name ?? "" },
+    details:
+      after.type === "keep"
+        ? { role: roleRefOf(after.role, roles) }
+        : { note: "left" },
+  })
+  if (after.type === "leave") {
+    await recordAudit(tx, {
+      organizationId,
+      actor,
+      action: "member.leave",
+      details: { role: roleRefOf(current.role, roles) },
+    })
+  }
 }
 
 /** Locks one membership row; undefined when the user is not in the space. */
@@ -140,8 +169,9 @@ export async function deleteSpaceAsOwner(
 export async function leaveSpace(
   tx: Executor,
   organizationId: string,
-  userId: string
+  actor: AuditActor
 ) {
+  const userId = actor.id
   const membership = await lockMembership(tx, organizationId, userId)
   if (!membership) {
     throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
@@ -157,6 +187,14 @@ export async function leaveSpace(
   await tx.delete(members).where(eq(members.id, membership.id))
   await deletePrivateCalendars(tx, organizationId, userId)
   await repairActiveSpace(tx, organizationId, userId)
+  await recordAudit(tx, {
+    organizationId,
+    actor,
+    action: "member.leave",
+    details: {
+      role: roleRefOf(membership.role, await loadRoles(tx, organizationId)),
+    },
+  })
   return findOldestSpaceId(tx, userId)
 }
 

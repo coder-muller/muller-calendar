@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import { actorOf } from "../audit/record"
 import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { jsonBody } from "../http/validate"
@@ -86,7 +87,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
 
     const { role } = c.req.valid("json")
     await getDb().transaction((tx) =>
-      changeMemberRole(tx, space, c.req.param("memberId"), role)
+      changeMemberRole(tx, space, actorOf(c), c.req.param("memberId"), role)
     )
 
     // The role decides canEdit/canDelete in calendars and events too.
@@ -104,7 +105,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
     requirePermission(space, { member: ["delete"] })
 
     const removed = await getDb().transaction((tx) =>
-      removeMember(tx, space, c.req.param("memberId"))
+      removeMember(tx, space, actorOf(c), c.req.param("memberId"))
     )
 
     // Their private calendars went with them; their streams must end.

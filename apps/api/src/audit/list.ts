@@ -1,0 +1,155 @@
+import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm"
+
+import type { Viewer } from "../calendar/access"
+import { auditLog, users } from "../db/schema"
+import { ApiError } from "../http/errors"
+import type { Executor } from "../spaces/db"
+import {
+  actionsAtLeast,
+  actionsIn,
+  AUDIT_PAGE_MAX,
+  AUDIT_PAGE_SIZE,
+  domainOf,
+  riskOf,
+  type AuditDomain,
+  type AuditPage,
+  type AuditRisk,
+} from "./shared"
+
+export type AuditFilters = {
+  /** The lowest risk to list. */
+  risk?: AuditRisk
+  domain?: AuditDomain
+  actorId?: string
+  cursor?: string
+  limit?: number
+}
+
+type Cursor = { at: Date; id: string }
+
+/** Opaque to clients: the position of the last entry of a page. */
+export function encodeCursor(cursor: Cursor): string {
+  return Buffer.from(`${cursor.at.toISOString()}|${cursor.id}`).toString(
+    "base64url"
+  )
+}
+
+export function decodeCursor(value: string): Cursor {
+  const invalid = new ApiError(400, "INVALID_CURSOR", "Invalid cursor")
+  const [iso, id, ...rest] = Buffer.from(value, "base64url")
+    .toString("utf8")
+    .split("|")
+  if (!iso || !id || rest.length > 0) throw invalid
+  const at = new Date(iso)
+  // Round-tripping rejects dates the parser only half understood.
+  if (Number.isNaN(at.getTime()) || at.toISOString() !== iso) throw invalid
+  return { at, id }
+}
+
+function textArray(values: readonly string[]) {
+  if (values.length === 0) return sql`'{}'::text[]`
+  return sql`ARRAY[${sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `
+  )}]::text[]`
+}
+
+/**
+ * What a viewer may read: nothing that touches someone else's private
+ * calendar, and shared calendars only as far as their roles reach. Entries
+ * with no calendar match both conditions (empty arrays), so they show to all.
+ */
+function visibleToViewer(viewer: Viewer) {
+  const conditions: SQL[] = [
+    sql`${auditLog.privateOwnerIds} <@ ${textArray([viewer.userId])}`,
+  ]
+  if (!viewer.access.full) {
+    conditions.push(
+      sql`${auditLog.calendarIds} <@ ${textArray([...viewer.access.levels.keys()])}`
+    )
+  }
+  return and(...conditions)
+}
+
+/** Newest first, `limit` entries at a time, with a cursor for the rest. */
+export async function listAudit(
+  executor: Executor,
+  organizationId: string,
+  viewer: Viewer,
+  filters: AuditFilters = {}
+): Promise<AuditPage> {
+  const limit = Math.min(
+    Math.max(filters.limit ?? AUDIT_PAGE_SIZE, 1),
+    AUDIT_PAGE_MAX
+  )
+
+  const conditions: (SQL | undefined)[] = [
+    eq(auditLog.organizationId, organizationId),
+    visibleToViewer(viewer),
+  ]
+  // Every action is at least "low", so that filter would match everything.
+  if (filters.risk && filters.risk !== "low") {
+    conditions.push(inArray(auditLog.action, actionsAtLeast(filters.risk)))
+  }
+  if (filters.domain) {
+    conditions.push(inArray(auditLog.action, actionsIn(filters.domain)))
+  }
+  if (filters.actorId) conditions.push(eq(auditLog.actorId, filters.actorId))
+  if (filters.cursor) {
+    const { at, id } = decodeCursor(filters.cursor)
+    conditions.push(
+      or(
+        lt(auditLog.createdAt, at),
+        and(eq(auditLog.createdAt, at), lt(auditLog.id, id))
+      )
+    )
+  }
+
+  const rows = await executor
+    .select({
+      id: auditLog.id,
+      action: auditLog.action,
+      createdAt: auditLog.createdAt,
+      actorId: auditLog.actorId,
+      actorName: auditLog.actorName,
+      targetId: auditLog.targetId,
+      targetLabel: auditLog.targetLabel,
+      details: auditLog.details,
+      userName: users.name,
+      userImage: users.image,
+    })
+    .from(auditLog)
+    .leftJoin(users, eq(users.id, auditLog.actorId))
+    .where(and(...conditions))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(limit + 1)
+
+  const page = rows.slice(0, limit)
+  const last = page.at(-1)
+
+  return {
+    entries: page.map((row) => {
+      const name = row.userName ?? row.actorName
+      return {
+        id: row.id,
+        action: row.action,
+        domain: domainOf(row.action),
+        risk: riskOf(row.action),
+        at: row.createdAt.toISOString(),
+        actor:
+          name === null
+            ? null
+            : { id: row.actorId, name, image: row.userImage },
+        target:
+          row.targetId !== null && row.targetLabel !== null
+            ? { id: row.targetId, label: row.targetLabel }
+            : null,
+        details: row.details,
+      }
+    }),
+    nextCursor:
+      rows.length > limit && last
+        ? encodeCursor({ at: last.createdAt, id: last.id })
+        : null,
+  }
+}

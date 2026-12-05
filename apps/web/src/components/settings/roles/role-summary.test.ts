@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
+import { PERMISSION_CATALOG } from "api/spaces-shared"
+
 import {
   summarizeCalendarAccess,
   summarizePermissions,
@@ -107,6 +109,32 @@ describe("summarizePermissions with calendars", () => {
         []
       )
     ).toBe("Vê 1 calendário")
+  })
+
+  test("the audit log is named", () => {
+    const catalog = PERMISSION_CATALOG.filter(
+      (entry) => entry.resource === "audit" || entry.resource === "organization"
+    )
+    expect(
+      summarizePermissions(
+        {
+          isOwner: false,
+          permissions: { audit: ["read"] },
+          calendarAccess: open,
+        },
+        catalog
+      )
+    ).toBe("Vê a auditoria")
+    expect(
+      summarizePermissions(
+        {
+          isOwner: false,
+          permissions: { organization: ["update"], audit: ["read"] },
+          calendarAccess: open,
+        },
+        catalog
+      )
+    ).toBe("Pode tudo")
   })
 
   test("a calendar manager is never restricted", () => {

@@ -4,6 +4,7 @@ import { getDb } from "../db"
 import { organizationRoles } from "../db/schema"
 import { displayRoleLabel, type Executor } from "./db"
 import { parseStoredPermissions, roleParts } from "./permissions"
+import { roleLabelFor } from "./queries"
 import { OWNER_ROLE, type RolePermissions } from "./shared"
 
 export type StoredRole = {
@@ -56,4 +57,19 @@ export async function loadRoleLabel(
     .limit(1)
 
   return displayRoleLabel(key, row?.label)
+}
+
+/** A stored `role` value as the audit log keeps it: the key and what people read. */
+export function roleRefOf(
+  role: string | null,
+  roles: ReadonlyMap<string, StoredRole>
+) {
+  return { key: role ?? "", label: roleLabelFor(role, roles) }
+}
+
+/** Permissions as "resource.action" entries, the way the audit log lists them. */
+export function permissionEntries(permissions: RolePermissions) {
+  return Object.entries(permissions).flatMap(([resource, actions]) =>
+    actions.map((action) => `${resource}.${action}`)
+  )
 }

@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, like, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import { actorOf, recordAudit } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import {
@@ -19,6 +20,7 @@ import { jsonBody } from "../http/validate"
 import type { Executor } from "../spaces/db"
 import { hasOwnerRole } from "../spaces/permissions"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
+import { loadRoles, roleRefOf } from "../spaces/roles"
 import { clearBuckets } from "../send-events"
 import {
   CONFIRMATION_ACTIONS,
@@ -240,6 +242,7 @@ export const accountRoutes = new Hono<SessionEnv>()
 
   .delete("/", jsonBody(deleteAccountBody), async (c) => {
     const userId = c.var.user.id
+    const actor = actorOf(c)
     const { plan, ...proofFields } = c.req.valid("json")
     const db = getDb()
 
@@ -304,6 +307,7 @@ export const accountRoutes = new Hono<SessionEnv>()
           await transferOwnership(tx, {
             organizationId: item.spaceId,
             currentUserId: userId,
+            actor,
             targetMemberId: item.memberId,
             after: { type: "leave" },
           })
@@ -311,6 +315,25 @@ export const accountRoutes = new Hono<SessionEnv>()
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
           await deleteSpace(tx, item.spaceId)
         }
+      }
+
+      // What is left are memberships in spaces that outlive the account (the
+      // owned ones were transferred or deleted above); the cascade below
+      // would drop them without a trace.
+      const remaining = await tx
+        .select({ organizationId: members.organizationId, role: members.role })
+        .from(members)
+        .where(eq(members.userId, userId))
+      for (const membership of remaining) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+        const roles = await loadRoles(tx, membership.organizationId)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+        await recordAudit(tx, {
+          organizationId: membership.organizationId,
+          actor,
+          action: "member.leave",
+          details: { role: roleRefOf(membership.role, roles) },
+        })
       }
 
       // Exact identifiers: a LIKE pattern would treat `%` and `_` in an id as

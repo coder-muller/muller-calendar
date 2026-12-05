@@ -130,6 +130,7 @@ export function summarizePermissions(
   }
 
   if (has("organization:update")) parts.push("edita o espaço")
+  if (has("audit:read")) parts.push("vê a auditoria")
   if (calendars) parts.push(calendars)
 
   return sentence(parts)

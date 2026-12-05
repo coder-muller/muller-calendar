@@ -24,6 +24,7 @@ import { Route as AuthedShellCalendarRouteImport } from './routes/_authed._shell
 import { Route as AuthedShellSettingsRouteImport } from './routes/_authed._shell.settings'
 import { Route as AuthedShellSettingsIndexRouteImport } from './routes/_authed._shell.settings.index'
 import { Route as AuthedShellSettingsAccountRouteImport } from './routes/_authed._shell.settings.account'
+import { Route as AuthedShellSettingsAuditRouteImport } from './routes/_authed._shell.settings.audit'
 import { Route as AuthedShellSettingsInvitationsRouteImport } from './routes/_authed._shell.settings.invitations'
 import { Route as AuthedShellSettingsMembersRouteImport } from './routes/_authed._shell.settings.members'
 import { Route as AuthedShellSettingsRolesRouteImport } from './routes/_authed._shell.settings.roles'
@@ -103,6 +104,12 @@ const AuthedShellSettingsAccountRoute =
     path: '/account',
     getParentRoute: () => AuthedShellSettingsRoute,
   } as any)
+const AuthedShellSettingsAuditRoute =
+  AuthedShellSettingsAuditRouteImport.update({
+    id: '/audit',
+    path: '/audit',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
 const AuthedShellSettingsInvitationsRoute =
   AuthedShellSettingsInvitationsRouteImport.update({
     id: '/invitations',
@@ -140,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings': typeof AuthedShellSettingsRouteWithChildren
   '/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/settings/audit': typeof AuthedShellSettingsAuditRoute
   '/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
   '/settings/members': typeof AuthedShellSettingsMembersRoute
   '/settings/roles': typeof AuthedShellSettingsRolesRoute
@@ -157,6 +165,7 @@ export interface FileRoutesByTo {
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/settings/audit': typeof AuthedShellSettingsAuditRoute
   '/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
   '/settings/members': typeof AuthedShellSettingsMembersRoute
   '/settings/roles': typeof AuthedShellSettingsRolesRoute
@@ -179,6 +188,7 @@ export interface FileRoutesById {
   '/_authed/_shell/calendar': typeof AuthedShellCalendarRoute
   '/_authed/_shell/settings': typeof AuthedShellSettingsRouteWithChildren
   '/_authed/_shell/settings/account': typeof AuthedShellSettingsAccountRoute
+  '/_authed/_shell/settings/audit': typeof AuthedShellSettingsAuditRoute
   '/_authed/_shell/settings/invitations': typeof AuthedShellSettingsInvitationsRoute
   '/_authed/_shell/settings/members': typeof AuthedShellSettingsMembersRoute
   '/_authed/_shell/settings/roles': typeof AuthedShellSettingsRolesRoute
@@ -199,6 +209,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/settings'
     | '/settings/account'
+    | '/settings/audit'
     | '/settings/invitations'
     | '/settings/members'
     | '/settings/roles'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '/invite/$id'
     | '/calendar'
     | '/settings/account'
+    | '/settings/audit'
     | '/settings/invitations'
     | '/settings/members'
     | '/settings/roles'
@@ -237,6 +249,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/calendar'
     | '/_authed/_shell/settings'
     | '/_authed/_shell/settings/account'
+    | '/_authed/_shell/settings/audit'
     | '/_authed/_shell/settings/invitations'
     | '/_authed/_shell/settings/members'
     | '/_authed/_shell/settings/roles'
@@ -359,6 +372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellSettingsAccountRouteImport
       parentRoute: typeof AuthedShellSettingsRoute
     }
+    '/_authed/_shell/settings/audit': {
+      id: '/_authed/_shell/settings/audit'
+      path: '/audit'
+      fullPath: '/settings/audit'
+      preLoaderRoute: typeof AuthedShellSettingsAuditRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
     '/_authed/_shell/settings/invitations': {
       id: '/_authed/_shell/settings/invitations'
       path: '/invitations'
@@ -408,6 +428,7 @@ const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 interface AuthedShellSettingsRouteChildren {
   AuthedShellSettingsAccountRoute: typeof AuthedShellSettingsAccountRoute
+  AuthedShellSettingsAuditRoute: typeof AuthedShellSettingsAuditRoute
   AuthedShellSettingsInvitationsRoute: typeof AuthedShellSettingsInvitationsRoute
   AuthedShellSettingsMembersRoute: typeof AuthedShellSettingsMembersRoute
   AuthedShellSettingsRolesRoute: typeof AuthedShellSettingsRolesRoute
@@ -417,6 +438,7 @@ interface AuthedShellSettingsRouteChildren {
 
 const AuthedShellSettingsRouteChildren: AuthedShellSettingsRouteChildren = {
   AuthedShellSettingsAccountRoute: AuthedShellSettingsAccountRoute,
+  AuthedShellSettingsAuditRoute: AuthedShellSettingsAuditRoute,
   AuthedShellSettingsInvitationsRoute: AuthedShellSettingsInvitationsRoute,
   AuthedShellSettingsMembersRoute: AuthedShellSettingsMembersRoute,
   AuthedShellSettingsRolesRoute: AuthedShellSettingsRolesRoute,

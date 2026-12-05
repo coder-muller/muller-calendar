@@ -3,6 +3,7 @@ import { isAPIError } from "better-auth/api"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import { actorOf, recordAudit } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
@@ -24,7 +25,7 @@ import {
   type InviteStatus,
 } from "./invitations"
 import { permissionsFor, findPendingInvitation } from "./queries"
-import { loadRoles } from "./roles"
+import { loadRoles, roleRefOf } from "./roles"
 import { MAX_INVITE_EMAILS, OWNER_ROLE } from "./shared"
 
 const inviteBody = z.object({
@@ -218,6 +219,14 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
 
         const slot = reservedByEmail.get(email)
         if (result.status === "invited" && result.invitationId) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
+          await recordAudit(db, {
+            organizationId: space.organizationId,
+            actor: actorOf(c),
+            action: "invitation.create",
+            target: { id: result.invitationId, label: email },
+            details: { role: roleRefOf(role, roles) },
+          })
           // Starts the invitation's own resend cooldown.
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
           await recordSends(
@@ -250,8 +259,8 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
+    const roles = await loadRoles(getDb(), space.organizationId)
     if (!space.isOwner) {
-      const roles = await loadRoles(getDb(), space.organizationId)
       assertCanGrant(space, permissionsFor(invitation.role, roles))
       await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
     }
@@ -283,9 +292,9 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       ]
     })
 
-    try {
-      // better-auth's own resend renews the expiry and sends the email again.
-      const renewed = await auth.api.createInvitation({
+    // better-auth's own resend renews the expiry and sends the email again.
+    const renewed = await auth.api
+      .createInvitation({
         headers: c.req.raw.headers,
         body: {
           email: invitation.email,
@@ -294,12 +303,19 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
           resend: true,
         },
       })
-      void publishFromRequest(c, space.organizationId, ["space"])
-      return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
-    } catch (error) {
-      await refundSends(db, reserved)
-      throw error
-    }
+      .catch(async (error: unknown) => {
+        await refundSends(db, reserved)
+        throw error
+      })
+
+    await recordAudit(db, {
+      organizationId: space.organizationId,
+      actor: actorOf(c),
+      action: "invitation.resend",
+      target: { id: renewed.id, label: invitation.email },
+    })
+    void publishFromRequest(c, space.organizationId, ["space"])
+    return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
   })
 
   .delete("/:id", async (c) => {
@@ -315,8 +331,8 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
+    const roles = await loadRoles(getDb(), space.organizationId)
     if (!space.isOwner) {
-      const roles = await loadRoles(getDb(), space.organizationId)
       assertCanGrant(space, permissionsFor(invitation.role, roles))
       await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
     }
@@ -324,6 +340,13 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     await auth.api.cancelInvitation({
       headers: c.req.raw.headers,
       body: { invitationId: invitation.id },
+    })
+    await recordAudit(getDb(), {
+      organizationId: space.organizationId,
+      actor: actorOf(c),
+      action: "invitation.cancel",
+      target: { id: invitation.id, label: invitation.email },
+      details: { role: roleRefOf(invitation.role, roles) },
     })
 
     void publishFromRequest(c, space.organizationId, ["space"])

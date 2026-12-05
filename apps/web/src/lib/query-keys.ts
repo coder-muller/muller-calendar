@@ -1,3 +1,5 @@
+import type { AuditSearch } from "@/lib/audit/search"
+
 /**
  * Every query key in one place. Anything about the active space starts with
  * `["space", spaceId]`, so switching spaces never shows another space's data
@@ -36,6 +38,11 @@ export const queryKeys = {
   /** One event's history; a series' id stands for any of its occurrences. */
   eventActivity: (spaceId: string | null, eventId: string | null) =>
     ["space", spaceId, "event-activity", eventId] as const,
+  /** Prefix of every cached page of the space's audit log. */
+  audit: (spaceId: string | null) => ["space", spaceId, "audit"] as const,
+  /** The audit log under one set of filters (an infinite list of pages). */
+  auditLog: (spaceId: string | null, filters: AuditSearch) =>
+    ["space", spaceId, "audit", filters] as const,
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,

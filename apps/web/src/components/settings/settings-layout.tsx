@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "@tanstack/react-router"
 import {
   IconAdjustmentsHorizontal,
   IconArrowLeft,
+  IconHistory,
   IconMail,
   IconMenu2,
   IconShieldCheck,
@@ -31,6 +32,7 @@ type SettingsPath =
   | "/settings/space"
   | "/settings/members"
   | "/settings/roles"
+  | "/settings/audit"
   | "/settings/account"
   | "/settings/invitations"
 
@@ -62,6 +64,12 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
         label: "Cargos",
         icon: IconShieldCheck,
         visible: (me) => can(me, "ac", "read"),
+      },
+      {
+        to: "/settings/audit",
+        label: "Auditoria",
+        icon: IconHistory,
+        visible: (me) => can(me, "audit", "read"),
       },
     ],
   },
