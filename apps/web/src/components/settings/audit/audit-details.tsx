@@ -1,0 +1,130 @@
+import type { ReactNode } from "react"
+import type { WireAuditEntry } from "api/audit-shared"
+
+import { RiskMark } from "@/components/settings/audit/risk-mark"
+import {
+  describeChanges,
+  describeFacts,
+  formatStamp,
+  type ChangeView,
+} from "@/lib/audit/copy"
+
+/** What it was: struck through and quiet, never gone from the page. */
+function Before({ children }: { children: ReactNode }) {
+  return (
+    <del className="text-muted-foreground line-through decoration-muted-foreground/40">
+      {children}
+    </del>
+  )
+}
+
+function After({ children }: { children: ReactNode }) {
+  return <ins className="text-foreground no-underline">{children}</ins>
+}
+
+/** One term and its value; the same two columns for changes and facts. */
+function Term({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+/** Two changes can share a label (two links, two calendars): the content tells them apart. */
+function changeKey(change: ChangeView): string {
+  if (change.kind === "swap") {
+    return `${change.label}|${change.from}|${change.to}`
+  }
+  if (change.kind === "list") {
+    return `${change.label}|${change.added.join(",")}|${change.removed.join(",")}`
+  }
+  return `${change.label}|${change.text}`
+}
+
+function ChangeTerm({ change }: { change: ChangeView }) {
+  if (change.kind === "note") {
+    return <Term label={change.label}>{change.text}</Term>
+  }
+
+  if (change.kind === "swap") {
+    return (
+      <Term label={change.label}>
+        <Before>{change.from}</Before>
+        <span aria-hidden className="mx-1.5 text-muted-foreground">
+          →
+        </span>
+        <span className="sr-only"> para </span>
+        <After>{change.to}</After>
+      </Term>
+    )
+  }
+
+  return (
+    <Term label={change.label}>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {change.added.map((item) => (
+          <li key={`+${item}`}>
+            <span aria-hidden className="mr-1.5 text-muted-foreground">
+              +
+            </span>
+            <span className="sr-only">Adicionou </span>
+            <After>{item}</After>
+          </li>
+        ))}
+        {change.removed.map((item) => (
+          <li key={`-${item}`}>
+            <span aria-hidden className="mr-1.5 text-muted-foreground">
+              −
+            </span>
+            <span className="sr-only">Removeu </span>
+            <Before>{item}</Before>
+          </li>
+        ))}
+      </ul>
+    </Term>
+  )
+}
+
+/**
+ * An opened row: each change as "Campo: antes → depois", then the facts that
+ * do not fit a sentence (when, to the second; the code; the risk). It lines
+ * up under the sentence, past the avatar.
+ */
+export function EntryDetails({
+  entry,
+  now,
+}: {
+  entry: WireAuditEntry
+  now: Date
+}) {
+  const changes = describeChanges(entry.details, now)
+  const facts = describeFacts(entry, now)
+
+  return (
+    <div className="flex flex-col gap-3.5 bg-muted/40 py-3.5 pr-3 pl-12 text-[13px] leading-5 sm:pr-4">
+      {changes.length > 0 ? (
+        <dl className="m-0 flex flex-col gap-2">
+          {changes.map((change) => (
+            <ChangeTerm key={changeKey(change)} change={change} />
+          ))}
+        </dl>
+      ) : null}
+      <dl className="m-0 flex flex-col gap-1.5">
+        <Term label="Quando">{formatStamp(new Date(entry.at))}</Term>
+        {facts.map((fact) => (
+          <Term key={`${fact.label}-${fact.value}`} label={fact.label}>
+            {fact.value}
+          </Term>
+        ))}
+        <Term label="Código">
+          <code className="font-mono text-xs">{entry.action}</code>
+        </Term>
+        <Term label="Risco">
+          <RiskMark risk={entry.risk} />
+        </Term>
+      </dl>
+    </div>
+  )
+}

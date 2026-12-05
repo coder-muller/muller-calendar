@@ -25,6 +25,21 @@ export async function requireRolesAccess(spaceId: string | null) {
     })
   }
 
+  await requireAccess(spaceId, (me) => can(me, "ac", "read"))
+}
+
+/**
+ * The same for the audit log: without `audit:read` the screen would only
+ * answer 403, so the member goes back to the app.
+ */
+export async function requireAuditAccess(spaceId: string | null) {
+  await requireAccess(spaceId, (me) => can(me, "audit", "read"))
+}
+
+async function requireAccess(
+  spaceId: string | null,
+  allowed: (me: CurrentSpace["me"]) => boolean
+) {
   let current: CurrentSpace
   try {
     current = await queryClient.ensureQueryData({
@@ -39,7 +54,7 @@ export async function requireRolesAccess(spaceId: string | null) {
     throw error
   }
 
-  if (!can(current.me, "ac", "read")) {
+  if (!allowed(current.me)) {
     throw redirect({ to: "/calendar", replace: true })
   }
 }

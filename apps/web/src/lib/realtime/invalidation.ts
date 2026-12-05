@@ -22,14 +22,17 @@ export function keysForTopics(
       keys.push(
         queryKeys.calendars(spaceId),
         queryKeys.holidays(spaceId),
-        queryKeys.eventActivities(spaceId)
+        queryKeys.eventActivities(spaceId),
+        // Every change is also a line in the audit log.
+        queryKeys.audit(spaceId)
       )
     } else if (topic === "events") {
       // A change to an event is also a new line in its history.
       keys.push(
         queryKeys.events(spaceId),
         queryKeys.exportEventsAll(spaceId),
-        queryKeys.eventActivities(spaceId)
+        queryKeys.eventActivities(spaceId),
+        queryKeys.audit(spaceId)
       )
     } else {
       keys.push(
@@ -38,6 +41,7 @@ export function keysForTopics(
         queryKeys.roles(spaceId),
         // A history names members, with their avatars.
         queryKeys.eventActivities(spaceId),
+        queryKeys.audit(spaceId),
         queryKeys.mySpaces
       )
     }
