@@ -16,6 +16,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { describeWhen } from "@/components/calendar/event-sheet/format"
 import { Kbd } from "@/components/calendar/event-peek/key-cap"
+import { PeekDescription } from "@/components/calendar/event-peek/peek-description"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { describeEventStatus } from "@/lib/calendar/event-status"
 import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
@@ -221,9 +222,7 @@ export function PeekCard({
           <p className="text-[13px] font-medium tabular-nums">{status}</p>
         ) : null}
         {event.description ? (
-          <p className="mt-1 line-clamp-2 text-[13px] [overflow-wrap:anywhere] whitespace-pre-line text-muted-foreground">
-            {event.description}
-          </p>
+          <PeekDescription text={event.description} phone={phone} />
         ) : null}
       </div>
 
