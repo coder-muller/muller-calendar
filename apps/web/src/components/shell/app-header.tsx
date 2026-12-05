@@ -49,8 +49,8 @@ export function AppHeader() {
         </Link>
         <HeaderSlash />
         <SpaceSwitcher />
-        {/* The search: a centred pill on a desk, an icon beside the avatar on a phone. */}
-        <div className="flex min-w-0 flex-1 justify-center px-2 max-md:justify-end md:px-4">
+        {/* The search sits beside the avatar: a pill on a desk, an icon on a phone. */}
+        <div className="flex min-w-0 flex-1 justify-end pr-2 pl-2 md:pl-4">
           <SearchTrigger />
         </div>
         <div className="flex shrink-0 items-center">
