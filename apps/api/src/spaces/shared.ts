@@ -25,6 +25,8 @@ export const statement = {
   calendar: ["create", "update", "delete"],
   // Other people's events in shared calendars; the author always may.
   event: ["update", "delete"],
+  // The space's audit log: what was created, changed and deleted, and by whom.
+  audit: ["read"],
 } as const
 
 export type PermissionResource = keyof typeof statement
@@ -37,6 +39,7 @@ export const PERMISSION_RESOURCES = [
   "ac",
   "calendar",
   "event",
+  "audit",
 ] as const satisfies readonly PermissionResource[]
 
 export type PermissionAction<
@@ -58,6 +61,7 @@ export const ALL_PERMISSIONS: RolePermissions = {
   ac: [...statement.ac],
   calendar: [...statement.calendar],
   event: [...statement.event],
+  audit: [...statement.audit],
 }
 
 /** The only role fixed in code; every other role lives in `organization_roles`. */
@@ -87,6 +91,7 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
       ac: ["create", "read", "update", "delete"],
       calendar: ["create", "update", "delete"],
       event: ["update", "delete"],
+      audit: ["read"],
     },
   },
   {
@@ -217,6 +222,18 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         label: "Excluir eventos de outros",
         description:
           "Excluir eventos criados por outras pessoas nos calendários do espaço.",
+      },
+    ],
+  },
+  {
+    resource: "audit",
+    label: "Auditoria",
+    actions: [
+      {
+        action: "read",
+        label: "Ver auditoria",
+        description:
+          "Ver o registro de tudo que foi criado, alterado e excluído no espaço.",
       },
     ],
   },

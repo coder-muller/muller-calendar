@@ -4,6 +4,7 @@ import { z } from "zod"
 
 import { proofOf, withProof } from "../account/passkey-confirmation"
 import { consumeConfirmation } from "../account/passkey-store"
+import { auditRoutes } from "../audit/routes"
 import { calendarsRoutes } from "../calendar/calendars-routes"
 import { eventsRoutes } from "../calendar/events-routes"
 import { holidaysRoutes } from "../calendar/holidays-routes"
@@ -203,3 +204,4 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/events", eventsRoutes)
   .route("/holidays", holidaysRoutes)
   .route("/appearance", appearanceRoutes)
+  .route("/audit", auditRoutes)

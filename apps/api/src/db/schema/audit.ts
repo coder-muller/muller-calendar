@@ -1,0 +1,65 @@
+import { sql } from "drizzle-orm"
+import { index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+
+import type { AuditDetails } from "../../audit/shared"
+import { organizations, users } from "./auth"
+
+/**
+ * The space's append-only audit log, kept forever. The risk of an action is
+ * deliberately not a column: it lives in code (`AUDIT_ACTIONS`) so it can be
+ * retuned without a backfill. `action` has no check constraint for the same
+ * reason: a new action needs no migration.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorId: text("actor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** The actor's name when it happened, so the log reads after an account is gone. */
+    actorName: text("actor_name"),
+    /** A `domain.action` code; see `AUDIT_ACTIONS`. */
+    action: text("action").notNull(),
+    targetId: text("target_id"),
+    targetLabel: text("target_label"),
+    /** The shared calendars the entry touches. */
+    calendarIds: text("calendar_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** The owners of the private calendars it touches: only they may see it. */
+    privateOwnerIds: text("private_owner_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    details: jsonb("details")
+      .$type<AuditDetails>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    // Keyset paging, newest first.
+    index("auditLog_organizationId_createdAt_idx").on(
+      table.organizationId,
+      table.createdAt,
+      table.id
+    ),
+    index("auditLog_organizationId_action_createdAt_idx").on(
+      table.organizationId,
+      table.action,
+      table.createdAt
+    ),
+    index("auditLog_organizationId_actorId_createdAt_idx").on(
+      table.organizationId,
+      table.actorId,
+      table.createdAt
+    ),
+  ]
+)
