@@ -1,5 +1,5 @@
-import { useId, useState } from "react"
-import { IconChevronDown, IconUser } from "@tabler/icons-react"
+import { memo, useId, useState } from "react"
+import { IconUser } from "@tabler/icons-react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 import { isCalendarColor } from "api/calendar-shared"
 import type { WireAuditEntry } from "api/audit-shared"
@@ -8,14 +8,19 @@ import { Avatar, AvatarFallback } from "@workspace/ui/components/avatar"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { EntryDetails } from "@/components/settings/audit/audit-details"
-import { RiskMark } from "@/components/settings/audit/risk-mark"
+import { RiskBadge } from "@/components/settings/audit/risk-mark"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { describeAudit, describeMeta, sentenceText } from "@/lib/audit/copy"
+import {
+  DOMAIN_LABELS,
+  describeAudit,
+  describeMeta,
+  sentenceText,
+} from "@/lib/audit/copy"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { formatTime } from "@/lib/calendar/dates"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
-/** One timing for the row's whole gesture: the height, the words, the chevron. */
+/** The details open at this pace: the height, then the words. */
 const OPEN_SECONDS = 0.2
 /** Closing is the user's decision already made: it leaves faster than it came. */
 const CLOSE_SECONDS = 0.14
@@ -29,22 +34,12 @@ function calendarDot(color: string | undefined): string {
     : "bg-muted-foreground/40"
 }
 
-function Separator() {
-  return (
-    <span aria-hidden className="shrink-0">
-      ·
-    </span>
-  )
-}
-
 function ActorFace({ actor }: { actor: WireAuditEntry["actor"] }) {
-  if (actor) {
-    return <MemberAvatar name={actor.name} image={actor.image} size="sm" />
-  }
+  if (actor) return <MemberAvatar name={actor.name} image={actor.image} />
   return (
-    <Avatar size="sm">
+    <Avatar>
       <AvatarFallback aria-hidden>
-        <IconUser className="size-3.5" />
+        <IconUser className="size-4" />
       </AvatarFallback>
     </Avatar>
   )
@@ -52,13 +47,13 @@ function ActorFace({ actor }: { actor: WireAuditEntry["actor"] }) {
 
 /**
  * One line of the log, and the way into its details. The row is a button
- * (aria-expanded) at least 56px tall: who did what on the first line, the
- * code and the rest of the context on the second, the risk (only when it
- * deserves a look) and the time on the trailing side. Several rows can be
- * open at once. Only a row that arrives live, above what is on screen,
- * animates in (height and opacity); everything else is simply there.
+ * (aria-expanded), as tall as a member's: the person's avatar, the sentence,
+ * a quiet second line (the calendar, else the kind of record, and the code),
+ * and on the trailing side the risk, only when it deserves a look, and the
+ * time. Several rows can be open at once. Only a row that arrives live, above
+ * what is on screen, animates in (height and opacity).
  */
-export function AuditRow({
+export const AuditRow = memo(function AuditRow({
   entry,
   viewerId,
   now,
@@ -72,7 +67,8 @@ export function AuditRow({
   open: boolean
   /** Arrived after the list was already on screen. */
   fresh: boolean
-  onToggle: () => void
+  /** Stable across renders, so a toggle re-renders one row. */
+  onToggle: (id: string) => void
 }) {
   const panelId = useId()
   const reduce = useReducedMotion() ?? false
@@ -83,6 +79,7 @@ export function AuditRow({
   const sentence = describeAudit(entry, viewerId)
   const meta = describeMeta(entry)
   const at = new Date(entry.at)
+  const kind = entry.domain ? DOMAIN_LABELS[entry.domain] : null
 
   return (
     <m.li
@@ -96,20 +93,19 @@ export function AuditRow({
       }}
       onAnimationComplete={() => setSettled(true)}
       style={settled ? undefined : { overflow: "hidden" }}
-      className="border-b last:border-b-0"
     >
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className="group/row flex min-h-14 w-full touch-manipulation items-center gap-3 px-3 py-2 text-left outline-none select-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/70"
+        aria-controls={open ? panelId : undefined}
+        onClick={() => onToggle(entry.id)}
+        className="flex min-h-16 w-full touch-manipulation items-center gap-3.5 bg-card px-4 py-3 text-left outline-none select-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/70 sm:px-5"
       >
         <span className="flex shrink-0">
           <ActorFace actor={entry.actor} />
         </span>
 
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col">
           <span
             className="truncate text-sm leading-5"
             title={sentenceText(sentence)}
@@ -123,68 +119,43 @@ export function AuditRow({
               </>
             ) : null}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs leading-4 whitespace-nowrap text-muted-foreground">
-            {/* The code is what the row is about, so it never truncates; only an unknown, longer one is capped (every known code fits in 24ch). */}
+          <span className="flex min-w-0 items-center gap-2 text-sm leading-5 text-muted-foreground">
+            {meta.calendar ? (
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-2 shrink-0 rounded-full",
+                    calendarDot(meta.calendar.color)
+                  )}
+                />
+                <span className="truncate" title={meta.calendar.name}>
+                  {meta.calendar.name}
+                </span>
+              </span>
+            ) : kind ? (
+              <span className="min-w-0 truncate">{kind}</span>
+            ) : null}
+            {/* The code never truncates (every known one fits in 24ch); an
+                unknown, longer one is capped. A phone's line is for the
+                context: the code is in the details. */}
             <span
-              className="max-w-[24ch] shrink-0 truncate font-mono"
+              className="max-w-[24ch] shrink-0 truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] leading-none whitespace-nowrap max-sm:hidden"
               title={entry.action}
             >
               {entry.action}
             </span>
-            {meta.calendar ? (
-              <>
-                <Separator />
-                {/* The calendar comes next in line for room: it shrinks last. */}
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-2 shrink-0 translate-y-px rounded-full",
-                      calendarDot(meta.calendar.color)
-                    )}
-                  />
-                  <span className="truncate" title={meta.calendar.name}>
-                    {meta.calendar.name}
-                  </span>
-                </span>
-              </>
-            ) : null}
-            {meta.scope ? (
-              // On a phone the calendar has the line; the scope is in the details.
-              <span
-                className={cn(
-                  "flex min-w-0 shrink-[3] items-center gap-1.5",
-                  meta.calendar && "max-sm:hidden"
-                )}
-              >
-                <Separator />
-                <span className="truncate">{meta.scope}</span>
-              </span>
-            ) : null}
-            {meta.count ? (
-              // The count is in the details; a phone's line is for the calendar.
-              <span className="flex shrink-0 items-center gap-1.5 max-sm:hidden">
-                <Separator />
-                <span className="tabular-nums">{meta.count}</span>
-              </span>
-            ) : null}
           </span>
         </span>
 
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="flex items-center gap-3 max-sm:flex-col-reverse max-sm:items-end max-sm:gap-0.5">
-            {entry.risk === "low" ? null : <RiskMark risk={entry.risk} />}
-            <time
-              dateTime={entry.at}
-              className="font-mono text-xs leading-4 text-muted-foreground tabular-nums"
-            >
-              {formatTime(at)}
-            </time>
-          </span>
-          <IconChevronDown
-            aria-hidden
-            className="size-4 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-180 motion-reduce:transition-none"
-          />
+        <span className="flex shrink-0 items-center gap-3">
+          {entry.risk === "low" ? null : <RiskBadge risk={entry.risk} />}
+          <time
+            dateTime={entry.at}
+            className="font-mono text-xs text-muted-foreground tabular-nums"
+          >
+            {formatTime(at)}
+          </time>
         </span>
       </button>
 
@@ -211,7 +182,7 @@ export function AuditRow({
               duration: reduce ? 0.1 : OPEN_SECONDS,
               ease: EASE_OUT_STRONG,
             }}
-            className="overflow-hidden"
+            className="overflow-hidden bg-card"
           >
             <EntryDetails entry={entry} now={now} />
           </m.div>
@@ -219,4 +190,4 @@ export function AuditRow({
       </AnimatePresence>
     </m.li>
   )
-}
+})

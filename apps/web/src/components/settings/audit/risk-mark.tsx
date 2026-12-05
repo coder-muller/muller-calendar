@@ -1,5 +1,6 @@
 import type { AuditRisk } from "api/audit-shared"
 
+import { Badge } from "@workspace/ui/components/badge"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { RISK_LABELS } from "@/lib/audit/copy"
@@ -30,7 +31,7 @@ export function RiskDot({
   )
 }
 
-/** A dot and the level's name. */
+/** A dot and the level's name, for the opened row's details. */
 export function RiskMark({
   risk,
   className,
@@ -41,14 +42,38 @@ export function RiskMark({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs whitespace-nowrap",
+        "inline-flex items-center gap-1.5 whitespace-nowrap",
+        className
+      )}
+    >
+      <RiskDot risk={risk} />
+      {RISK_LABELS[risk]}
+    </span>
+  )
+}
+
+/**
+ * The row's risk, for what deserves a look. An outline badge (never a filled
+ * block) with a dot; on a phone only the dot stays and the word is read aloud.
+ */
+export function RiskBadge({
+  risk,
+  className,
+}: {
+  risk: AuditRisk
+  className?: string
+}) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1.5 font-normal max-sm:border-transparent max-sm:px-0",
         risk === "high" ? "text-foreground" : "text-muted-foreground",
         className
       )}
     >
-      {/* 12px lowercase text sits low in its line box: 1px down centres the dot on it. */}
-      <RiskDot risk={risk} className="translate-y-px" />
-      {RISK_LABELS[risk]}
-    </span>
+      <RiskDot risk={risk} />
+      <span className="max-sm:sr-only">{RISK_LABELS[risk]}</span>
+    </Badge>
   )
 }

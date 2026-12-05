@@ -26,7 +26,7 @@ function After({ children }: { children: ReactNode }) {
 /** One term and its value; the same two columns for changes and facts. */
 function Term({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3">
+    <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-3">
       <dt className="min-w-0 [overflow-wrap:anywhere] text-muted-foreground">
         {label}
       </dt>
@@ -83,9 +83,9 @@ function ChangeTerm({ change }: { change: ChangeView }) {
 }
 
 /**
- * An opened row: each change as "Campo: antes → depois", then the facts that
- * do not fit a sentence (when, to the second; the code; the risk). It lines
- * up under the sentence, past the avatar.
+ * An opened row: each change as "Campo · antes → depois", then the facts that
+ * do not fit a sentence (who and what in full, when to the second, the code,
+ * the risk). A quiet inset under the sentence, past the avatar.
  */
 export function EntryDetails({
   entry,
@@ -98,31 +98,36 @@ export function EntryDetails({
   const facts = [...describeParties(entry), ...describeFacts(entry, now)]
 
   return (
-    <div className="flex flex-col gap-3.5 bg-muted/40 py-3.5 pr-3 pl-12 text-[13px] leading-5 sm:pr-4">
-      {changes.length > 0 ? (
-        <dl className="m-0 flex flex-col gap-2">
-          {changes.map((change, index) => (
-            // Changes never reorder, and two can read alike (two calendars of one name).
+    <div className="pr-4 pb-3 pl-[62px] sm:pr-5 sm:pl-[66px]">
+      <div className="flex flex-col gap-3 rounded-lg bg-muted/30 px-3.5 py-3 text-[13px] leading-5">
+        {changes.length > 0 ? (
+          <>
+            <dl className="m-0 flex flex-col gap-1.5">
+              {changes.map((change, index) => (
+                // Changes never reorder, and two can read alike (two calendars of one name).
+                // oxlint-disable-next-line react/no-array-index-key
+                <ChangeTerm key={index} change={change} />
+              ))}
+            </dl>
+            <hr className="m-0 border-t border-border/60" />
+          </>
+        ) : null}
+        <dl className="m-0 flex flex-col gap-1.5">
+          {facts.map((fact, index) => (
             // oxlint-disable-next-line react/no-array-index-key
-            <ChangeTerm key={index} change={change} />
+            <Term key={`${index}-${fact.label}`} label={fact.label}>
+              {fact.value}
+            </Term>
           ))}
-        </dl>
-      ) : null}
-      <dl className="m-0 flex flex-col gap-1.5">
-        <Term label="Quando">{formatStamp(new Date(entry.at))}</Term>
-        {facts.map((fact, index) => (
-          // oxlint-disable-next-line react/no-array-index-key
-          <Term key={`${index}-${fact.label}`} label={fact.label}>
-            {fact.value}
+          <Term label="Quando">{formatStamp(new Date(entry.at))}</Term>
+          <Term label="Código">
+            <code className="font-mono text-xs">{entry.action}</code>
           </Term>
-        ))}
-        <Term label="Código">
-          <code className="font-mono text-xs">{entry.action}</code>
-        </Term>
-        <Term label="Risco">
-          <RiskMark risk={entry.risk} />
-        </Term>
-      </dl>
+          <Term label="Risco">
+            <RiskMark risk={entry.risk} />
+          </Term>
+        </dl>
+      </div>
     </div>
   )
 }

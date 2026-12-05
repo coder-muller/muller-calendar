@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type { WireAuditEntry } from "api/audit-shared"
 
 import { Button } from "@workspace/ui/components/button"
@@ -38,12 +45,16 @@ function useNearEnd(enabled: boolean, onNear: () => void) {
   return sentinel
 }
 
+const counts = new Intl.NumberFormat("pt-BR")
+
 /**
- * The log, grouped by day under quiet headings that stick below the app
- * header. Rows open independently. While a new filter loads the old list
- * stays and dims (the page says so with `dimmed`); a refetch that brings
- * newer rows lets them grow in at the top. Older pages come from a
- * "Carregar mais" button, which also happens by itself near the end.
+ * The log, grouped by day, each day a section like the ones on Membros: a
+ * quiet heading with its count, then one card of rows. Rows open
+ * independently. While a new filter loads the old list stays and dims (the
+ * page says so with `dimmed`); a refetch that brings newer rows lets them
+ * grow in at the top. Older pages come from a "Carregar mais" button, which
+ * also happens by itself near the end, but never while another request is in
+ * flight (it would cancel it).
  */
 export function AuditList({
   entries,
@@ -53,12 +64,13 @@ export function AuditList({
   viewerId,
   now,
   hasNextPage,
+  fetching,
   fetchingMore,
   loadMoreFailed,
   onLoadMore,
 }: {
   entries: readonly WireAuditEntry[]
-  /** Identifies the filters the entries answer to. */
+  /** Identifies the filters (and the space) the entries answer to. */
   filterKey: string
   /** The entries are the answer to `filterKey`, not a list kept from before. */
   ready: boolean
@@ -66,12 +78,16 @@ export function AuditList({
   viewerId: string | null
   now: Date
   hasNextPage: boolean
+  /** Any request is in flight: a refetch, a filter's first page, a next page. */
+  fetching: boolean
   fetchingMore: boolean
   loadMoreFailed: boolean
   onLoadMore: () => void
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
   const [arrivals, setArrivals] = useState<Arrivals | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const moreFocused = useRef(false)
 
   if (ready) {
     const next = trackArrivals(
@@ -93,31 +109,51 @@ export function AuditList({
     })
   }, [])
 
-  const sentinel = useNearEnd(
-    hasNextPage && ready && !fetchingMore && !loadMoreFailed,
-    onLoadMore
-  )
+  const canLoadMore = hasNextPage && ready && !fetching
+  const loadMore = useCallback(() => {
+    if (canLoadMore) onLoadMore()
+  }, [canLoadMore, onLoadMore])
+  const sentinel = useNearEnd(canLoadMore && !loadMoreFailed, loadMore)
+
+  // "Carregar mais" leaves with the last page: focus goes to the last row, so
+  // a keyboard user carries on from where the list now ends.
+  useLayoutEffect(() => {
+    if (hasNextPage || !moreFocused.current) return
+    moreFocused.current = false
+    const rows = listRef.current?.querySelectorAll<HTMLElement>(
+      "button[aria-expanded]"
+    )
+    rows?.item(rows.length - 1)?.focus({ preventScroll: true })
+  }, [hasNextPage])
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <div
+        ref={listRef}
         aria-busy={dimmed}
         className={cn(
-          "flex flex-col gap-4 transition-opacity duration-150 ease-out-strong",
+          "flex flex-col gap-8 transition-opacity duration-150 ease-out-strong",
           dimmed && "opacity-55"
         )}
       >
         {days.map((day) => {
           const headingId = `audit-day-${day.key}`
           return (
-            <section key={day.key} aria-labelledby={headingId}>
+            <section
+              key={day.key}
+              aria-labelledby={headingId}
+              className="flex flex-col gap-2.5"
+            >
               <h2
                 id={headingId}
-                className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-10 bg-background px-1 py-2 text-xs leading-4 font-medium text-muted-foreground"
+                className="px-0.5 text-sm leading-5 font-medium"
               >
-                {day.label}
+                {day.label}{" "}
+                <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
+                  {counts.format(day.entries.length)}
+                </span>
               </h2>
-              <ul className="m-0 list-none overflow-hidden rounded-xl border bg-card p-0 text-card-foreground">
+              <ul className="m-0 list-none divide-y overflow-hidden rounded-xl border bg-card p-0 text-card-foreground">
                 {day.entries.map((entry) => (
                   <AuditRow
                     key={entry.id}
@@ -126,7 +162,7 @@ export function AuditList({
                     now={now}
                     open={open.has(entry.id)}
                     fresh={fresh.has(entry.id)}
-                    onToggle={() => toggle(entry.id)}
+                    onToggle={toggle}
                   />
                 ))}
               </ul>
@@ -138,12 +174,25 @@ export function AuditList({
       {hasNextPage ? (
         <div className="flex flex-col items-center gap-2">
           <div ref={sentinel} aria-hidden className="h-px w-full" />
+          {/* aria-disabled, not disabled: a button that disables itself under
+              the keyboard drops focus. */}
           <Button
             type="button"
             variant="outline"
-            disabled={fetchingMore}
-            onClick={onLoadMore}
-            className="h-11 min-w-36 rounded-lg px-4 sm:h-9"
+            aria-disabled={fetching}
+            onFocus={() => {
+              moreFocused.current = true
+            }}
+            onBlur={(event) => {
+              // Focus that went somewhere (relatedTarget) is not lost; a
+              // blur from the button being removed has nowhere to go.
+              if (event.relatedTarget) moreFocused.current = false
+            }}
+            onClick={loadMore}
+            className={cn(
+              "min-w-36 max-md:h-11",
+              fetching && "cursor-default opacity-60"
+            )}
           >
             {loadMoreFailed
               ? "Tentar de novo"

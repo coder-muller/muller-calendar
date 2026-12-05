@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from "react"
+import { useCallback, useMemo, useRef } from "react"
 import { getRouteApi } from "@tanstack/react-router"
 import { IconFilterOff, IconHistory } from "@tabler/icons-react"
-import { LazyMotion } from "motion/react"
+import { LazyMotion, domAnimation } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -20,14 +20,9 @@ import { useAuditLog } from "@/lib/audit/queries"
 import type { AuditSearch } from "@/lib/audit/search"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import { useSpaceMembers } from "@/lib/spaces/queries"
+import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 const route = getRouteApi("/_authed/_shell/settings/audit")
-
-/** The pill's layout animation is not in `domAnimation`; fetched on demand. */
-const loadFeatures = () =>
-  import("@/components/settings/audit/motion-features").then(
-    (module) => module.default
-  )
 
 /**
  * Configurações › Auditoria: everything that was created, changed and deleted
@@ -39,7 +34,11 @@ export function AuditPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const viewerId = useSessionUser()?.id ?? null
-  const now = minuteToDate(useMinute())
+  const minute = useMinute()
+  // One Date per minute, so the day grouping below holds between renders.
+  const now = useMemo(() => minuteToDate(minute), [minute])
+  const spaceId = useActiveSpaceId()
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const members = useSpaceMembers().data?.members
 
   const log = useAuditLog(search)
@@ -55,7 +54,7 @@ export function AuditPage() {
     return [...seen.values()]
   }, [log.data])
 
-  const filterKey = JSON.stringify(search)
+  const filterKey = `${spaceId ?? ""}:${JSON.stringify(search)}`
   const filtered = Object.keys(search).length > 0
 
   const change = useCallback(
@@ -69,25 +68,31 @@ export function AuditPage() {
   )
   const clear = useCallback(() => {
     void navigate({ search: {}, replace: true })
+    // "Limpar filtros" unmounts with the empty state it sits in.
+    headingRef.current?.focus({ preventScroll: true })
   }, [navigate])
   const loadMore = useCallback(() => {
     void fetchNextPage()
   }, [fetchNextPage])
 
   const failed = log.isError && log.data === undefined
+  // A filter just changed and its answer has not landed: the list kept from
+  // before is on screen, unless it is empty, which would be the wrong answer.
+  const waiting = log.isPlaceholderData && entries.length === 0
 
   return (
-    <LazyMotion features={loadFeatures} strict>
+    <LazyMotion features={domAnimation} strict>
       <PageContainer>
         <PageHeader
           title="Auditoria"
           description="Tudo que foi criado, alterado e excluído no espaço."
         />
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2.5">
           <AuditFilters
             search={search}
-            members={members ?? []}
+            members={members}
+            headingRef={headingRef}
             onChange={change}
             onClear={clear}
           />
@@ -110,14 +115,13 @@ export function AuditPage() {
               </div>
               <Button
                 variant="outline"
-                size="lg"
-                className="h-11 rounded-lg sm:h-9"
+                className="max-md:h-11"
                 onClick={() => void log.refetch()}
               >
                 Tentar de novo
               </Button>
             </div>
-          ) : log.isPending ? (
+          ) : log.isPending || waiting ? (
             <AuditSkeleton />
           ) : entries.length === 0 ? (
             filtered ? (
@@ -128,7 +132,7 @@ export function AuditPage() {
                 action={
                   <Button
                     variant="outline"
-                    className="h-11 rounded-lg sm:h-8 sm:px-3"
+                    className="max-md:h-11"
                     onClick={clear}
                   >
                     Limpar filtros
@@ -143,18 +147,21 @@ export function AuditPage() {
               />
             )
           ) : (
-            <AuditList
-              entries={entries}
-              filterKey={filterKey}
-              ready={!log.isPlaceholderData}
-              dimmed={log.isPlaceholderData}
-              viewerId={viewerId}
-              now={now}
-              hasNextPage={log.hasNextPage}
-              fetchingMore={log.isFetchingNextPage}
-              loadMoreFailed={log.isFetchNextPageError}
-              onLoadMore={loadMore}
-            />
+            <div className="mt-3">
+              <AuditList
+                entries={entries}
+                filterKey={filterKey}
+                ready={!log.isPlaceholderData}
+                dimmed={log.isPlaceholderData}
+                viewerId={viewerId}
+                now={now}
+                hasNextPage={log.hasNextPage}
+                fetching={log.isFetching}
+                fetchingMore={log.isFetchingNextPage}
+                loadMoreFailed={log.isFetchNextPageError}
+                onLoadMore={loadMore}
+              />
+            </div>
           )}
         </div>
       </PageContainer>

@@ -413,7 +413,7 @@ describe("describeChanges", () => {
       )
     ).toEqual([
       { kind: "swap", label: "Cores", from: "Suaves", to: "Vivas" },
-      { kind: "note", label: "Logo", text: "Removida" },
+      { kind: "note", label: "Logo", text: "Removido" },
       { kind: "swap", label: "Nome", from: "Casa", to: "Casa Muller" },
     ])
   })

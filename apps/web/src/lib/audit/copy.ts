@@ -272,10 +272,10 @@ function viewsOf(change: AuditChange, now: Date): ChangeView[] {
           kind: "note",
           label: "Logo",
           text: !change.to
-            ? "Removida"
+            ? "Removido"
             : change.from
-              ? "Trocada"
-              : "Adicionada",
+              ? "Trocado"
+              : "Adicionado",
         },
       ]
     case "palette":

@@ -1,224 +1,200 @@
-import { IconChevronDown } from "@tabler/icons-react"
+import { Fragment, type Ref } from "react"
 import { AUDIT_DOMAINS } from "api/audit-shared"
 
 import { Button } from "@workspace/ui/components/button"
-import { cn } from "@workspace/ui/lib/utils"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/dropdown-menu"
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  ANY,
+  countFilters,
+  domainOptions,
+  personOptions,
+  riskOptions,
+  type Option,
+} from "@/components/settings/audit/filter-options"
 import { FiltersDrawer } from "@/components/settings/audit/filters-drawer"
-import { RiskControl } from "@/components/settings/audit/risk-control"
-import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { DOMAIN_LABELS } from "@/lib/audit/copy"
 import type { AuditSearch } from "@/lib/audit/search"
 import type { SpaceMember } from "@/lib/spaces/types"
 
-/** The menus' value for "no filter": a radio item needs a string. */
-const ANY = "any"
-
-/** A fixed width per menu: choosing a value must not move its neighbours. */
-const TRIGGER =
-  "h-9 min-w-0 justify-start gap-1.5 rounded-lg px-2.5 font-normal"
-
-function DomainMenu({
+/**
+ * A compact, borderless choice like the role select on Membros. It reads as
+ * quiet text until a filter is set; then the value turns to ink. The trigger
+ * shows the value alone (the label is the accessible name), at a fixed width
+ * so choosing never moves its neighbours.
+ */
+function FilterSelect({
+  label,
   value,
+  options,
+  fallback,
+  className,
   onChange,
 }: {
-  value: AuditSearch["domain"]
-  onChange: (value: AuditSearch["domain"]) => void
+  label: string
+  value: string
+  options: readonly Option[]
+  /** What an unknown value reads as (a person who left, members still loading). */
+  fallback: string
+  className: string
+  onChange: (value: string) => void
 }) {
-  const label = value ? DOMAIN_LABELS[value] : "Tudo"
+  const items = options.map(({ value: key, label: text }) => ({
+    value: key,
+    label: text,
+  }))
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            aria-label={`Tipo: ${label}`}
-            className={cn(TRIGGER, "w-44")}
-          />
-        }
+    <Select
+      value={value}
+      items={items}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={cn(
+          "border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-muted data-popup-open:bg-muted dark:bg-transparent",
+          value !== ANY && "text-foreground",
+          className
+        )}
       >
-        <span className="text-muted-foreground">Tipo</span>
-        <span className="min-w-0 flex-1 truncate text-left font-medium">
-          {label}
-        </span>
-        <IconChevronDown
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-44">
-        <DropdownMenuRadioGroup
-          value={value ?? ANY}
-          onValueChange={(next) =>
-            onChange(AUDIT_DOMAINS.find((domain) => domain === next))
-          }
-        >
-          <DropdownMenuRadioItem value={ANY} closeOnClick>
-            Tudo
-          </DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          {AUDIT_DOMAINS.map((domain) => (
-            <DropdownMenuRadioItem key={domain} value={domain} closeOnClick>
-              {DOMAIN_LABELS[domain]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function PersonMenu({
-  value,
-  members,
-  onChange,
-}: {
-  value: string | undefined
-  members: readonly SpaceMember[]
-  onChange: (value: string | undefined) => void
-}) {
-  const chosen = members.find((member) => member.userId === value)
-  // A person who left is still in the log (and in a shared link).
-  const label =
-    value === undefined ? "Qualquer pessoa" : (chosen?.name ?? "Outra pessoa")
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            aria-label={`Pessoa: ${label}`}
-            className={cn(TRIGGER, "w-56")}
-          />
-        }
+        <SelectValue>
+          {(current: string) => {
+            const option = options.find((item) => item.value === current)
+            return (
+              <>
+                {option?.leading}
+                <span className="min-w-0 truncate">
+                  {option?.label ?? fallback}
+                </span>
+              </>
+            )
+          }}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        alignItemWithTrigger={false}
+        align="end"
+        className="min-w-44"
       >
-        <span className="text-muted-foreground">Pessoa</span>
-        {chosen ? (
-          <MemberAvatar
-            name={chosen.name}
-            image={chosen.image}
-            size="sm"
-            className="size-5 shrink-0 text-[9px]"
-          />
-        ) : null}
-        <span className="min-w-0 flex-1 truncate text-left font-medium">
-          {label}
-        </span>
-        <IconChevronDown
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-56">
-        <DropdownMenuRadioGroup
-          value={value ?? ANY}
-          onValueChange={(next) =>
-            onChange(members.find((member) => member.userId === next)?.userId)
-          }
-        >
-          <DropdownMenuRadioItem value={ANY} closeOnClick>
-            Qualquer pessoa
-          </DropdownMenuRadioItem>
-          {members.length > 0 ? <DropdownMenuSeparator /> : null}
-          {members.map((member) => (
-            <DropdownMenuRadioItem
-              key={member.userId}
-              value={member.userId}
-              closeOnClick
-            >
-              <MemberAvatar
-                name={member.name}
-                image={member.image}
-                size="sm"
-                className="shrink-0"
-              />
-              <span className="max-w-52 min-w-0 truncate">{member.name}</span>
-              {member.isMe ? (
-                <span className="text-muted-foreground">(você)</span>
-              ) : null}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        {options.map((option, index) => (
+          <Fragment key={option.value}>
+            {index === 1 ? <SelectSeparator /> : null}
+            <SelectItem value={option.value}>
+              {option.leading}
+              <span className="min-w-0 truncate">{option.label}</span>
+            </SelectItem>
+          </Fragment>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
 /**
- * Risk first (the filter people reach for), then type and person. From `sm`
- * everything is one row of controls; on a phone the risk control takes the
- * full width and the other two collapse into one "Filtros" button. "Limpar"
- * is there only while something is set.
+ * The toolbar of the log: its section label on the left, as quiet as the
+ * heading of Membros, and the three filters on the right. A phone gets one
+ * "Filtros" button that opens a sheet. "Limpar" sits right after the label,
+ * where nothing else moves when it appears.
+ *
+ * `members` is undefined while they load: a chosen person then reads
+ * neutrally instead of as someone unknown.
  */
 export function AuditFilters({
   search,
   members,
+  headingRef,
   onChange,
   onClear,
 }: {
   search: AuditSearch
-  members: readonly SpaceMember[]
+  members: readonly SpaceMember[] | undefined
+  headingRef: Ref<HTMLHeadingElement>
   onChange: (patch: AuditSearch) => void
   onClear: () => void
 }) {
-  const hidden =
-    (search.domain === undefined ? 0 : 1) + (search.actor === undefined ? 0 : 1)
-  const active = hidden > 0 || search.risk !== undefined
+  const count = countFilters(search)
+  const person = personOptions(members ?? [])
+  const personFallback = members === undefined ? "Pessoa" : "Outra pessoa"
+  const risk = riskOptions()
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-      <RiskControl
-        value={search.risk ?? "all"}
-        onChange={(risk) =>
-          onChange({ risk: risk === "all" ? undefined : risk })
-        }
-      />
-      <div className="flex items-center gap-2">
-        <div className="hidden items-center gap-2 sm:flex">
-          <DomainMenu
-            value={search.domain}
-            onChange={(domain) => onChange({ domain })}
-          />
-          <PersonMenu
-            value={search.actor}
-            members={members}
-            onChange={(actor) => onChange({ actor })}
-          />
-        </div>
-        <FiltersDrawer
-          search={search}
-          members={members}
-          count={hidden}
-          onChange={onChange}
-        />
-        {/* Always laid out: it appears by turning visible, and nothing moves. */}
-        <Button
-          type="button"
-          variant="ghost"
-          disabled={!active}
-          aria-hidden={!active}
-          tabIndex={active ? undefined : -1}
-          onClick={onClear}
-          className={cn(
-            "h-11 rounded-lg px-3 text-muted-foreground sm:h-9",
-            !active && "invisible"
-          )}
+    <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-0.5 max-md:min-h-11">
+      <div className="flex items-center gap-1">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm font-medium outline-none"
         >
-          Limpar
-        </Button>
+          Registros
+        </h2>
+        {count > 0 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClear}
+            className="text-muted-foreground max-md:hidden"
+          >
+            Limpar
+          </Button>
+        ) : null}
       </div>
+
+      <div className="hidden items-center gap-1 md:flex">
+        <FilterSelect
+          label="Filtrar por risco"
+          value={search.risk ?? ANY}
+          options={risk}
+          fallback="Todos os riscos"
+          className="w-37"
+          onChange={(next) =>
+            onChange({
+              risk: next === "medium" || next === "high" ? next : undefined,
+            })
+          }
+        />
+        <FilterSelect
+          label="Filtrar por tipo"
+          value={search.domain ?? ANY}
+          options={domainOptions()}
+          fallback="Todos os tipos"
+          className="w-36"
+          onChange={(next) =>
+            onChange({ domain: AUDIT_DOMAINS.find((item) => item === next) })
+          }
+        />
+        <FilterSelect
+          label="Filtrar por pessoa"
+          value={search.actor ?? ANY}
+          options={person}
+          fallback={personFallback}
+          className="w-48"
+          onChange={(next) =>
+            onChange({
+              actor: members?.find((item) => item.userId === next)?.userId,
+            })
+          }
+        />
+      </div>
+
+      <FiltersDrawer
+        search={search}
+        members={members}
+        count={count}
+        personFallback={personFallback}
+        onChange={onChange}
+        onClear={onClear}
+      />
     </div>
   )
 }
