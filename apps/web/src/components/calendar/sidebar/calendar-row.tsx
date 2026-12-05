@@ -185,7 +185,8 @@ export function CalendarRow({
   // The first click of a double-click already toggled the checkbox (the solo
   // overrides it); the second must not undo it, and must not select the name.
   function onLabelClickCapture(event: MouseEvent) {
-    if (editing || event.detail < 2) return
+    // With nothing to toggle, both clicks count, as on any checkbox.
+    if (editing || event.detail < 2 || soloAtPress.current === "none") return
     event.preventDefault()
     event.stopPropagation()
   }
