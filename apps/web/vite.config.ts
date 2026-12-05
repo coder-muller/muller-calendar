@@ -23,6 +23,9 @@ export default defineConfig({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
+  // Module workers: the export worker loads each file format as its own chunk
+  // (dynamic import), which the default "iife" worker format cannot split.
+  worker: { format: "es" },
   server: { proxy },
   preview: { proxy },
 })
