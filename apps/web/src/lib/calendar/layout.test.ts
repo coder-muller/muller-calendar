@@ -25,6 +25,15 @@ function item(id: string, start: Date, end: Date, allDay = false) {
   return { id, start, end, allDay }
 }
 
+const visuallyOverlap = (
+  a: { top: number; height: number },
+  b: { top: number; height: number }
+) => a.top < b.top + b.height && b.top < a.top + a.height
+const footprintsIntersect = (
+  a: { column: number; span: number },
+  b: { column: number; span: number }
+) => a.column < b.column + b.span && b.column < a.column + a.span
+
 describe("layoutDay in a narrow column", () => {
   const four = [
     item("a", at(9), at(11)),
@@ -147,13 +156,100 @@ describe("layoutTimedDay", () => {
     expect(placed.every((p) => p.columns === 1 && p.column === 0)).toBe(true)
   })
 
-  test("tiny events get a minimum height and their own column", () => {
+  test("tiny events a tap-floor apart share the width", () => {
+    // 09:00-09:05 lasts 15 min on the grid, so 09:15 is the first free minute.
     const placed = layoutTimedDay(
-      [item("a", at(9), at(9, 5)), item("b", at(9, 10), at(9, 15))],
+      [item("a", at(9), at(9, 5)), item("b", at(9, 15), at(9, 20))],
       day
     )
-    expect(placed.every((p) => p.height === 20)).toBe(true)
+    expect(placed.map((p) => [p.height, p.column, p.columns])).toEqual([
+      [15, 0, 1],
+      [20, 0, 1],
+    ])
+  })
+
+  test("a 10 min event followed right away goes side by side", () => {
+    const placed = layoutTimedDay(
+      [item("a", at(9), at(9, 10)), item("b", at(9, 10), at(10))],
+      day
+    )
+    expect(placed.map((p) => p.columns)).toEqual([2, 2])
+    expect(placed.map((p) => p.column)).toEqual([0, 1])
+  })
+
+  test("a short event before a back-to-back one is capped, not split", () => {
+    const placed = layoutTimedDay(
+      [item("a", at(14, 15), at(14, 30)), item("b", at(14, 30), at(15, 30))],
+      day
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.a).toMatchObject({ column: 0, columns: 1, height: 15 })
+    expect(byId.b).toMatchObject({ column: 0, columns: 1, height: 60 })
+  })
+
+  test("a block never draws over one that widens into its column", () => {
+    for (const [hEnd, eStart] of [
+      [at(9, 3), at(9, 6)],
+      // E starts in column 0 and spans over F's column 1.
+      [at(9, 10), at(9, 15)],
+    ] as const) {
+      const placed = layoutTimedDay(
+        [
+          item("H", at(8), hEnd),
+          item("F", at(9), at(9, 5)),
+          item("J", at(9, 1), at(10)),
+          item("E", eStart, at(10)),
+        ],
+        day
+      )
+      const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+      const f = byId.F
+      const e = byId.E
+      if (!f || !e) {
+        throw new Error("missing placement")
+      }
+      if (footprintsIntersect(f, e)) {
+        expect(f.top + f.height).toBeLessThanOrEqual(e.top)
+      }
+      for (const a of placed) {
+        for (const b of placed) {
+          if (a !== b && footprintsIntersect(a, b) && visuallyOverlap(a, b)) {
+            throw new Error(`${a.item.id} overlaps ${b.item.id}`)
+          }
+        }
+      }
+    }
+  })
+
+  test("a lone 5 min event still gets the minimum height", () => {
+    const [placed] = layoutTimedDay([item("a", at(9), at(9, 5))], day)
+    expect(placed?.height).toBe(20)
+  })
+
+  test("a lone zero-length event is as tall as the minimum", () => {
+    const [placed] = layoutTimedDay([item("z", at(9), at(9))], day)
+    expect(placed?.height).toBe(20)
+  })
+
+  test("a zero-length event collides with one starting at the same minute", () => {
+    const placed = layoutTimedDay(
+      [item("z", at(9), at(9)), item("b", at(9), at(10))],
+      day
+    )
     expect(placed.every((p) => p.columns === 2)).toBe(true)
+    expect(placed.map((p) => p.column).toSorted((a, b) => a - b)).toEqual([
+      0, 1,
+    ])
+  })
+
+  test("a 10 min event overlapping another in real time goes beside it", () => {
+    const placed = layoutTimedDay(
+      [item("a", at(9), at(10)), item("b", at(9, 30), at(9, 40))],
+      day
+    )
+    const byId = Object.fromEntries(placed.map((p) => [p.item.id, p]))
+    expect(byId.a).toMatchObject({ column: 0, columns: 2 })
+    expect(byId.b).toMatchObject({ column: 1, columns: 2, height: 20 })
   })
 
   test("a midnight crossing is clipped on each day", () => {
