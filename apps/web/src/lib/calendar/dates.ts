@@ -271,6 +271,12 @@ export function formatToolbarRange(
   return formatDaysSpan(visibleDays(view, anchor, options), anchor)
 }
 
+function formatDayMonth(date: Date, withYear: boolean): string {
+  const month = withoutDot(monthShortFormat.format(date))
+  const base = `${date.getDate()} ${month}`
+  return withYear ? `${base} ${date.getFullYear()}` : base
+}
+
 /** "9 – 13 nov", "29 nov – 5 dez", "28 dez 2026 – 3 jan 2027". */
 function formatDaysSpan(days: Date[], fallback: Date): string {
   const first = days[0] ?? fallback
@@ -278,16 +284,10 @@ function formatDaysSpan(days: Date[], fallback: Date): string {
   const sameYear = first.getFullYear() === last.getFullYear()
   const sameMonth = sameYear && first.getMonth() === last.getMonth()
 
-  const part = (date: Date, withYear: boolean) => {
-    const month = withoutDot(monthShortFormat.format(date))
-    const base = `${date.getDate()} ${month}`
-    return withYear ? `${base} ${date.getFullYear()}` : base
-  }
-
   if (sameMonth) {
-    return `${first.getDate()} – ${part(last, false)}`
+    return `${first.getDate()} – ${formatDayMonth(last, false)}`
   }
-  return `${part(first, !sameYear)} – ${part(last, !sameYear)}`
+  return `${formatDayMonth(first, !sameYear)} – ${formatDayMonth(last, !sameYear)}`
 }
 
 /**

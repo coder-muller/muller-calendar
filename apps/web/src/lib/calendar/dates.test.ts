@@ -367,10 +367,10 @@ describe("span helpers", () => {
   })
 })
 
-describe("selectionFromRange", () => {
-  const d = (month: number, day: number, year = 2026) =>
-    new Date(year, month - 1, day)
+const d = (month: number, day: number, year = 2026) =>
+  new Date(year, month - 1, day)
 
+describe("selectionFromRange", () => {
   test("a single day is the day view", () => {
     const s = selectionFromRange(d(12, 3), d(12, 3))
     expect(s.view).toBe("day")
