@@ -11,6 +11,7 @@ import {
 } from "@workspace/ui/components/sidebar"
 
 import { MiniMonth } from "@/components/calendar/mini-month"
+import { resolveSelection } from "@/components/calendar/mini-month-range"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
 import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { startOfMonth, visibleRange } from "@/lib/calendar/dates"
@@ -66,7 +67,8 @@ function monthKey(date: Date): number {
  * The mini month. It shows the month of the day you are on, and follows when
  * navigation takes the main view to another month; its own ‹ › only browse,
  * they never move the main view. Picking a day keeps the current view, and
- * on a phone closes the drawer so the result is in sight.
+ * dragging across days picks a period (one day, a week, N days or N weeks);
+ * on a phone either closes the drawer so the result is in sight.
  */
 function SidebarMonth({ nav }: { nav: CalendarNav }) {
   const { isMobile, setOpenMobile } = useSidebar()
@@ -78,6 +80,8 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
   }
 
   const markedDays = useMarkedDays(month)
+  // What the main view spans: "N dias" and "N semanas" need their count.
+  const span = { compact: nav.compact, count: nav.count }
 
   return (
     <MiniMonth
@@ -88,12 +92,20 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
         nav.goToDate(day)
         if (isMobile) setOpenMobile(false)
       }}
+      onSelectRange={(from, to) => {
+        nav.selectRange(from, to)
+        if (isMobile) setOpenMobile(false)
+      }}
+      resolveRange={(from, to) => resolveSelection(from, to, nav.compact)}
+      previewRange={
+        nav.view === "month"
+          ? undefined
+          : (day) => visibleRange(nav.view, day, span)
+      }
       highlightRange={
         nav.view === "month"
           ? undefined
-          : visibleRange(nav.view, nav.anchor, {
-              compact: nav.compact,
-            })
+          : visibleRange(nav.view, nav.anchor, span)
       }
       markedDays={markedDays}
       headerEnd={isMobile ? undefined : <CollapseButton />}
