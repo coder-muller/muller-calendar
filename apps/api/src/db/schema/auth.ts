@@ -8,7 +8,14 @@ import {
   integer,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core"
+
+import {
+  DEFAULT_EVENT_PALETTE,
+  EVENT_PALETTES,
+  type EventPalette,
+} from "../../spaces/shared"
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -121,8 +128,21 @@ export const organizations = pgTable(
     logo: text("logo"),
     createdAt: timestamp("created_at").notNull(),
     metadata: text("metadata"),
+    eventPalette: text("event_palette")
+      .$type<EventPalette>()
+      .default(DEFAULT_EVENT_PALETTE)
+      .notNull(),
   },
-  (table) => [uniqueIndex("organizations_slug_uidx").on(table.slug)]
+  (table) => [
+    uniqueIndex("organizations_slug_uidx").on(table.slug),
+    check(
+      "organizations_event_palette_known",
+      sql`${table.eventPalette} in (${sql.join(
+        EVENT_PALETTES.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
+  ]
 )
 
 export const organizationRoles = pgTable(

@@ -12,7 +12,7 @@ import { makeSlug } from "@/lib/spaces/space-mutations"
  * What onboarding changes behind the scenes, WITHOUT `useRefreshSpaces`:
  * that hook re-runs the route guards, and a guard that finds a space on
  * /onboarding sends the person to /app, cutting the flow short. Here the
- * session is forgotten and the next navigation (which carries `?step=invite`
+ * session is forgotten and the next navigation (which carries `?step=calendar`
  * or goes to /app) is what runs the guards.
  */
 function useRefreshQueries() {
@@ -27,7 +27,7 @@ function useRefreshQueries() {
 }
 
 /**
- * Creates the first space, makes it active and moves to the invite step.
+ * Creates the first space, makes it active and moves to the calendar step.
  * Retry-safe: once the space exists its id is remembered, so a retry after a
  * failed activation only activates it and never creates a second space.
  */
@@ -59,7 +59,7 @@ export function useCreateFirstSpace() {
     },
     onSuccess: async () => {
       invalidateSession()
-      await navigate({ to: "/onboarding", search: { step: "invite" } })
+      await navigate({ to: "/onboarding", search: { step: "calendar" } })
       await refresh()
     },
   })

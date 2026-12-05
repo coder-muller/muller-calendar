@@ -1,0 +1,2 @@
+ALTER TABLE "organizations" ADD COLUMN "event_palette" text DEFAULT 'soft' NOT NULL;--> statement-breakpoint
+ALTER TABLE "organizations" ADD CONSTRAINT "organizations_event_palette_known" CHECK ("organizations"."event_palette" in ('soft', 'vivid'));

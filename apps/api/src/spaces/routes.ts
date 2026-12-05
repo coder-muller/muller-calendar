@@ -16,6 +16,7 @@ import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { jsonBody } from "../http/validate"
 import { requireOwner, requireSpace, type SpaceEnv } from "./context"
 import { findOldestSpaceId } from "./db"
+import { appearanceRoutes } from "./appearance-routes"
 import { invitationsRoutes } from "./invitations-routes"
 import { membersRoutes } from "./members-routes"
 import { deleteSpaceAsOwner, leaveSpace, transferOwnership } from "./ownership"
@@ -47,6 +48,7 @@ async function loadSpace(organizationId: string) {
       name: organizations.name,
       slug: organizations.slug,
       logo: organizations.logo,
+      eventPalette: organizations.eventPalette,
       createdAt: organizations.createdAt,
     })
     .from(organizations)
@@ -200,3 +202,4 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/calendars", calendarsRoutes)
   .route("/events", eventsRoutes)
   .route("/holidays", holidaysRoutes)
+  .route("/appearance", appearanceRoutes)
