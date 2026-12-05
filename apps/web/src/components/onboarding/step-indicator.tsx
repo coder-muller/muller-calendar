@@ -4,10 +4,10 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
-const STEPS = ["Espaço", "Convites"] as const
+const STEPS = ["Espaço", "Calendário", "Convites"] as const
 
 /**
- * Real progress, not a label: two segments that fill (transform only, from
+ * Real progress, not a label: three segments that fill (transform only, from
  * the left) as the person moves on. `current` is the 1-based step on screen;
  * `done` marks the last one as finished too.
  */
@@ -15,7 +15,7 @@ export function StepIndicator({
   current,
   done = false,
 }: {
-  current: 1 | 2
+  current: 1 | 2 | 3
   done?: boolean
 }) {
   const reduce = useReducedMotion() ?? false
@@ -23,7 +23,7 @@ export function StepIndicator({
   return (
     <ol
       aria-label={`Etapa ${current} de ${STEPS.length}`}
-      className="mx-auto flex w-48 gap-2"
+      className="mx-auto flex w-64 gap-2"
     >
       {STEPS.map((label, index) => {
         const step = index + 1

@@ -36,11 +36,12 @@ export const Route = createFileRoute("/_authed")({
       throw redirect({ to: ONBOARDING_PATH, replace: true })
     }
 
-    // Right after creating the space the person stays to invite their team.
-    const inviting =
-      (location.search as Record<string, unknown>).step === "invite"
+    // Right after creating the space the person stays to set up the calendar
+    // and invite their team (`?step=calendar`, then `?step=invite`).
+    const { step } = location.search as Record<string, unknown>
+    const staying = step === "calendar" || step === "invite"
 
-    if (hasSpace && onboarding && !inviting) {
+    if (hasSpace && onboarding && !staying) {
       throw redirect({ to: "/calendar", replace: true })
     }
 

@@ -197,7 +197,7 @@ function HolidayBar({ reduce }: { reduce: boolean }) {
             )}
           />
           <span className="relative truncate text-[11px] leading-tight font-semibold">
-            Feriado
+            Natal
           </span>
         </div>
       </div>
