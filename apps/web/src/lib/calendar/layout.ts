@@ -10,6 +10,12 @@ export type TimedItem = { id: string; start: Date; end: Date }
 const DAY_MINUTES = 24 * 60
 const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_MIN_MINUTES = 20
+/**
+ * A block never lasts less than this in the grid (unless the caller asks for a
+ * smaller `minMinutes`): it keeps short events tappable and is what overlap is
+ * judged on, so a block never draws over its neighbour.
+ */
+const MIN_TAP_MINUTES = 15
 
 /**
  * All-day events and timed events of 24h or more live in the all-day strip
@@ -80,10 +86,12 @@ const MAX_NARROW_COLUMNS = 2
  * yields a clipped segment on each day it touches. Overlaps follow Google
  * Calendar: transitively overlapping items form a cluster, each takes the
  * lowest free column, and a block widens across columns that hold nothing
- * overlapping it. Overlap is judged on the real times (a zero-length item
- * counts as one minute), so back-to-back events never split the width. A
- * short event is drawn at least `minMinutes` tall to stay tappable, but
- * stops where the next block under it starts.
+ * overlapping it. Overlap is judged on the times, with each block lasting at
+ * least `MIN_TAP_MINUTES` (a zero-length item counts as that long), so a
+ * 15 min event back-to-back with the next shares the full width, while a 5 min
+ * one followed right away goes beside it. A short event is drawn at least
+ * `minMinutes` tall to stay tappable, but stops where the next block under it
+ * starts.
  */
 export function layoutTimedDay<T extends TimedItem>(
   items: T[],
@@ -106,15 +114,14 @@ export function layoutDay<T extends TimedItem>(
 ): DayLayout<T> {
   const minMinutes = options.minMinutes ?? DEFAULT_MIN_MINUTES
   const narrow = options.narrow ?? false
+  const tapFloor = Math.min(MIN_TAP_MINUTES, minMinutes)
   const dayStart = startOfDay(day)
   const nextDay = addDays(dayStart, 1)
 
   type Entry = {
     item: T
     top: number
-    /** Real duration in minutes (0 for a zero-length item). */
-    real: number
-    /** Logical bottom, what overlap is judged on. */
+    /** Logical bottom (at least `tapFloor` tall), what overlap is judged on. */
     bottom: number
     /** Displayed height, set once every column is known. */
     height: number
@@ -146,10 +153,9 @@ export function layoutDay<T extends TimedItem>(
     entries.push({
       item,
       top,
-      real,
       // A zero-length item still collides with one starting at its minute.
-      bottom: real > 0 ? bottomEdge : top + 1,
-      height: real,
+      bottom: top + Math.max(real, tapFloor),
+      height: Math.max(real, tapFloor),
       column: 0,
       columns: 1,
       span: 1,
@@ -168,15 +174,15 @@ export function layoutDay<T extends TimedItem>(
   )
 
   const clusters: Entry[][] = []
+  let current: Entry[] | undefined
   let clusterBottom = -1
   for (const entry of entries) {
-    const current = clusters[clusters.length - 1]
     if (!current || entry.top >= clusterBottom) {
-      clusters.push([])
+      current = []
+      clusters.push(current)
       clusterBottom = -1
     }
-    const target = clusters[clusters.length - 1]
-    target?.push(entry)
+    current.push(entry)
     entry.cluster = clusters.length - 1
     clusterBottom = Math.max(clusterBottom, entry.bottom)
   }
@@ -238,13 +244,13 @@ export function layoutDay<T extends TimedItem>(
       const under =
         other.cluster > entry.cluster ||
         (other.cluster === entry.cluster &&
-          other.column >= entry.column &&
-          other.column < entry.column + entry.span)
+          other.column < entry.column + entry.span &&
+          entry.column < other.column + other.span)
       if (under) {
         cap = Math.min(cap, other.top - entry.top)
       }
     }
-    entry.height = Math.max(entry.real, Math.min(minMinutes, cap))
+    entry.height = Math.max(entry.bottom - entry.top, Math.min(minMinutes, cap))
   }
 
   const placements: TimedPlacement<T>[] = []
