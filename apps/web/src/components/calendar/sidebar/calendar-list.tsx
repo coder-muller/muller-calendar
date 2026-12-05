@@ -171,12 +171,13 @@ export function CalendarList() {
 
   return (
     <section aria-label="Calendários" className="flex flex-col px-3 pb-4">
-      <div className="pt-2 pb-1">
+      <div className="sticky top-0 z-10 bg-sidebar pt-2 pb-1">
         <Button
           ref={addRef}
           type="button"
           variant="outline"
           aria-expanded={creating}
+          aria-controls={creating ? "calendar-create-form" : undefined}
           onClick={() => (creating ? closeForm() : setCreating(true))}
           className={cn(
             "h-9 w-full justify-start gap-2 rounded-lg px-2.5 text-sm text-muted-foreground shadow-none hover:text-foreground pointer-coarse:h-11",
@@ -198,6 +199,7 @@ export function CalendarList() {
         {creating ? (
           <m.div
             key="create"
+            id="calendar-create-form"
             initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
@@ -248,7 +250,6 @@ export function CalendarList() {
 
           {shared.length > 0 ? (
             <CalendarGroup
-              level={2}
               label="Calendários"
               listLabel="Calendários do espaço"
               count={shared.length}
@@ -262,7 +263,6 @@ export function CalendarList() {
 
           {mine.length > 0 ? (
             <CalendarGroup
-              level={3}
               label="Só seus"
               icon={<IconLock aria-hidden className="size-3" />}
               listLabel="Calendários só seus"
@@ -277,7 +277,6 @@ export function CalendarList() {
 
           {holidays.length > 0 ? (
             <CalendarGroup
-              level={3}
               label="Feriados"
               icon={<IconFlag3 aria-hidden className="size-3" />}
               listLabel="Calendário de feriados"
@@ -310,7 +309,7 @@ export function CalendarList() {
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent
           finalFocus={() => {
-            // The row is gone: land on "Novo calendário", the list's one fixed control.
+            // The row is gone: land on "Novo calendário", which stays in view.
             if (confirmed.current) return addRef.current
             return true
           }}

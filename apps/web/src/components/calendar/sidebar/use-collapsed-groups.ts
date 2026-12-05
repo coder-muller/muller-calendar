@@ -39,12 +39,14 @@ function onStorage(event: StorageEvent) {
   emit()
 }
 
+// One window listener for all subscribers: added with the first, removed
+// with the last.
 function subscribe(listener: () => void) {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage)
   listeners.add(listener)
-  window.addEventListener("storage", onStorage)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener("storage", onStorage)
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage)
   }
 }
 

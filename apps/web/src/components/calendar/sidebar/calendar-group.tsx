@@ -16,7 +16,6 @@ import { EASE_OUT_STRONG } from "@/lib/motion"
 export function CalendarGroup({
   label,
   icon,
-  level,
   count,
   collapsed,
   reduce,
@@ -27,7 +26,6 @@ export function CalendarGroup({
 }: {
   label: string
   icon?: ReactNode
-  level: 2 | 3
   count: number
   collapsed: boolean
   reduce: boolean
@@ -37,17 +35,16 @@ export function CalendarGroup({
   children: ReactNode
 }) {
   const listId = useId()
-  const Heading = level === 2 ? "h2" : "h3"
   const hidden = reduce ? { opacity: 0 } : { opacity: 0, height: 0 }
 
   return (
     <div className="flex flex-col">
       <div className="flex h-8 items-center pointer-coarse:h-11">
-        <Heading className="min-w-0 flex-1 text-xs font-medium">
+        <h2 className="min-w-0 flex-1 text-xs font-medium">
           <button
             type="button"
             aria-expanded={!collapsed}
-            aria-controls={listId}
+            aria-controls={collapsed ? undefined : listId}
             onClick={onToggle}
             className="flex h-8 w-full items-center gap-1.5 rounded-lg pr-1.5 pl-2 text-left text-muted-foreground transition-colors duration-150 outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11"
           >
@@ -75,7 +72,7 @@ export function CalendarGroup({
               )}
             />
           </button>
-        </Heading>
+        </h2>
         {action}
       </div>
 
@@ -92,7 +89,12 @@ export function CalendarGroup({
             }}
             exit={{
               ...hidden,
-              transition: { duration: 0.18, ease: EASE_OUT_STRONG },
+              // Reduced motion: no height to animate, so leave at once
+              // instead of holding the space through a fade.
+              transition: {
+                duration: reduce ? 0 : 0.18,
+                ease: EASE_OUT_STRONG,
+              },
             }}
             // Focus rings of the rows need room inside the clip.
             className="-mx-1 overflow-hidden px-1"
