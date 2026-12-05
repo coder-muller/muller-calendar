@@ -337,14 +337,15 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     const { onlyId } = c.req.valid("json")
     const db = getDb()
 
-    // 404 when the calendar is not one this person can see.
-    if (onlyId !== null) {
-      await findVisibleCalendar(db, organizationId, onlyId, viewer)
-    }
     const visible = await db
       .select({ id: calendars.id })
       .from(calendars)
       .where(visibleTo(organizationId, viewer))
+    // Checked against the same read the write uses: a calendar deleted (or
+    // made invisible) in between must not leave every other one hidden.
+    if (onlyId !== null && !visible.some((row) => row.id === onlyId)) {
+      throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+    }
 
     // One statement: the whole change lands together or not at all.
     if (visible.length > 0) {
