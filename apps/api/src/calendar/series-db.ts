@@ -3,7 +3,12 @@ import { and, eq, gte, inArray } from "drizzle-orm"
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../spaces/db"
-import { copyHistory, diffEvent, recordActivity } from "./activity"
+import {
+  copyHistory,
+  diffEvent,
+  recordActivity,
+  type StoredChange,
+} from "./activity"
 import {
   isOccurrence,
   MAXIMUM_EXDATES,
@@ -72,7 +77,14 @@ type EventValues = {
 }
 
 /** What a write answers with: the edited occurrence (or single event). */
-export type Edited = { row: EventRow; series: SeriesDto | null }
+type Edited = { row: EventRow; series: SeriesDto | null }
+
+/** What a series action did, as its history entry and audit entry need it. */
+export type AppliedSeriesAction = {
+  scope: SeriesScope
+  /** Null when the action targeted the whole series. */
+  occurrence: { start: Date; allDay: boolean } | null
+}
 
 function contentOf(row: {
   calendarId: string
@@ -169,6 +181,13 @@ function asMaster(row: EventRow | undefined): MasterRow {
   return row
 }
 
+/** An edit's result plus what it did, for the audit entry. */
+export type SeriesEdit = Edited & {
+  scope: SeriesScope
+  occurrence: { start: Date; allDay: boolean }
+  changes: StoredChange[]
+}
+
 type EditInput = {
   master: MasterRow
   /** Calendar the event ends up in (already checked for access). */
@@ -189,7 +208,7 @@ export async function editSeries(
   tx: Executor,
   request: Omit<EditInput, "occurrence"> & { occurrence: Date | undefined },
   actorId: string
-): Promise<Edited> {
+): Promise<SeriesEdit> {
   const occurrence = requireOccurrence(request.master, request.occurrence)
   const input = { ...request, occurrence }
   const { master } = input
@@ -209,6 +228,11 @@ export async function editSeries(
   // The scope actually applied: "following" on the first occurrence is "all".
   const scope: SeriesScope = plan === "split" ? "following" : plan
   const rule = input.rule === undefined ? master.recurrence : input.rule
+  const changes = diffEvent(
+    { ...before.row, recurrence: master.recurrence },
+    { ...edited.row, recurrence: rule }
+  )
+  const targeted = { start: occurrence, allDay: before.row.allDay }
   await recordActivity(tx, {
     organizationId: master.organizationId,
     eventId: master.id,
@@ -217,17 +241,14 @@ export async function editSeries(
     action: cancelled && scope === "this" ? "restored" : "updated",
     calendars: { from: master.calendarId, to: input.calendarId },
     scope,
-    occurrence: { start: occurrence, allDay: before.row.allDay },
-    changes: diffEvent(
-      { ...before.row, recurrence: master.recurrence },
-      { ...edited.row, recurrence: rule }
-    ),
+    occurrence: targeted,
+    changes,
   })
   // A split continues as a new series, which carries the whole history.
   if (plan === "split") {
     await copyHistory(tx, master.id, edited.series?.id ?? edited.row.id)
   }
-  return edited
+  return { ...edited, scope, occurrence: targeted, changes }
 }
 
 async function editThis(tx: Executor, input: EditInput): Promise<Edited> {
@@ -456,33 +477,37 @@ export async function deleteSeries(
   tx: Executor,
   input: DeleteInput,
   actorId: string
-) {
+): Promise<AppliedSeriesAction | null> {
   const { master, scope } = input
-  const log = (applied: SeriesScope, occurrence?: Date) =>
-    recordActivity(tx, {
+  const log = async (
+    applied: SeriesScope,
+    occurrence?: Date
+  ): Promise<AppliedSeriesAction> => {
+    const targeted = occurrence
+      ? { start: occurrence, allDay: master.allDay }
+      : null
+    await recordActivity(tx, {
       organizationId: master.organizationId,
       eventId: master.id,
       actorId,
       action: "deleted",
       calendars: { from: master.calendarId, to: master.calendarId },
       scope: applied,
-      occurrence: occurrence
-        ? { start: occurrence, allDay: master.allDay }
-        : null,
+      occurrence: targeted,
     })
+    return { scope: applied, occurrence: targeted }
+  }
 
   if (scope === "all") {
     await tx.delete(events).where(eq(events.id, master.id))
-    await log("all")
-    return
+    return log("all")
   }
 
   const occurrence = requireOccurrence(master, input.occurrence)
   const isFirst = occurrence.getTime() === master.startsAt.getTime()
   if (planScope(scope, isFirst) === "all") {
     await tx.delete(events).where(eq(events.id, master.id))
-    await log("all")
-    return
+    return log("all")
   }
 
   if (scope === "this") {
@@ -506,8 +531,7 @@ export async function deleteSeries(
       exdates: withExdate(master.exdates, occurrence),
     })
     // Deleting what was already gone changed nothing worth a line.
-    if (!already) await log("this", occurrence)
-    return
+    return already ? null : log("this", occurrence)
   }
 
   const series = seriesInputOf(master)
@@ -522,7 +546,7 @@ export async function deleteSeries(
     .where(
       and(eq(events.seriesId, master.id), gte(events.originalStart, occurrence))
     )
-  await log("following", occurrence)
+  return log("following", occurrence)
 }
 
 /** Original starts that have an override, per series. */

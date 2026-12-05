@@ -5,6 +5,8 @@ import { z } from "zod"
 
 import { getDb } from "../db"
 import { calendars, events, users } from "../db/schema"
+import { actorOf, auditEventChanges, recordAudit } from "../audit/record"
+import type { AuditAction, AuditDetails, AuditRef } from "../audit/shared"
 import { ApiError } from "../http/errors"
 import { jsonBody, queryParams } from "../http/validate"
 import type { SpaceEnv } from "../spaces/context"
@@ -24,6 +26,7 @@ import {
   recordActivity,
   rowOfSnapshot,
   snapshotOf,
+  type StoredChange,
 } from "./activity"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { sanitizeLinks } from "./links"
@@ -46,6 +49,7 @@ import {
 import {
   deleteSeries,
   editSeries,
+  type AppliedSeriesAction,
   eventColumns,
   isMaster,
   overrideStarts,
@@ -62,6 +66,7 @@ import {
 } from "./series"
 import {
   checkRange,
+  formatDateOnly,
   paddedRange,
   resolveEventTimes,
   serializeEventTimes,
@@ -300,6 +305,96 @@ function authorOf(event: EventRow, name: string | null) {
   return event.createdBy && name !== null ? { id: event.createdBy, name } : null
 }
 
+/** The calendar columns an audit entry needs: its ref and who may read it. */
+type AuditCalendarRow = AuditRef & {
+  visibility: string
+  ownerId: string | null
+}
+
+function calendarRef(calendar: AuditCalendarRow): AuditRef {
+  return { id: calendar.id, name: calendar.name, color: calendar.color }
+}
+
+function auditOccurrence(
+  occurrence: NonNullable<AppliedSeriesAction["occurrence"]>
+) {
+  return {
+    start: occurrence.allDay
+      ? formatDateOnly(occurrence.start)
+      : occurrence.start.toISOString(),
+    allDay: occurrence.allDay,
+  }
+}
+
+/** The scope and occurrence of a series action; nothing for a single event. */
+function auditScope(applied: AppliedSeriesAction | null): AuditDetails {
+  if (!applied) return {}
+  return {
+    scope: applied.scope,
+    ...(applied.occurrence && {
+      occurrence: auditOccurrence(applied.occurrence),
+    }),
+  }
+}
+
+type EventAudit = {
+  action: Extract<
+    AuditAction,
+    "event.create" | "event.delete" | "event.restore"
+  >
+  organizationId: string
+  actor: ReturnType<typeof actorOf>
+  event: { id: string; title: string }
+  calendar: AuditCalendarRow
+  applied?: AppliedSeriesAction | null
+}
+
+/** One entry for an event that was created, deleted or restored. */
+function recordEventAudit(tx: Executor, input: EventAudit) {
+  return recordAudit(tx, {
+    organizationId: input.organizationId,
+    actor: input.actor,
+    action: input.action,
+    target: { id: input.event.id, label: input.event.title },
+    calendars: [input.calendar],
+    details: {
+      calendar: calendarRef(input.calendar),
+      ...auditScope(input.applied ?? null),
+    },
+  })
+}
+
+/** An update entry; nothing is written when the diff is empty. */
+async function recordEventUpdateAudit(
+  tx: Executor,
+  input: {
+    organizationId: string
+    actor: ReturnType<typeof actorOf>
+    event: { id: string; title: string }
+    before: AuditCalendarRow
+    after: AuditCalendarRow
+    changes: StoredChange[]
+    applied?: AppliedSeriesAction | null
+  }
+) {
+  if (input.changes.length === 0) return
+  const refs = new Map(
+    [input.before, input.after].map((row) => [row.id, calendarRef(row)])
+  )
+  await recordAudit(tx, {
+    organizationId: input.organizationId,
+    actor: input.actor,
+    action: "event.update",
+    target: { id: input.event.id, label: input.event.title },
+    calendars: [input.before, input.after],
+    details: {
+      calendar: calendarRef(input.after),
+      changes: auditEventChanges(input.changes, refs),
+      ...auditScope(input.applied ?? null),
+    },
+  })
+}
+
 function invalidTimeZone(): never {
   throw new ApiError(
     400,
@@ -496,6 +591,13 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         action: "created",
         calendars: { from: calendar.id, to: calendar.id },
       })
+      await recordEventAudit(tx, {
+        action: "event.create",
+        organizationId,
+        actor: actorOf(c),
+        event: created,
+        calendar,
+      })
       return created
     })
 
@@ -568,6 +670,15 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           },
           viewer.userId
         )
+        await recordEventUpdateAudit(tx, {
+          organizationId,
+          actor: actorOf(c),
+          event: { id: found.event.id, title: edited.row.title },
+          before: found.calendar,
+          after: chosen,
+          changes: edited.changes,
+          applied: edited,
+        })
         return { found, chosen, edited }
       }
 
@@ -590,13 +701,22 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         .where(eq(events.id, found.event.id))
         .returning(eventColumns)
       if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
+      const changes = diffEvent(found.event, row)
       await recordActivity(tx, {
         organizationId,
         eventId: row.id,
         actorId: viewer.userId,
         action: "updated",
-        changes: diffEvent(found.event, row),
+        changes,
         calendars: { from: found.calendar.id, to: chosen.id },
+      })
+      await recordEventUpdateAudit(tx, {
+        organizationId,
+        actor: actorOf(c),
+        event: row,
+        before: found.calendar,
+        after: chosen,
+        changes,
       })
       return {
         found,
@@ -638,8 +758,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       if (!canDeleteEvent(found.calendar, found.event, viewer)) {
         throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
       }
+      let applied: AppliedSeriesAction | null = null
       if (isMaster(found.event)) {
-        await deleteSeries(
+        applied = await deleteSeries(
           tx,
           {
             master: found.event,
@@ -663,6 +784,17 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           action: "deleted",
           calendars: { from: found.calendar.id, to: found.calendar.id },
           snapshot: snapshotOf({ ...found.event, createdAt: stored.createdAt }),
+        })
+      }
+      // Nothing was removed when a series reports no applied action.
+      if (!isMaster(found.event) || applied) {
+        await recordEventAudit(tx, {
+          action: "event.delete",
+          organizationId,
+          actor: actorOf(c),
+          event: found.event,
+          calendar: found.calendar,
+          applied,
         })
       }
       return found
@@ -735,6 +867,13 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         actorId: viewer.userId,
         action: "restored",
         calendars: { from: calendar.id, to: calendar.id },
+      })
+      await recordEventAudit(tx, {
+        action: "event.restore",
+        organizationId,
+        actor: actorOf(c),
+        event: row,
+        calendar,
       })
       return { row, calendar }
     })

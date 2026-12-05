@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
+import { actorOf, recordAudit } from "../audit/record"
 import { getDb } from "../db"
 import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -78,55 +79,99 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
     // Turning off, or changing, a calendar the caller's roles cannot see
     // would act on something that does not exist for them.
     const viewer = await loadViewer(c)
-    const [existing] = await db
-      .select({ id: calendars.id })
-      .from(calendars)
-      .where(
-        and(
-          eq(calendars.organizationId, organizationId),
-          eq(calendars.kind, "holidays")
-        )
-      )
-      .limit(1)
-    if (existing) {
-      const [seen] = await db
-        .select({ id: calendars.id })
+    await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({
+          id: calendars.id,
+          name: calendars.name,
+          visibility: calendars.visibility,
+          ownerId: calendars.ownerId,
+          holidayCategories: calendars.holidayCategories,
+        })
         .from(calendars)
-        .where(
-          and(visibleTo(organizationId, viewer), eq(calendars.id, existing.id))
-        )
-      if (!seen) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
-    }
-
-    if (!body.enabled) {
-      await db
-        .delete(calendars)
         .where(
           and(
             eq(calendars.organizationId, organizationId),
             eq(calendars.kind, "holidays")
           )
         )
-    } else {
-      // The unique index makes concurrent enables converge on one row.
-      await db
-        .insert(calendars)
-        .values({
-          id: crypto.randomUUID(),
-          organizationId,
-          name: HOLIDAYS_CALENDAR_NAME,
-          color: HOLIDAYS_CALENDAR_COLOR,
-          visibility: "space",
-          kind: "holidays",
-          holidayCategories: body.categories,
-          createdBy: c.var.user.id,
-        })
-        .onConflictDoUpdate({
-          target: calendars.organizationId,
-          targetWhere: eq(calendars.kind, "holidays"),
-          set: { holidayCategories: body.categories },
-        })
-    }
+        .limit(1)
+      if (existing) {
+        const [seen] = await tx
+          .select({ id: calendars.id })
+          .from(calendars)
+          .where(
+            and(
+              visibleTo(organizationId, viewer),
+              eq(calendars.id, existing.id)
+            )
+          )
+        if (!seen) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+      }
+
+      let target = existing
+      if (!body.enabled) {
+        await tx
+          .delete(calendars)
+          .where(
+            and(
+              eq(calendars.organizationId, organizationId),
+              eq(calendars.kind, "holidays")
+            )
+          )
+      } else {
+        // The unique index makes concurrent enables converge on one row.
+        const [written] = await tx
+          .insert(calendars)
+          .values({
+            id: crypto.randomUUID(),
+            organizationId,
+            name: HOLIDAYS_CALENDAR_NAME,
+            color: HOLIDAYS_CALENDAR_COLOR,
+            visibility: "space",
+            kind: "holidays",
+            holidayCategories: body.categories,
+            createdBy: c.var.user.id,
+          })
+          .onConflictDoUpdate({
+            target: calendars.organizationId,
+            targetWhere: eq(calendars.kind, "holidays"),
+            set: { holidayCategories: body.categories },
+          })
+          .returning({
+            id: calendars.id,
+            name: calendars.name,
+            visibility: calendars.visibility,
+            ownerId: calendars.ownerId,
+            holidayCategories: calendars.holidayCategories,
+          })
+        target = written
+      }
+
+      const from = {
+        enabled: existing !== undefined,
+        categories: existing
+          ? (existing.holidayCategories ?? []).filter(isHolidayCategory)
+          : [...DEFAULT_HOLIDAY_CATEGORIES],
+      }
+      const to = { enabled: body.enabled, categories: body.categories }
+      const unchanged =
+        from.enabled === to.enabled &&
+        (!to.enabled ||
+          (from.categories.length === to.categories.length &&
+            to.categories.every((category) =>
+              from.categories.includes(category)
+            )))
+      if (unchanged || !target) return
+      await recordAudit(tx, {
+        organizationId,
+        actor: actorOf(c),
+        action: "holidays.update",
+        target: { id: target.id, label: target.name },
+        calendars: [target],
+        details: { changes: [{ field: "holidays", from, to }] },
+      })
+    })
 
     void publishFromRequest(c, organizationId, ["calendars", "events"], "space")
     return c.json(await readState(organizationId, viewer))
