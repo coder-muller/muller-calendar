@@ -103,6 +103,19 @@ describe("resolvePeriod", () => {
     })
   })
 
+  test("view follows a period dragged in the mini month", () => {
+    inZone(SAO_PAULO, () => {
+      // Four days from the anchor.
+      expect(range("view", context({ view: "days", count: 4 }))).toBe(
+        "2026-12-03..2026-12-06"
+      )
+      // Three whole weeks from the anchor's Sunday.
+      expect(range("view", context({ view: "weeks", count: 3 }))).toBe(
+        "2026-11-29..2026-12-19"
+      )
+    })
+  })
+
   test("custom keeps the typed days, or falls back to the view", () => {
     inZone(SAO_PAULO, () => {
       expect(

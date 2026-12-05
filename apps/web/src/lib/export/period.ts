@@ -21,6 +21,8 @@ export type PeriodContext = {
   anchor: Date
   /** The phone's week shows three days. */
   compact: boolean
+  /** Days ("days") or weeks ("weeks") of a period dragged in the mini month. */
+  count?: number
 }
 
 function makePeriod(
@@ -47,13 +49,13 @@ function lastDayOfMonth(date: Date): Date {
 /** The days on screen; a month is the month itself, not its six-week grid. */
 function viewPeriod(
   preset: ExportPeriodPreset,
-  { view, anchor, compact }: PeriodContext
+  { view, anchor, compact, count }: PeriodContext
 ): ExportPeriod {
   if (view === "month") {
     const first = startOfMonth(anchor)
     return makePeriod(preset, first, lastDayOfMonth(first))
   }
-  const days = visibleDays(view, anchor, { compact })
+  const days = visibleDays(view, anchor, { compact, count })
   const first = days[0] ?? anchor
   return makePeriod(preset, first, days[days.length - 1] ?? first)
 }

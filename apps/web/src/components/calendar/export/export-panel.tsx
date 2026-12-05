@@ -144,10 +144,10 @@ export function ExportPanel({ nav }: { nav: CalendarNav }) {
     }
   }
 
-  const { view, anchor, compact } = nav
+  const { view, anchor, compact, count: spanCount } = nav
   const context = useMemo<PeriodContext>(
-    () => ({ today, view, anchor, compact }),
-    [today, view, anchor, compact]
+    () => ({ today, view, anchor, compact, count: spanCount }),
+    [today, view, anchor, compact, spanCount]
   )
   const period = useMemo(
     () => resolvePeriod(choice.preset, context, choice.custom),
