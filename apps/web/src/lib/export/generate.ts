@@ -11,12 +11,14 @@ import { preloadRenderer, renderExportDocument } from "./render"
 
 type Pending = {
   doc: ExportDocument
+  signal?: AbortSignal
   resolve: (bytes: Uint8Array) => void
   reject: (error: unknown) => void
 }
 
 let worker: Worker | null = null
-// A worker that failed to start is not tried again in this page's life.
+// A worker that failed before ever answering is not tried again in this
+// page's life; one that broke later is simply replaced on the next export.
 let workerUnavailable = false
 let nextId = 1
 const pending = new Map<number, Pending>()
@@ -30,6 +32,35 @@ function discardWorker() {
   worker = null
 }
 
+/**
+ * Settles with the promise, or rejects with an AbortError as soon as the
+ * signal aborts (the work may keep running; its result is dropped).
+ */
+function untilAborted<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal
+): Promise<T> {
+  if (!signal) return promise
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortError())
+      return
+    }
+    const onAbort = () => reject(abortError())
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort)
+        reject(error)
+      }
+    )
+  })
+}
+
 /** The worker could not run at all: its requests run here, on the main thread. */
 function fallBack() {
   workerUnavailable = true
@@ -37,7 +68,20 @@ function fallBack() {
   const stranded = [...pending.values()]
   pending.clear()
   for (const request of stranded) {
-    renderExportDocument(request.doc).then(request.resolve, request.reject)
+    untilAborted(renderExportDocument(request.doc), request.signal).then(
+      request.resolve,
+      request.reject
+    )
+  }
+}
+
+/** The worker broke after working: its requests fail, the next export starts a new one. */
+function replaceWorker() {
+  discardWorker()
+  const failed = [...pending.values()]
+  pending.clear()
+  for (const request of failed) {
+    request.reject(new Error("Falha ao gerar o arquivo."))
   }
 }
 
@@ -48,9 +92,11 @@ function getWorker(): Worker | null {
     const created = new Worker(new URL("./export.worker.ts", import.meta.url), {
       type: "module",
     })
+    let answered = false
     created.addEventListener(
       "message",
       (event: MessageEvent<ExportWorkerResponse>) => {
+        answered = true
         const message = event.data
         const request = pending.get(message.id)
         // Late answer of a cancelled export: nobody is waiting for it.
@@ -60,14 +106,17 @@ function getWorker(): Worker | null {
         else request.resolve(message.bytes)
       }
     )
-    // An error event outside a request means the script did not even load.
+    const broke = () => {
+      if (worker !== created) return
+      // Before its first answer the worker never ran: stop using workers.
+      if (answered) replaceWorker()
+      else fallBack()
+    }
     created.addEventListener("error", (event) => {
       event.preventDefault()
-      if (worker === created) fallBack()
+      broke()
     })
-    created.addEventListener("messageerror", () => {
-      if (worker === created) fallBack()
-    })
+    created.addEventListener("messageerror", broke)
     worker = created
     return created
   } catch {
@@ -81,10 +130,10 @@ function render(
   signal?: AbortSignal
 ): Promise<Uint8Array> {
   const active = getWorker()
-  if (!active) return renderExportDocument(doc)
+  if (!active) return untilAborted(renderExportDocument(doc), signal)
   return new Promise<Uint8Array>((resolve, reject) => {
     const id = nextId++
-    pending.set(id, { doc, resolve, reject })
+    pending.set(id, { doc, signal, resolve, reject })
     signal?.addEventListener(
       "abort",
       () => {
@@ -116,7 +165,9 @@ export async function generateExportFile(
   if (signal?.aborted) throw abortError()
   const bytes = await render(doc, signal)
   if (signal?.aborted) throw abortError()
-  return new Blob([new Uint8Array(bytes)], {
+  // The renderers return plain ArrayBuffer-backed bytes: no copy needed.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return new Blob([bytes as Uint8Array<ArrayBuffer>], {
     type: EXPORT_FORMAT_COPY[doc.format].mime,
   })
 }

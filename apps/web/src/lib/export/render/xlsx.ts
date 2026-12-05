@@ -19,6 +19,8 @@ const MAX_CELL = 32_000
 // Excel refuses hyperlinks longer than this (2,079 characters).
 const MAX_HYPERLINK = 2079
 const MAX_LINK_COLUMNS = 5
+// Excel keeps at most 65,530 hyperlinks per sheet; stay clear of it.
+export const MAX_SHEET_HYPERLINKS = 60_000
 const WEEKDAYS = [
   "domingo",
   "segunda-feira",
@@ -78,7 +80,15 @@ type Column = {
   cap: number
 }
 
-export async function renderXlsx(doc: ExportDocument): Promise<Uint8Array> {
+export type XlsxRenderOptions = {
+  /** Hyperlinks allowed in the sheet; the rest are written as plain text. */
+  maxHyperlinks?: number
+}
+
+export async function renderXlsx(
+  doc: ExportDocument,
+  options: XlsxRenderOptions = {}
+): Promise<Uint8Array> {
   const workbook = new ExcelJS.Workbook()
   workbook.creator = "Agora"
   workbook.title = textCell(doc.title, false)
@@ -91,7 +101,8 @@ export async function renderXlsx(doc: ExportDocument): Promise<Uint8Array> {
   const entries = doc.sections.flatMap((section) =>
     section.days.flatMap((day) => day.entries)
   )
-  const columns = buildColumns(doc, entries)
+  const budget = { left: options.maxHyperlinks ?? MAX_SHEET_HYPERLINKS }
+  const columns = buildColumns(doc, entries, budget)
 
   sheet.getCell(1, 1).value = textCell(doc.title, false)
   sheet.getCell(1, 1).font = {
@@ -177,7 +188,11 @@ export async function renderXlsx(doc: ExportDocument): Promise<Uint8Array> {
 const longest = (text: string) =>
   text.split("\n").reduce((max, line) => Math.max(max, line.length), 0)
 
-function buildColumns(doc: ExportDocument, entries: ExportEntry[]): Column[] {
+function buildColumns(
+  doc: ExportDocument,
+  entries: ExportEntry[],
+  budget: { left: number }
+): Column[] {
   const has = (field: ExportDocument["fields"][number]) =>
     doc.fields.includes(field)
   const columns: Column[] = []
@@ -282,7 +297,7 @@ function buildColumns(doc: ExportDocument, entries: ExportEntry[]): Column[] {
           const suffix = count > 1 ? ` ${index + 1}` : ""
           columns.push({
             header: `${doc.headers.links}${suffix}`,
-            value: (entry) => linkValue(entry, index),
+            value: (entry) => linkValue(entry, index, budget),
             style: { font: { color: { argb: LINK }, underline: true } },
             measure: (entry) => linkText(entry, index).length,
             cap: 34,
@@ -338,11 +353,16 @@ function linkText(entry: ExportEntry, index: number) {
   return textCell(entry.linkLabels[index]?.trim() || url, false)
 }
 
-function linkValue(entry: ExportEntry, index: number): ExcelJS.CellValue {
+function linkValue(
+  entry: ExportEntry,
+  index: number,
+  budget: { left: number }
+): ExcelJS.CellValue {
   const url = entry.links[index]
   if (!url) return null
   const text = linkText(entry, index)
   const href = safeHref(url)
-  if (!href || href.length > MAX_HYPERLINK) return text
+  if (!href || href.length > MAX_HYPERLINK || budget.left <= 0) return text
+  budget.left -= 1
   return { text, hyperlink: href, tooltip: href.slice(0, 255) }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CASES, XML_ILLEGAL, makeDocument, unzipText } from "./fixtures"
-import { renderXlsx } from "./xlsx"
+import { MAX_SHEET_HYPERLINKS, renderXlsx } from "./xlsx"
 
 const decode = (xml: string) =>
   xml
@@ -122,6 +122,21 @@ describe("renderXlsx", () => {
     })
     const files = unzipText(await renderXlsx(doc))
     expect(files["xl/worksheets/sheet1.xml"]).not.toContain("<hyperlink ")
+  })
+
+  test("links past the per-sheet cap stay plain text", async () => {
+    const doc = makeDocument({
+      entries: 5,
+      fields: ["links"],
+      entry: () => ({
+        links: ["https://zoom.us/j/1"],
+        linkLabels: ["Zoom"],
+      }),
+    })
+    const files = unzipText(await renderXlsx(doc, { maxHyperlinks: 3 }))
+    const sheet = files["xl/worksheets/sheet1.xml"]
+    expect((sheet.match(/<hyperlink /g) ?? []).length).toBe(3)
+    expect(MAX_SHEET_HYPERLINKS).toBeLessThan(65_530)
   })
 
   test("a calendar grouping keeps its group as a column", async () => {

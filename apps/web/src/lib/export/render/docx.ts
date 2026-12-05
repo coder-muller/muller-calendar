@@ -56,6 +56,8 @@ const PAGE_WIDTH = 11_906
 const PAGE_HEIGHT = 16_838
 const MARGIN = 1_134
 const TIME_COLUMN = 1_150
+// The narrowest a flexible table column gets (about 40pt).
+const MIN_FLEX_TWIPS = 800
 
 const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: "auto" }
 const NO_BORDERS = {
@@ -612,27 +614,56 @@ function tableColumns(ctx: Context, needDate: boolean): Column[] {
     createdBy: 1.4,
   }
   const fixedSum = specs.reduce((sum, spec) => sum + (fixed[spec.key] ?? 0), 0)
-  const weightSum = specs.reduce((sum, spec) => sum + (flex[spec.key] ?? 0), 0)
+  const flexSpecs = specs.filter((spec) => fixed[spec.key] === undefined)
+  const weightOf = (spec: Omit<Column, "width">) => flex[spec.key] ?? 1
   const room = Math.max(ctx.contentWidth - fixedSum, 0)
 
-  const widths = specs.map((spec) => {
-    const own = fixed[spec.key]
-    if (own !== undefined) {
-      // No flexible column: the fixed ones share the whole width.
-      return weightSum === 0
-        ? Math.floor((own / fixedSum) * ctx.contentWidth)
-        : own
+  const widths = new Map<Omit<Column, "width">, number>()
+  if (flexSpecs.length === 0) {
+    // No flexible column: the fixed ones share the whole width.
+    for (const spec of specs) {
+      widths.set(
+        spec,
+        Math.floor(
+          ((fixed[spec.key] ?? 0) / (fixedSum || 1)) * ctx.contentWidth
+        )
+      )
     }
-    return Math.floor((room * (flex[spec.key] ?? 1)) / (weightSum || 1))
-  })
+  } else {
+    for (const spec of specs) {
+      if (fixed[spec.key] !== undefined) widths.set(spec, fixed[spec.key]!)
+    }
+    // Columns under the floor are raised to it (Word would break words
+    // mid-word in a narrower one); the rest share what is left by weight.
+    const floor = Math.min(MIN_FLEX_TWIPS, Math.floor(room / flexSpecs.length))
+    let left = room
+    let weight = flexSpecs.reduce((sum, spec) => sum + weightOf(spec), 0)
+    let pending = [...flexSpecs]
+    for (let round = 0; round < flexSpecs.length; round++) {
+      const small = pending.filter(
+        (spec) => (left * weightOf(spec)) / weight < floor
+      )
+      if (small.length === 0) break
+      for (const spec of small) {
+        widths.set(spec, floor)
+        left -= floor
+        weight -= weightOf(spec)
+      }
+      pending = pending.filter((spec) => !small.includes(spec))
+    }
+    for (const spec of pending) {
+      widths.set(spec, Math.floor((left * weightOf(spec)) / weight))
+    }
+  }
   // Rounding leaves a few twips: give them to the widest column.
-  const drift = ctx.contentWidth - widths.reduce((sum, width) => sum + width, 0)
-  const widest = widths.indexOf(Math.max(...widths))
-  widths[widest] = widths[widest] + drift
+  const list = specs.map((spec) => widths.get(spec)!)
+  const drift = ctx.contentWidth - list.reduce((sum, width) => sum + width, 0)
+  const widest = list.indexOf(Math.max(...list))
+  list[widest] = list[widest] + drift
   return specs.map((spec, index) => ({
     key: spec.key,
     header: spec.header,
-    width: widths[index],
+    width: list[index],
   }))
 }
 

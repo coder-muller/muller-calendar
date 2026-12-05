@@ -120,4 +120,24 @@ describe("renderDocx", () => {
       expect(elapsed).toBeLessThan(15_000)
     }
   }, 60_000)
+
+  test("a crowded portrait table keeps every column above the floor", async () => {
+    const doc = makeDocument({
+      format: "docx",
+      layout: "table",
+      grouping: "none",
+      orientation: "portrait",
+    })
+    const body = unzipText(await renderDocx(doc))["word/document.xml"]
+    const grid = body.match(/<w:tblGrid>[\s\S]*?<\/w:tblGrid>/)![0]
+    const widths = [...grid.matchAll(/w:w="(\d+)"/g)].map((m) => +m[1])
+    // Data, Horário, Título, Calendário, Descrição, Links, Repete, Duração, Criado por
+    expect(widths).toHaveLength(9)
+    for (const width of widths.slice(2))
+      expect(width).toBeGreaterThanOrEqual(800)
+    // The heavy columns stay the widest of the flexible ones.
+    expect(widths[2]).toBeGreaterThan(widths[3])
+    expect(widths[4]).toBeGreaterThan(widths[2])
+    expect(widths.reduce((a, b) => a + b, 0)).toBe(9_638)
+  })
 })

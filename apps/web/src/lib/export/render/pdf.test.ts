@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import { PDFDict, PDFDocument, PDFName, PDFString } from "pdf-lib"
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFString,
+  decodePDFRawStream,
+  type PDFRawStream,
+} from "pdf-lib"
 
 import { renderDocx } from "./docx"
 import { CASES, makeDocument, unzipText } from "./fixtures"
-import { renderPdf } from "./pdf"
+import { MIN_FLEX_COLUMN, renderPdf, shareColumnWidths } from "./pdf"
 import { renderXlsx } from "./xlsx"
 
 function linkUris(pdf: PDFDocument) {
@@ -19,6 +27,64 @@ function linkUris(pdf: PDFDocument) {
   }
   return uris
 }
+
+type Placed = { size: number; x: number; y: number }
+type PageOps = { texts: Placed[]; bands: { y: number; h: number }[] }
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+const raw = (stream: unknown) => stream as PDFRawStream
+
+async function titleCells(title: string) {
+  const pdf = await PDFDocument.load(await renderPdf(titleOnly(title)))
+  return pageOps(pdf)[0].texts.filter((t) => t.size === 9).length
+}
+
+/** What each page draws: text (size and position) and the full-width bands. */
+function pageOps(pdf: PDFDocument): PageOps[] {
+  return pdf.getPages().map((page) => {
+    const contents = page.node.Contents()
+    const streams =
+      contents instanceof PDFArray
+        ? contents.asArray().map((ref) => pdf.context.lookup(ref))
+        : [contents]
+    const source = streams
+      .map((stream) =>
+        new TextDecoder().decode(decodePDFRawStream(raw(stream)).decode())
+      )
+      .join("\n")
+    const texts = [
+      ...source.matchAll(
+        / ([\d.]+) Tf\n[\d.]+ TL\n1 0 0 1 ([\d.-]+) ([\d.-]+) Tm/g
+      ),
+    ].map((m) => ({ size: +m[1], x: +m[2], y: +m[3] }))
+    const bands = [
+      ...source.matchAll(/([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+) re/g),
+    ]
+      .filter((m) => +m[3] > 400)
+      .map((m) => ({ y: +m[2], h: +m[4] }))
+    return { texts, bands }
+  })
+}
+
+const titleOnly = (title: string) =>
+  makeDocument({
+    entries: 1,
+    layout: "table",
+    grouping: "none",
+    fields: ["title"],
+    entry: () => ({ title, description: null }),
+  })
+
+const flex = (key: "title" | "calendar" | "description", weight: number) => ({
+  key,
+  header: key,
+  width: 0,
+  weight,
+  min: 52,
+})
+
+/** Text drawn in the page body (above the footer), top to bottom. */
+const BODY_FLOOR = 50
 
 describe("renderPdf", () => {
   for (const layout of ["agenda", "table"] as const) {
@@ -105,6 +171,90 @@ describe("renderPdf", () => {
     expect(Object.values(unzipText(await renderXlsx(doc))).join("")).toContain(
       title
     )
+  })
+
+  test("a day heading moves to the next page with the entry that follows", async () => {
+    const description = "palavra ".repeat(310)
+    // Sweep the filler so the long entry lands at every spot near a page end.
+    for (let fillers = 6; fillers <= 22; fillers++) {
+      const doc = makeDocument({
+        entries: fillers + 1,
+        entry: (index) => (index === fillers ? { description } : {}),
+      })
+      // oxlint-disable-next-line no-await-in-loop
+      const pdf = await PDFDocument.load(await renderPdf(doc))
+      for (const page of pageOps(pdf)) {
+        const body = page.texts.filter((t) => t.y > BODY_FLOOR)
+        for (const heading of body.filter((t) => t.size === 11)) {
+          // Something of the entry (a 10pt title) sits under the heading.
+          expect(body.some((t) => t.size === 10 && t.y < heading.y)).toBe(true)
+        }
+      }
+    }
+  })
+
+  test("a band is never left alone at the bottom of a table page", async () => {
+    for (const grouping of ["day", "calendar"] as const) {
+      for (let rows = 8; rows <= 40; rows++) {
+        const doc = makeDocument({
+          entries: rows,
+          layout: "table",
+          grouping,
+          fields: ["time", "title", "description"],
+          entry: () => ({ description: "palavra ".repeat(20) }),
+        })
+        // oxlint-disable-next-line no-await-in-loop
+        const pdf = await PDFDocument.load(await renderPdf(doc))
+        for (const page of pageOps(pdf)) {
+          const body = page.texts.filter((t) => t.y > BODY_FLOOR && t.size >= 8)
+          for (const band of page.bands) {
+            expect(body.some((t) => t.y < band.y)).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  test("a title with only unsupported glyphs falls back to the placeholder", async () => {
+    // The 9pt title cell is drawn for an emoji-only title, as for an empty one.
+    expect(await titleCells("😀🎉")).toBe(await titleCells(""))
+    expect(await titleCells("")).toBe(1)
+  })
+
+  test("crowded tables keep title and description the widest", async () => {
+    const doc = makeDocument({
+      layout: "table",
+      grouping: "none",
+      orientation: "portrait",
+    })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    // The header row: one 7.5pt label per column, left to right.
+    const xs = pageOps(pdf)[0]
+      .texts.filter(
+        (t) =>
+          t.size === 7.5 &&
+          Math.abs(t.y - pageOps(pdf)[0].texts.find((u) => u.size === 7.5)!.y) <
+            1
+      )
+      .map((t) => t.x)
+      .toSorted((a, b) => a - b)
+    // Data, Horário, Título, Calendário, Descrição, ...
+    expect(xs.length).toBeGreaterThanOrEqual(9)
+    const widths = xs.slice(1).map((x, i) => x - xs[i])
+    expect(widths[2]).toBeGreaterThanOrEqual(60)
+    expect(widths[4]).toBeGreaterThanOrEqual(widths[3])
+  })
+
+  test("when minimums do not fit, columns share by weight above a floor", () => {
+    const fixed = { key: "time" as const, header: "t", width: 300 }
+    const [, title, calendar, description] = shareColumnWidths(
+      [fixed, flex("title", 3), flex("calendar", 1.5), flex("description", 4)],
+      507
+    )
+    expect(title.width + calendar.width + description.width).toBeCloseTo(207)
+    expect(calendar.width).toBeGreaterThanOrEqual(MIN_FLEX_COLUMN)
+    expect(title.width).toBeGreaterThan(calendar.width)
+    expect(description.width).toBeGreaterThan(title.width)
   })
 
   test("an empty document is a single page", async () => {

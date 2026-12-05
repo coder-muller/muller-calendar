@@ -43,6 +43,10 @@ const BAND_STRONG = color("#eeeeee")
 const PILL = color("#ececec")
 const LINK = color("#2f5f9a")
 
+const SECTION_BAND = 22
+const DAY_BAND = 18
+const EMPTY_DAY_ROW = 20
+
 const FOOTER_BASELINE = 26
 const BODY_BOTTOM = 50
 
@@ -436,7 +440,9 @@ class Writer {
   /** How much of an entry must fit under a heading: all of it, or its start. */
   private keepHeight(lines: Line[]) {
     const total = lines.reduce((sum, line) => sum + line.gap + line.lead, 0)
-    if (total <= this.pageBody() / 3) return total
+    // Same threshold as `agendaEntry`: an entry that fits a page moves whole,
+    // so the heading above it must move with it.
+    if (total <= this.pageBody()) return total
     return lines
       .slice(0, 3)
       .reduce((sum, line) => sum + line.gap + line.lead, 0)
@@ -648,23 +654,28 @@ class Writer {
         const rows = day.entries.map((entry) =>
           this.tableRow(entry, columns, dotKey)
         )
-        const keep = rows[0]?.height ?? 18
+        // What must fit right under a band: the day's first row.
+        const firstRow = rows[0]?.height ?? EMPTY_DAY_ROW
         if (firstOfSection && section.heading !== null) {
-          this.tableSectionBand(section, 22 + keep)
+          // The section band is followed by the day band, then the first row.
+          this.tableSectionBand(
+            section,
+            (day.heading !== null ? DAY_BAND : 0) + firstRow
+          )
         }
         firstOfSection = false
-        if (day.heading !== null) this.tableDayBand(day, 18 + keep)
+        if (day.heading !== null) this.tableDayBand(day, firstRow)
         if (day.entries.length === 0) {
-          this.ensure(20)
+          this.ensure(EMPTY_DAY_ROW)
           this.text(
             "Sem eventos",
             this.margin + 6,
-            this.baselineIn(this.y, 20, 8.5),
+            this.baselineIn(this.y, EMPTY_DAY_ROW, 8.5),
             this.fonts.regular,
             8.5,
             FAINT
           )
-          this.advance(20)
+          this.advance(EMPTY_DAY_ROW)
           this.rule(this.y, SOFT_HAIR)
           continue
         }
@@ -728,39 +739,7 @@ class Writer {
       }
     }
 
-    const fixedSum = specs.reduce((sum, c) => sum + (c.weight ? 0 : c.width), 0)
-    const flexColumns = specs.filter((c) => c.weight)
-    const room = this.width - fixedSum
-    if (flexColumns.length === 0) {
-      const scale = this.width / (fixedSum || 1)
-      for (const c of specs) c.width *= scale
-      return specs
-    }
-    const totalWeight = flexColumns.reduce((sum, c) => sum + c.weight!, 0)
-    const totalMin = flexColumns.reduce((sum, c) => sum + c.min!, 0)
-    if (room <= totalMin) {
-      const scale = Math.max(room, 0) / totalMin
-      for (const c of flexColumns) c.width = c.min! * scale
-    } else {
-      // Raise columns under their minimum, share what is left by weight.
-      let left = room
-      let weight = totalWeight
-      let pending = [...flexColumns]
-      for (let round = 0; round < flexColumns.length; round++) {
-        const small = pending.filter(
-          (c) => (left * c.weight!) / weight < c.min!
-        )
-        if (small.length === 0) break
-        for (const c of small) {
-          c.width = c.min!
-          left -= c.min!
-          weight -= c.weight!
-        }
-        pending = pending.filter((c) => !small.includes(c))
-      }
-      for (const c of pending) c.width = (left * c.weight!) / weight
-    }
-    return specs
+    return shareColumnWidths(specs, this.width)
   }
 
   private tableFixedText(
@@ -804,10 +783,11 @@ class Writer {
     this.advance(0.5)
   }
 
+  /** `keep` is what must fit under the band (day band and first row). */
   private tableSectionBand(section: ExportSection, keep: number) {
     const { fonts, kit } = this
     this.space(10)
-    this.ensure(22 + keep)
+    this.ensure(SECTION_BAND + keep)
     this.page.drawRectangle({
       x: this.margin,
       y: this.y - 22,
@@ -838,9 +818,10 @@ class Writer {
     this.advance(22)
   }
 
+  /** `keep` is what must fit under the band (the first row). */
   private tableDayBand(day: ExportDay, keep: number) {
     const { fonts, kit } = this
-    this.ensure(18 + keep)
+    this.ensure(DAY_BAND + keep)
     this.page.drawRectangle({
       x: this.margin,
       y: this.y - 18,
@@ -919,13 +900,10 @@ class Writer {
             : plain(sanitizeLine(entry.timeLabel), fonts.mono, 8, INK, 2)
         case "title": {
           // The calendar's dot sits left of the title.
-          const lines = plain(
-            sanitizeLine(entry.title) || "Sem título",
-            fonts.semibold,
-            9,
-            INK,
-            3
-          )
+          const title =
+            this.clean(sanitizeLine(entry.title), fonts.semibold) ||
+            "Sem título"
+          const lines = plain(title, fonts.semibold, 9, INK, 3)
           if (entry.continuation) {
             lines.push(
               ...plain(
@@ -1042,12 +1020,64 @@ class Writer {
   }
 }
 
-type TableColumn = {
+export type TableColumn = {
   key: "date" | ExportField
   header: string
   width: number
   weight?: number
   min?: number
+}
+
+/** The narrowest a flexible column gets, however crowded the table. */
+export const MIN_FLEX_COLUMN = 30
+
+/**
+ * Sets the widths of the flexible columns (those with a `weight`) from what the
+ * fixed ones leave of `total`. Columns under their minimum are raised to it
+ * and the rest share what is left by weight; when even the minimums do not fit
+ * the minimums shrink to a floor, so the heavy columns (title, description)
+ * always stay the widest.
+ */
+export function shareColumnWidths(
+  specs: TableColumn[],
+  total: number
+): TableColumn[] {
+  const fixedSum = specs.reduce((sum, c) => sum + (c.weight ? 0 : c.width), 0)
+  const flexColumns = specs.filter((c) => c.weight)
+  if (flexColumns.length === 0) {
+    const scale = total / (fixedSum || 1)
+    for (const c of specs) c.width *= scale
+    return specs
+  }
+  const room = Math.max(total - fixedSum, 0)
+  const totalMin = flexColumns.reduce((sum, c) => sum + c.min!, 0)
+  // Crowded: lower every minimum to the floor (never above the real one).
+  const floors = new Map(
+    flexColumns.map((c) => [c, Math.min(c.min!, MIN_FLEX_COLUMN)] as const)
+  )
+  const floor = (c: TableColumn) => (room <= totalMin ? floors.get(c)! : c.min!)
+
+  let left = room
+  let weight = flexColumns.reduce((sum, c) => sum + c.weight!, 0)
+  const totalFloor = flexColumns.reduce((sum, c) => sum + floor(c), 0)
+  if (room < totalFloor) {
+    // Not even the floors fit: share what there is by weight.
+    for (const c of flexColumns) c.width = (room * c.weight!) / weight
+    return specs
+  }
+  let pending = [...flexColumns]
+  for (let round = 0; round < flexColumns.length; round++) {
+    const small = pending.filter((c) => (left * c.weight!) / weight < floor(c))
+    if (small.length === 0) break
+    for (const c of small) {
+      c.width = floor(c)
+      left -= floor(c)
+      weight -= c.weight!
+    }
+    pending = pending.filter((c) => !small.includes(c))
+  }
+  for (const c of pending) c.width = (left * c.weight!) / weight
+  return specs
 }
 
 type TableRow = { cells: Line[][]; height: number }
