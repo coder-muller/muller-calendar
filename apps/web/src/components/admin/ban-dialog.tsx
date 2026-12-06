@@ -29,18 +29,21 @@ export function BanDialog({
   open,
   onOpenChange,
   name,
+  formKey,
   onContinue,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   name: string
+  /** Changes on every open, so a new suspension starts blank. */
+  formKey: number
   onContinue: (choice: BanChoice) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        {/* Remounted on every open, so a new suspension starts blank. */}
-        {open ? <BanForm name={name} onContinue={onContinue} /> : null}
+        {/* Stays mounted while the dialog fades out, so it never closes empty. */}
+        <BanForm key={formKey} name={name} onContinue={onContinue} />
       </DialogContent>
     </Dialog>
   )
@@ -116,6 +119,7 @@ function BanForm({
         />
         <p
           id={`${id}-reason-help`}
+          aria-live="polite"
           className={
             tried && missing
               ? "text-xs text-destructive"

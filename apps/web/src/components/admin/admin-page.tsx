@@ -76,12 +76,22 @@ export function AdminPage() {
   const revoke = useRevokeUserSessions()
   const remove = useRemoveUser()
 
-  const [banning, setBanning] = useState<AdminUser | null>(null)
+  // The last account opened for a suspension stays here while the dialog
+  // fades out, so its title never empties mid-exit.
+  const [banTarget, setBanTarget] = useState<AdminUser | null>(null)
+  const [banOpen, setBanOpen] = useState(false)
+  const [banKey, setBanKey] = useState(0)
   const [pending, setPending] = useState<Pending | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const pages = usersQuery.data?.pages
-  const users = pages?.flatMap((page) => page.users) ?? []
+  // Offset pages can repeat a row when an account is created between them.
+  const users = useMemo(() => {
+    const seen = new Set<string>()
+    return (pages ?? [])
+      .flatMap((page) => page.users)
+      .filter((user) => !seen.has(user.id) && Boolean(seen.add(user.id)))
+  }, [pages])
   const total = pages?.[0]?.total ?? 0
   const searching = q !== ""
   const stale = usersQuery.isPlaceholderData
@@ -114,7 +124,7 @@ export function AdminPage() {
           <PageContainer>
             <PageHeader
               title="Contas"
-              description="Suspenda quem não deveria estar aqui e encerre as sessões de quem teve a conta invadida. Os e-mails aparecem pela metade; para achar alguém pelo e-mail, digite o endereço completo."
+              description="Suspenda quem não deveria estar aqui e encerre as sessões de quem teve a conta invadida. Os e-mails aparecem mascarados; para achar alguém pelo e-mail, digite o endereço completo."
             />
 
             <section
@@ -177,7 +187,7 @@ export function AdminPage() {
                   {searching
                     ? q.includes("@")
                       ? `Nenhuma conta com o e-mail “${q}”.`
-                      : `Ninguém encontrado para “${q}”. Para buscar por e-mail, digite o endereço completo.`
+                      : `Nenhuma conta encontrada para “${q}”. Para buscar por e-mail, digite o endereço completo.`
                     : "Nenhuma conta ainda."}
                 </output>
               ) : (
@@ -204,7 +214,11 @@ export function AdminPage() {
                         reduce={reduce}
                         variants={variants}
                         actions={{
-                          onBan: setBanning,
+                          onBan: (target) => {
+                            setBanTarget(target)
+                            setBanKey((key) => key + 1)
+                            setBanOpen(true)
+                          },
                           onUnban: (target) => void reactivate(target),
                           onRevoke: (target) =>
                             ask({ kind: "revoke", user: target }),
@@ -221,8 +235,16 @@ export function AdminPage() {
                 <Button
                   variant="ghost"
                   className="self-center text-muted-foreground max-md:h-11"
-                  disabled={usersQuery.isFetchingNextPage}
-                  onClick={() => void usersQuery.fetchNextPage()}
+                  disabled={stale || usersQuery.isFetchingNextPage}
+                  onClick={() =>
+                    void usersQuery.fetchNextPage().then((result) => {
+                      if (result.isFetchNextPageError) {
+                        toast.error(
+                          "Não foi possível carregar mais contas. Tente de novo."
+                        )
+                      }
+                    })
+                  }
                 >
                   {usersQuery.isFetchingNextPage ? <Spinner /> : null}
                   Mostrar mais
@@ -234,16 +256,14 @@ export function AdminPage() {
       </div>
 
       <BanDialog
-        open={banning !== null}
-        onOpenChange={(open) => {
-          if (!open) setBanning(null)
-        }}
-        name={banning?.name ?? ""}
+        open={banOpen}
+        onOpenChange={setBanOpen}
+        name={banTarget?.name ?? ""}
+        formKey={banKey}
         onContinue={(choice) => {
-          if (!banning) return
-          const user = banning
-          setBanning(null)
-          ask({ kind: "ban", user, choice })
+          if (!banTarget) return
+          setBanOpen(false)
+          ask({ kind: "ban", user: banTarget, choice })
         }}
       />
 
@@ -358,7 +378,7 @@ function PendingConfirmation({
         onOpenChange={onOpenChange}
         action="revoke-user-sessions"
         title={`Encerrar as sessões de ${user.name}?`}
-        description={`${user.name} sai da conta em ${devicesLabel(user.sessions)} agora. A conta continua ativa: quem tiver a senha ou um passkey dela entra de novo. Se ela foi invadida, peça para trocar a senha e revisar os passkeys.`}
+        description={`A conta de ${user.name} é desconectada de ${devicesLabel(user.sessions)} agora. Ela continua ativa: quem tiver a senha ou um passkey dela entra de novo. Se foi invadida, peça para trocar a senha e revisar os passkeys.`}
         confirmLabel="Encerrar sessões"
         onConfirm={async ({ proof }) => {
           await onRevoke(proof)
