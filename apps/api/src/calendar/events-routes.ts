@@ -41,6 +41,7 @@ import {
   type StoredChange,
 } from "./activity"
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
+import { importKeyAfterMove } from "./import-key"
 import { sanitizeLinks } from "./links"
 import { expandSeries, recurrenceRuleSchema } from "./recurrence"
 import {
@@ -958,6 +959,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         .update(events)
         .set({
           calendarId: chosen.id,
+          ...(chosen.id === found.calendar.id
+            ? {}
+            : { importKey: importKeyAfterMove(chosen.id) }),
           ...values,
           recurrence: columns.recurrence,
           timeZone: columns.timeZone,

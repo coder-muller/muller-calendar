@@ -8,10 +8,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { and, eq, inArray } from "drizzle-orm"
 
 import { getDb } from "../../db"
-import { eventActivity, events } from "../../db/schema"
+import { calendars, eventActivity, events } from "../../db/schema"
 import {
+  call,
   cleanupFixtures,
   createFixtures,
+  startApi,
+  type ApiProcess,
   type Fixtures,
 } from "../../realtime/integration-support"
 import type { Viewer } from "../access"
@@ -219,4 +222,166 @@ describe("import insert layer", () => {
     })
     expect(report.range?.first).toBe("2026-01-01")
   })
+})
+
+async function find(calendarId: string, key: string) {
+  const [row] = await getDb()
+    .select()
+    .from(events)
+    .where(and(eq(events.calendarId, calendarId), eq(events.importKey, key)))
+  return row
+}
+
+const weekly: ImportEvent["recurrence"] = {
+  freq: "weekly",
+  interval: 1,
+  byWeekday: [1],
+  ends: { kind: "never" },
+}
+const series = (key: string): ImportEvent =>
+  event(key, {
+    startsAt: new Date("2026-03-02T12:00:00Z"),
+    endsAt: new Date("2026-03-02T13:00:00Z"),
+    recurrence: weekly,
+    timeZone: "America/Sao_Paulo",
+    overrides: [
+      {
+        key: `${key}#2026-03-16`,
+        originalStart: new Date("2026-03-16T12:00:00Z"),
+        title: "moved",
+        description: null,
+        allDay: false,
+        startsAt: new Date("2026-03-16T14:00:00Z"),
+        endsAt: new Date("2026-03-16T15:00:00Z"),
+        links: [],
+      },
+    ],
+  })
+const file = (list: ImportEvent[]): ParsedCalendar => ({
+  ...fileOf(),
+  events: list,
+})
+
+const calA = () => `${fx.prefix}-mv-a`
+const calB = () => `${fx.prefix}-mv-b`
+
+async function importInto(calendarId: string, parsed: ParsedCalendar) {
+  await getDb().transaction(async (tx) => {
+    const { ready } = prepareEvents(planImport(parsed, new Set()).fresh)
+    await insertImportedEvents(tx, {
+      organizationId: fx.s1,
+      calendarId,
+      actorId: fx.owner.userId,
+      events: ready,
+    })
+  })
+}
+
+describe("moving imported events between calendars", () => {
+  let api: ApiProcess
+  beforeAll(async () => {
+    api = await startApi()
+    await getDb()
+      .insert(calendars)
+      .values(
+        [calA(), calB()].map((id) => ({
+          id,
+          organizationId: fx.s1,
+          name: id,
+          color: "blue",
+          visibility: "space" as const,
+          createdBy: fx.owner.userId,
+        }))
+      )
+  }, 40_000)
+  afterAll(async () => {
+    await api.stop()
+  })
+
+  async function move(id: string, to: string, row: typeof events.$inferSelect) {
+    return call(api, fx.owner, "PUT", `/api/spaces/events/${id}`, {
+      space: fx.s1,
+      body: {
+        calendarId: to,
+        title: row.title,
+        allDay: row.allDay,
+        start: row.startsAt.toISOString(),
+        end: row.endsAt.toISOString(),
+        recurrence: row.recurrence,
+        timeZone: row.timeZone ?? undefined,
+        ...(row.recurrence
+          ? { scope: "all", occurrence: row.startsAt.toISOString() }
+          : {}),
+      },
+    })
+  }
+
+  test("a move drops the key only when the target already holds it", async () => {
+    const both = [
+      event("dup@x"),
+      event("solo@x"),
+      series("dupseries@x"),
+      series("soloseries@x"),
+    ]
+    await importInto(calA(), file(both))
+    await importInto(
+      calB(),
+      file(both.filter((e) => !e.key.startsWith("solo")))
+    )
+
+    const db = getDb()
+    // Collides: B already holds dup@x.
+    const dup = await find(calA(), "dup@x")
+    const dupMove = await move(dup?.id ?? "", calB(), dup)
+    expect(dupMove.status).toBe(200)
+    const [dupAfter] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, dup.id))
+    expect(dupAfter?.calendarId).toBe(calB())
+    expect(dupAfter?.importKey).toBeNull()
+
+    // No collision: the key travels with the event.
+    const solo = await find(calA(), "solo@x")
+    expect((await move(solo.id, calB(), solo)).status).toBe(200)
+    const [soloAfter] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, solo.id))
+    expect(soloAfter?.calendarId).toBe(calB())
+    expect(soloAfter?.importKey).toBe("solo@x")
+
+    // A whole series with an override, colliding.
+    const dupSeries = await find(calA(), "dupseries@x")
+    const dupSeriesMove = await move(dupSeries.id, calB(), dupSeries)
+    expect(dupSeriesMove.status).toBe(200)
+    const dupRows = await db
+      .select()
+      .from(events)
+      .where(eq(events.seriesId, dupSeries.id))
+    expect(dupRows).toHaveLength(1)
+    expect(dupRows[0]?.calendarId).toBe(calB())
+    expect(dupRows[0]?.importKey).toBeNull()
+    const [dupMaster] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, dupSeries.id))
+    expect(dupMaster?.calendarId).toBe(calB())
+    expect(dupMaster?.importKey).toBeNull()
+
+    // A whole series with an override, not colliding.
+    const soloSeries = await find(calA(), "soloseries@x")
+    expect((await move(soloSeries.id, calB(), soloSeries)).status).toBe(200)
+    const soloRows = await db
+      .select()
+      .from(events)
+      .where(eq(events.seriesId, soloSeries.id))
+    expect(soloRows[0]?.calendarId).toBe(calB())
+    expect(soloRows[0]?.importKey).toBe("soloseries@x#2026-03-16")
+    const [soloMaster] = await db
+      .select()
+      .from(events)
+      .where(eq(events.id, soloSeries.id))
+    expect(soloMaster?.importKey).toBe("soloseries@x")
+  }, 20_000)
 })
