@@ -148,7 +148,25 @@ function createAuth() {
       // Leaving goes through POST /api/spaces/leave, which also repairs the
       // active space of every session of the person.
       "/organization/leave",
+      // Read endpoints the app never calls: the member and invitation lists
+      // carry other people's emails, and the spaces routes already serve
+      // what the screens need behind their own permission checks.
+      "/organization/get-full-organization",
+      "/organization/get-organization",
+      "/organization/list-members",
+      "/organization/list-invitations",
+      "/organization/get-invitation",
+      "/organization/list-user-invitations",
+      "/organization/get-active-member",
+      "/organization/get-active-member-role",
+      "/organization/list-roles",
+      "/organization/get-role",
+      "/organization/has-permission",
+      "/organization/check-slug",
       // Teams are not enabled; closing them keeps the surface explicit.
+      "/organization/list-teams",
+      "/organization/list-team-members",
+      "/organization/list-user-teams",
       "/organization/create-team",
       "/organization/update-team",
       "/organization/remove-team",
