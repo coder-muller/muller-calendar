@@ -15,7 +15,7 @@ export type CommandIntent =
   | "add-passkey"
   | "create-space"
 
-export type SettingsPath =
+type SettingsPath =
   | "/settings/space"
   | "/settings/members"
   | "/settings/roles"

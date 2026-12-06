@@ -17,18 +17,18 @@ export function fold(text: string): string {
   return out
 }
 
-export function queryWords(query: string): string[] {
+function queryWords(query: string): string[] {
   return fold(query).split(/\s+/).filter(Boolean)
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u
 
 /** Score of a label hit: starts the label, starts a word, sits inside a word. */
-export const LABEL_START = 300
+const LABEL_START = 300
 export const LABEL_WORD = 200
-export const LABEL_INSIDE = 100
+const LABEL_INSIDE = 100
 /** Score of a keyword hit (only word starts count). */
-export const KEYWORD_WORD = 50
+const KEYWORD_WORD = 50
 
 export type CommandMatch = {
   /** Mean of the best score of each typed word. */
