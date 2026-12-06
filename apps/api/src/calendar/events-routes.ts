@@ -62,6 +62,7 @@ import {
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
   EVENT_TITLE_MAX,
+  MAXIMUM_EVENT_DAYS,
   MAXIMUM_EVENT_LINKS,
   MAXIMUM_EVENTS_PER_QUERY,
   MAXIMUM_EVENTS_RANGE_DAYS,
@@ -85,9 +86,9 @@ import {
 import {
   occurrenceKey,
   resolveSeriesColumns,
-  SERIES_SCOPES,
   SERIES_COLUMNS_MESSAGES,
   type SeriesColumnsError,
+  SERIES_SCOPES,
   seriesDto,
   seriesInputOf,
   type SeriesDto,
@@ -486,8 +487,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const masters = alias(events, "masters")
 
     // Single events and overrides (an override carries its series' rule),
-    // and the generated holidays, fetched together.
-    const [singles, holidays] = await Promise.all([
+    // the series that may have an occurrence in the window, and the generated
+    // holidays, fetched together.
+    const [singles, seriesRows, holidays] = await Promise.all([
       db
         .select({
           event: eventColumns,
@@ -510,39 +512,46 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             visibleTo(organizationId, viewer),
             isNull(events.recurrence),
             lt(events.startsAt, padded.endsAt),
+            // No event outlasts MAXIMUM_EVENT_DAYS, so one that overlaps the
+            // window started less than that before it (an event of exactly
+            // that length does: its end is past the window start). This lets
+            // the index skip everything older.
+            gt(
+              events.startsAt,
+              new Date(padded.startsAt.getTime() - MAXIMUM_EVENT_DAYS * DAY_MS)
+            ),
             gt(events.endsAt, padded.startsAt)
           )
         )
         .orderBy(asc(events.startsAt), asc(events.id))
         // A hard ceiling instead of pagination (for now): the earliest win.
         .limit(MAXIMUM_EVENTS_PER_QUERY),
-      holidayEvents(organizationId, viewer, padded),
-    ])
-
-    // Series that may have an occurrence in the window.
-    const seriesRows = await db
-      .select({
-        event: eventColumns,
-        calendar: calendarColumns,
-        authorName: users.name,
-      })
-      .from(events)
-      .innerJoin(calendars, eq(calendars.id, events.calendarId))
-      .leftJoin(users, eq(users.id, events.createdBy))
-      .where(
-        and(
-          eq(events.organizationId, organizationId),
-          visibleTo(organizationId, viewer),
-          isNotNull(events.recurrence),
-          lt(events.startsAt, padded.endsAt),
-          or(
-            isNull(events.recurrenceEndsAt),
-            gt(events.recurrenceEndsAt, padded.startsAt)
+      // Series that may have an occurrence in the window.
+      db
+        .select({
+          event: eventColumns,
+          calendar: calendarColumns,
+          authorName: users.name,
+        })
+        .from(events)
+        .innerJoin(calendars, eq(calendars.id, events.calendarId))
+        .leftJoin(users, eq(users.id, events.createdBy))
+        .where(
+          and(
+            eq(events.organizationId, organizationId),
+            visibleTo(organizationId, viewer),
+            isNotNull(events.recurrence),
+            lt(events.startsAt, padded.endsAt),
+            or(
+              isNull(events.recurrenceEndsAt),
+              gt(events.recurrenceEndsAt, padded.startsAt)
+            )
           )
         )
-      )
-      .orderBy(asc(events.startsAt), asc(events.id))
-      .limit(MAXIMUM_EVENTS_PER_QUERY)
+        .orderBy(asc(events.startsAt), asc(events.id))
+        .limit(MAXIMUM_EVENTS_PER_QUERY),
+      holidayEvents(organizationId, viewer, padded),
+    ])
 
     const overridden = await overrideStarts(
       db,
@@ -571,8 +580,12 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         ),
       })
     }
+    // One budget for all series: past it the response is cut to the cap
+    // anyway, so expanding more only burns CPU and memory.
+    const budget = MAXIMUM_EVENTS_PER_QUERY * 2
     for (const { event, calendar, authorName } of seriesRows) {
       if (!isMaster(event)) continue
+      if (items.length > budget) break
       const exclude = new Set(overridden.get(event.id))
       for (const date of event.exdates) exclude.add(date.getTime())
       const author = authorOf(event, authorName)
@@ -580,12 +593,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         seriesInputOf(event),
         { from: padded.startsAt, to: padded.endsAt },
         { exclude, limit: budget + 1 - items.length }
-    // One budget for all series: past it the response is cut to the cap
-    // anyway, so expanding more only burns CPU and memory.
-    const budget = MAXIMUM_EVENTS_PER_QUERY * 2
       )) {
         items.push({
-      if (items.length > budget) break
           sortStart: occurrence.start.getTime(),
           dto: toDto(
             { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
@@ -753,8 +762,14 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
     // Every occurrence is its own result: upcoming ones from now on, past
     // ones back from now (the last `limit + 1` are the latest).
+    // Occurrences expanded so far, across series: one budget so that many
+    // dense series cannot add up to a huge amount of work. The series come
+    // most recently started first, so the likeliest ones are expanded first.
+    const expansionBudget = MAXIMUM_EVENTS_PER_QUERY * 2
+    let expanded = 0
     for (const { event, calendar, authorName } of seriesRows) {
       if (!isMaster(event)) continue
+      if (expanded > expansionBudget) break
       const exclude = new Set(overridden.get(event.id))
       for (const date of event.exdates) exclude.add(date.getTime())
       const author = authorOf(event, authorName)
@@ -762,14 +777,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       const dtoOf = (occurrence: ReturnType<typeof expandSeries>[number]) =>
         rank(
           toDto(
-    // Occurrences expanded so far, across series: one budget so that many
-    // dense series cannot add up to a huge amount of work. The series come
-    // most recently started first, so the likeliest ones are expanded first.
-    const expansionBudget = MAXIMUM_EVENTS_PER_QUERY * 2
-    let expanded = 0
             { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
             author,
-      if (expanded > expansionBudget) break
             calendar,
             viewer,
             seriesDto(event, occurrence.occurrence, false)
@@ -782,6 +791,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         { exclude, limit: limit + 1 }
       )) {
         upcoming.push(dtoOf(occurrence))
+        expanded++
       }
       const pastFrom = new Date(
         Math.max(event.startsAt.getTime(), nowMs - horizonMs)
@@ -791,8 +801,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         { from: pastFrom, to: now },
         // Daily is the finest rule: at most one a day over the horizon.
         { exclude, limit: SEARCH_SERIES_HORIZON_DAYS + 2 }
-        expanded++
       ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
+      expanded += ended.length
       for (const occurrence of ended.slice(-(limit + 1))) {
         past.push(dtoOf(occurrence))
       }
@@ -802,7 +812,6 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       const holidays = holidayItems(holidaysCalendar, {
         startsAt: new Date(nowMs - 365 * DAY_MS),
         endsAt: new Date(nowMs + 365 * DAY_MS),
-      expanded += ended.length
       }).filter((holiday) =>
         textMatches(terms, holiday.dto.title, holidaysCalendar.name)
       )
