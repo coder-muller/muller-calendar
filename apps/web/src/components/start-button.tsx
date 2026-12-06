@@ -6,7 +6,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { LogoMark } from "@/components/logo"
 
 /**
- * The page's one call to action: a link to /sign-in carrying the brand mark.
+ * The landing's call to action, in the hero and at the close: a link to /sign-in carrying the brand mark.
  * On hover the mark's now line runs through the circle, so "Começar agora"
  * reads as the moment starting. A plain `<a>` styled as a button (no
  * `role="button"`); `buttonVariants` supplies the `group/button` class the

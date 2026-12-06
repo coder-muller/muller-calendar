@@ -12,7 +12,7 @@
  *                               grid, so nothing inside rises with it.
  *   670  events + now line .... as the window settles (~450ms after it starts):
  *                               events land as a wave in reading order, gaps
- *                               shrinking 52ms -> ~16ms (8px rise, scale .96);
+ *                               shrinking 52ms -> ~16ms (8px rise tapering to 5px, scale .96);
  *                               the now line draws in (scaleX, from the left)
  *                               together with the first event.
  *
