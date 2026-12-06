@@ -31,7 +31,7 @@ import {
   type Viewer,
 } from "./access"
 import { insertDefaultCalendar } from "./db"
-import { eventColumns } from "./series-db"
+import { eventColumns, type EventRow } from "./series-db"
 import {
   audienceOf,
   calendarColumns,
@@ -189,6 +189,21 @@ async function lockSpace(
     .for("update")
 }
 
+/**
+ * The most events one calendar deletion keeps in its audit snapshot: a
+ * calendar can hold far more, and the snapshot is a single row kept forever.
+ * Past it the snapshot says `truncated` and the real `eventCount`.
+ */
+const MAXIMUM_SNAPSHOT_EVENTS = 5000
+
+/** The events of a deleted calendar as the snapshot keeps them. */
+export function eventsSnapshot(rows: EventRow[], total: number) {
+  return {
+    events: rows.map((row) => snapshotOf(row)),
+    ...(total > rows.length && { truncated: true, eventCount: total }),
+  }
+}
+
 export const calendarsRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const { organizationId } = c.var.space
@@ -216,12 +231,17 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     // A space always keeps one shared calendar; if the creation hook failed
     // (or this ran mid-deploy), repair it before answering. Counted across
     // the whole space: a restricted viewer may simply not see any of them.
-    let sharedCount = await countShared(db, organizationId)
+    let [sharedCount, rows] = await Promise.all([
+      countShared(db, organizationId),
+      selectRows(),
+    ])
     if (sharedCount === 0) {
       await ensureDefaultCalendar(organizationId, viewer.userId)
-      sharedCount = await countShared(db, organizationId)
+      ;[sharedCount, rows] = await Promise.all([
+        countShared(db, organizationId),
+        selectRows(),
+      ])
     }
-    const rows = await selectRows()
 
     const shared = rows.filter(
       (row) => row.visibility === "space" && row.kind === "standard"
@@ -494,11 +514,19 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       }
       // Read before the cascade takes them away: the events (overrides of a
       // series included) and what each restricted role reached here.
-      const removed = await tx
-        .select(eventColumns)
-        .from(events)
-        .where(eq(events.calendarId, calendar.id))
-        .orderBy(asc(events.startsAt), asc(events.id))
+      const [removed, [removedCount]] = await Promise.all([
+        tx
+          .select(eventColumns)
+          .from(events)
+          .where(eq(events.calendarId, calendar.id))
+          .orderBy(asc(events.startsAt), asc(events.id))
+          .limit(MAXIMUM_SNAPSHOT_EVENTS),
+        tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(events)
+          .where(eq(events.calendarId, calendar.id)),
+      ])
+      const eventCount = removedCount?.count ?? removed.length
       const access = await tx
         .select({
           roleId: roleCalendarAccess.roleId,
@@ -511,12 +539,12 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         action: "calendar.delete",
         organizationId,
         calendar,
-        extra: { count: removed.length },
+        extra: { count: eventCount },
         snapshot: {
           before: {
             ...snapshotOf(calendar),
             ...(access.length > 0 && { access }),
-            events: removed.map((row) => snapshotOf(row)),
+            ...eventsSnapshot(removed, eventCount),
           },
         },
       })
