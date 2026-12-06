@@ -189,6 +189,33 @@ describe("renderPdf", () => {
     expect(linkUris(pdf)).toEqual(["https://meet.google.com/abc-defg-hij"])
   })
 
+  test("a link with parentheses cannot break out into another action", async () => {
+    const href = "https://a.com/x)/S/JavaScript/JS(app.alert(1)"
+    const doc = makeDocument({
+      entries: 1,
+      fields: ["title", "links"],
+      entry: () => ({ links: [href], linkLabels: ["x"], linkTexts: [href] }),
+    })
+    const pdf = await PDFDocument.load(await renderPdf(doc))
+    let seen = 0
+    for (const page of pdf.getPages()) {
+      const annotations = page.node.Annots()
+      if (!annotations) continue
+      for (let index = 0; index < annotations.size(); index++) {
+        const action = annotations
+          .lookup(index, PDFDict)
+          .lookup(PDFName.of("A"), PDFDict)
+        seen++
+        expect(action.get(PDFName.of("S"))).toBe(PDFName.of("URI"))
+        expect(action.has(PDFName.of("JS"))).toBe(false)
+        expect(action.lookup(PDFName.of("URI"), PDFString).decodeText()).toBe(
+          new URL(href).href
+        )
+      }
+    }
+    expect(seen).toBeGreaterThan(0)
+  })
+
   test("a link that is not http(s) is shown but never clickable", async () => {
     const doc = makeDocument({
       entries: 1,
