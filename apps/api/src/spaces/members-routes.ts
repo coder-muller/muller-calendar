@@ -7,6 +7,7 @@ import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
 import { jsonBody } from "../http/validate"
 import { requirePermission, type SpaceEnv } from "./context"
+import { canSeeMemberEmails, visibleEmail } from "./member-emails"
 import { changeMemberRole, removeMember } from "./member-changes"
 import { hasOwnerRole } from "./permissions"
 import { publishFromRequest, publishRevoke } from "../realtime/publish"
@@ -17,51 +18,57 @@ const roleBody = z.object({ role: z.string().trim().min(1).max(100) })
 
 export const membersRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
-    const { organizationId, memberId } = c.var.space
+    const { organizationId, memberId, permissions } = c.var.space
     const db = getDb()
-    const roles = await loadRoles(db, organizationId)
+    // Only people who manage members or invitations read real addresses.
+    const reveal = canSeeMemberEmails(permissions)
 
-    const memberRows = await db
-      .select({
-        id: members.id,
-        userId: members.userId,
-        role: members.role,
-        createdAt: members.createdAt,
-        name: users.name,
-        email: users.email,
-        image: users.image,
-      })
-      .from(members)
-      .innerJoin(users, eq(users.id, members.userId))
-      .where(eq(members.organizationId, organizationId))
-      .orderBy(asc(members.createdAt))
-
-    const invitationRows = await db
-      .select({
-        id: invitations.id,
-        email: invitations.email,
-        role: invitations.role,
-        expiresAt: invitations.expiresAt,
-        createdAt: invitations.createdAt,
-        inviterName: users.name,
-      })
-      .from(invitations)
-      .innerJoin(users, eq(users.id, invitations.inviterId))
-      .where(
-        and(
-          eq(invitations.organizationId, organizationId),
-          eq(invitations.status, "pending"),
-          gt(invitations.expiresAt, new Date())
+    const [roles, memberRows, invitationRows] = await Promise.all([
+      loadRoles(db, organizationId),
+      db
+        .select({
+          id: members.id,
+          userId: members.userId,
+          role: members.role,
+          createdAt: members.createdAt,
+          name: users.name,
+          email: users.email,
+          image: users.image,
+        })
+        .from(members)
+        .innerJoin(users, eq(users.id, members.userId))
+        .where(eq(members.organizationId, organizationId))
+        .orderBy(asc(members.createdAt)),
+      db
+        .select({
+          id: invitations.id,
+          email: invitations.email,
+          role: invitations.role,
+          expiresAt: invitations.expiresAt,
+          createdAt: invitations.createdAt,
+          inviterName: users.name,
+        })
+        .from(invitations)
+        .innerJoin(users, eq(users.id, invitations.inviterId))
+        .where(
+          and(
+            eq(invitations.organizationId, organizationId),
+            eq(invitations.status, "pending"),
+            gt(invitations.expiresAt, new Date())
+          )
         )
-      )
-      .orderBy(desc(invitations.createdAt))
+        .orderBy(desc(invitations.createdAt)),
+    ])
 
     return c.json({
       members: memberRows.map((member) => ({
         id: member.id,
         userId: member.userId,
         name: member.name,
-        email: member.email,
+        email: visibleEmail(member.email, {
+          reveal,
+          own: member.id === memberId,
+        }),
         image: member.image,
         role: member.role,
         roleLabel: roleLabelFor(member.role, roles),
@@ -71,7 +78,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
       })),
       invitations: invitationRows.map((invitation) => ({
         id: invitation.id,
-        email: invitation.email,
+        email: visibleEmail(invitation.email, { reveal }),
         role: invitation.role ?? "",
         roleLabel: roleLabelFor(invitation.role, roles),
         inviterName: invitation.inviterName,
