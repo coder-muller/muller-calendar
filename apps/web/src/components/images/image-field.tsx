@@ -72,6 +72,7 @@ export function ImageField({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const regionRef = useRef<HTMLFieldSetElement>(null)
   const wasCropping = useRef(false)
 
   // Focus follows the stage: in when it opens, back to the avatar (or to the
@@ -84,6 +85,22 @@ export function ImageField({
     }
     wasCropping.current = cropping
   }, [cropping])
+
+  // On a phone the unfolded editor can end below the fold, with Salvar out of
+  // sight: once it has grown, bring the whole of it into view.
+  useEffect(() => {
+    if (!cropping) return undefined
+    const timer = window.setTimeout(
+      () => {
+        regionRef.current?.scrollIntoView({
+          block: "nearest",
+          behavior: reduce ? "auto" : "smooth",
+        })
+      },
+      reduce ? 0 : OPEN_MS * 1000
+    )
+    return () => window.clearTimeout(timer)
+  }, [cropping, reduce])
 
   const region = {
     initial: reduce ? { opacity: 0 } : { height: 0, opacity: 0 },
@@ -103,26 +120,9 @@ export function ImageField({
         },
   }
 
-  const slot = cropping ? (
-    <div
-      className={cn(
-        "relative shrink-0 overflow-hidden",
-        SHAPE_RADIUS[copy.shape]
-      )}
-      style={{ width: copy.size, height: copy.size }}
-    >
-      <CropPreview
-        source={editor.source!}
-        crop={editor.crop}
-        shape={copy.shape}
-        className="size-full"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-black/10 ring-inset dark:ring-white/10"
-      />
-    </div>
-  ) : (
+  // One slot all along: while cropping, the live preview fades in over the
+  // photo (and back out), so the avatar never jumps between two elements.
+  const slot = (
     <ImageSlot
       name={name}
       src={editor.shown}
@@ -136,6 +136,41 @@ export function ImageField({
       cancelLabel="Cancelar envio"
     >
       {idle ? <EditOverlay shape={copy.shape} /> : null}
+      <AnimatePresence initial={false}>
+        {cropping ? (
+          <m.div
+            key="preview"
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{
+              opacity: 1,
+              transition: {
+                duration: reduce ? 0.12 : 0.2,
+                ease: EASE_OUT_STRONG,
+              },
+            }}
+            exit={{
+              opacity: 0,
+              transition: {
+                duration: reduce ? 0.1 : 0.18,
+                ease: EASE_OUT_STRONG,
+              },
+            }}
+            className={cn(
+              "absolute inset-0 overflow-hidden",
+              SHAPE_RADIUS[copy.shape]
+            )}
+          >
+            <CropPreview
+              source={editor.source!}
+              crop={editor.crop}
+              shape={copy.shape}
+              className="size-full"
+            />
+            <span className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-black/10 ring-inset dark:ring-white/10" />
+          </m.div>
+        ) : null}
+      </AnimatePresence>
     </ImageSlot>
   )
 
@@ -225,6 +260,7 @@ export function ImageField({
           {cropping ? (
             <m.fieldset
               key="crop"
+              ref={regionRef}
               aria-label={copy.cropTitle}
               initial={region.initial}
               animate={region.animate}
@@ -235,7 +271,7 @@ export function ImageField({
                   editor.cancelCrop()
                 }
               }}
-              className="m-0 -mx-1 min-w-0 overflow-hidden border-0 px-1 py-0"
+              className="m-0 -mx-1 min-w-0 scroll-mb-4 overflow-hidden border-0 px-1 py-0"
             >
               <div className="flex flex-col gap-4 pt-5 pb-1 @lg/field:flex-row @lg/field:gap-5">
                 {/* The lead: it grows out of the avatar and folds back into it. */}

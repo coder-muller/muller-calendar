@@ -257,7 +257,7 @@ export const CropStage = memo(function CropStage({
         onLostPointerCapture={onPointerEnd}
         onKeyDown={onKeyDown}
         className={cn(
-          "group/stage relative aspect-square w-full cursor-grab touch-none overflow-hidden rounded-xl bg-neutral-950 outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-opacity motion-safe:duration-150",
+          "group/stage relative aspect-square w-full cursor-grab touch-none overflow-hidden rounded-xl bg-neutral-950 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-60 motion-safe:transition-opacity motion-safe:duration-150",
           className
         )}
       >
