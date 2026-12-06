@@ -46,6 +46,7 @@ import { can } from "@/lib/spaces/queries"
 import {
   useCreateRole,
   useDeleteRole,
+  useRenameOwnerRole,
   useUpdateRole,
 } from "@/lib/spaces/role-mutations"
 import { roleLabelSchema } from "@/lib/spaces/schemas"
@@ -76,7 +77,6 @@ const SAVED_VISIBLE_MS = 2200
 
 /** Why a role cannot be deleted right now, if it cannot. */
 function deleteBlocker(role: SpaceRole): string | null {
-  if (role.isDefault) return "Os cargos padrão não podem ser excluídos."
   if (role.memberCount > 0) {
     return `${role.memberCount} ${memberCountLabel(role.memberCount)} ${
       role.memberCount === 1 ? "usa" : "usam"
@@ -116,14 +116,20 @@ export function RoleEditor({
   const role = target.kind === "edit" ? target.role : null
   const isCreate = target.kind === "create"
 
+  // The owner role only has a name to change, and only the owner may.
+  const isOwnerRole = role?.isOwner ?? false
+
   const canWrite = isCreate
     ? can(me, "ac", "create")
-    : can(me, "ac", "update") && (role?.assignable ?? false)
-  const canDelete = role !== null && can(me, "ac", "delete")
+    : isOwnerRole
+      ? me.isOwner
+      : can(me, "ac", "update") && (role?.assignable ?? false)
+  const canDelete = role !== null && !isOwnerRole && can(me, "ac", "delete")
 
   const create = useCreateRole()
   const update = useUpdateRole()
   const remove = useDeleteRole()
+  const renameOwner = useRenameOwnerRole()
 
   const [saved, setSaved] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -177,7 +183,11 @@ export function RoleEditor({
   async function onSubmit(values: Output) {
     try {
       const permissions = toPermissionMap(values.permissions)
-      if (role) {
+      if (role?.isOwner) {
+        await renameOwner.mutateAsync({ label: values.label })
+        reset({ ...initial, label: values.label })
+        setSaved(true)
+      } else if (role) {
         if (role.id === null) return
         await update.mutateAsync({
           id: role.id,
@@ -227,7 +237,7 @@ export function RoleEditor({
     }
   }
 
-  const pending = create.isPending || update.isPending
+  const pending = create.isPending || update.isPending || renameOwner.isPending
   const blocker = role ? deleteBlocker(role) : null
   const title = isCreate ? "Novo cargo" : (role?.label ?? "Cargo")
 
@@ -256,7 +266,9 @@ export function RoleEditor({
                 {isCreate
                   ? "Dê um nome e escolha o que este cargo pode fazer."
                   : canWrite
-                    ? "Mudanças valem para todos que têm este cargo."
+                    ? isOwnerRole
+                      ? "Este nome vale só para este espaço."
+                      : "Mudanças valem para todos que têm este cargo."
                     : "Você pode ver este cargo, mas não alterá-lo."}
               </SheetDescription>
               <SheetClose
@@ -284,38 +296,47 @@ export function RoleEditor({
                 {...register("label")}
               />
 
-              <Controller
-                control={control}
-                name="permissions"
-                render={({ field }) => (
-                  <PermissionPicker
-                    catalog={catalog}
-                    me={me}
-                    value={field.value}
-                    disabled={!canWrite}
-                    onChange={field.onChange}
+              {isOwnerRole ? (
+                <p className="text-sm text-pretty text-muted-foreground">
+                  O cargo de dono tem todas as permissões, não pode ser excluído
+                  e só é passado pela transferência de propriedade.
+                </p>
+              ) : (
+                <>
+                  <Controller
+                    control={control}
+                    name="permissions"
+                    render={({ field }) => (
+                      <PermissionPicker
+                        catalog={catalog}
+                        me={me}
+                        value={field.value}
+                        disabled={!canWrite}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
-                )}
-              />
 
-              <Controller
-                control={control}
-                name="calendarAccess"
-                render={({ field }) => (
-                  <CalendarAccessSection
-                    calendars={calendars}
-                    value={field.value}
-                    locked={managesCalendars}
-                    disabled={!canWrite}
-                    saved={initial.calendarAccess}
-                    canOpenAll={
-                      canGrantAllCalendars ||
-                      (!isCreate && !initial.calendarAccess.restricted)
-                    }
-                    onChange={field.onChange}
+                  <Controller
+                    control={control}
+                    name="calendarAccess"
+                    render={({ field }) => (
+                      <CalendarAccessSection
+                        calendars={calendars}
+                        value={field.value}
+                        locked={managesCalendars}
+                        disabled={!canWrite}
+                        saved={initial.calendarAccess}
+                        canOpenAll={
+                          canGrantAllCalendars ||
+                          (!isCreate && !initial.calendarAccess.restricted)
+                        }
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
-                )}
-              />
+                </>
+              )}
             </div>
 
             <div className="flex flex-col gap-3 border-t bg-popover p-4 sm:px-6">

@@ -77,6 +77,7 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
       spaceLogo: organizations.logo,
       inviterName: users.name,
       roleLabel: organizationRoles.label,
+      ownerRoleLabel: organizations.ownerRoleLabel,
     })
     .from(invitations)
     .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
@@ -107,7 +108,7 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
     status,
     space: { name: row.spaceName, logo: row.spaceLogo },
     inviterName: row.inviterName,
-    roleLabel: displayRoleLabel(key, row.roleLabel),
+    roleLabel: displayRoleLabel(key, row.roleLabel, row.ownerRoleLabel),
     emailHint: maskEmail(row.email),
     expiresAt: row.expiresAt,
     forMe,

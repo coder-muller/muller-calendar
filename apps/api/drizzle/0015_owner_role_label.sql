@@ -1,0 +1,1 @@
+ALTER TABLE "organizations" ADD COLUMN "owner_role_label" text;

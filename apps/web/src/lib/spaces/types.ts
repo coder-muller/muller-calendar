@@ -70,7 +70,6 @@ export type SpaceRole = {
   label: string
   permissions: PermissionMap
   isOwner: boolean
-  isDefault: boolean
   memberCount: number
   /** Whether I may invite with, assign or put someone in this role. */
   assignable: boolean

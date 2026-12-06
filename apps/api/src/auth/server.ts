@@ -384,6 +384,16 @@ function createAuth() {
           organization: {
             additionalFields: {
               /**
+               * What the space calls its owner role; null reads as "Dono".
+               * `input: false` like `eventPalette`: only
+               * `PATCH /api/spaces/roles/owner` sets it.
+               */
+              ownerRoleLabel: {
+                type: "string",
+                required: false,
+                input: false,
+              },
+              /**
                * The space's event colors (see `EVENT_PALETTES`). `input: false`
                * keeps clients from setting it through /organization/create or
                * /organization/update; only `PUT /api/spaces/appearance` does,
