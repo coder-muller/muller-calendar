@@ -447,7 +447,7 @@ function createAuth() {
         origin: relyingParty(env.BETTER_AUTH_URL).origin,
         authenticatorSelection: {
           residentKey: "required",
-          userVerification: "preferred",
+          userVerification: "required",
         },
         registration: { requireSession: true },
       }),
