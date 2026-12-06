@@ -77,6 +77,12 @@ import {
 import { checkUserImage } from "./image-url"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
+import {
+  assertSignInAllowed,
+  isCredentialFailure,
+  recordSignInFailure,
+  SIGN_IN_PATH,
+} from "./sign-in-throttle"
 
 /** Routes that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELDS: Record<string, string> = {
@@ -258,6 +264,14 @@ function createAuth() {
           assertNotSetByClient(record, "image", "IMAGE_UPLOAD_ONLY")
         }
 
+        // Per-address cap on wrong passwords, ahead of the password check, on
+        // top of the per-IP rule: rotating IPs cannot guess at one account.
+        if (ctx.path === SIGN_IN_PATH) {
+          const email = record?.email
+          if (typeof email === "string") await assertSignInAllowed(email)
+          return undefined
+        }
+
         const field = NEW_PASSWORD_FIELDS[ctx.path]
         if (field) {
           const value = record?.[field]
@@ -336,6 +350,21 @@ function createAuth() {
        * (expired, too many attempts) would reveal that an account exists.
        */
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === SIGN_IN_PATH) {
+          // Unknown addresses fail the same way and count too.
+          const body: unknown = ctx.body
+          const email =
+            body && typeof body === "object" && "email" in body
+              ? body.email
+              : undefined
+          if (
+            typeof email === "string" &&
+            isCredentialFailure(ctx.context.returned)
+          ) {
+            await recordSignInFailure(email)
+          }
+          return
+        }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await restoreActiveSpace(ctx)
           return
