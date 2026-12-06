@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { LazyMotion } from "motion/react"
+import { domMax, LazyMotion } from "motion/react"
 import { flushSync } from "react-dom"
 import {
   IconDownload,
@@ -193,11 +193,6 @@ function ExportRow() {
   )
 }
 
-// The rows animate their layout when the list reorders, which only the
-// full feature set does. Loaded on demand so the calendar route stays small.
-const loadLayoutFeatures = () =>
-  import("motion/react").then((mod) => mod.domMax)
-
 /**
  * Left of the calendar: the mini month, then the calendars. One column that
  * scrolls as a whole (contained, so a fling at its end never moves the page).
@@ -222,7 +217,7 @@ export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
         className="gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
       >
         <SidebarMonth nav={nav} />
-        <LazyMotion features={loadLayoutFeatures} strict>
+        <LazyMotion features={domMax} strict>
           <CalendarList />
         </LazyMotion>
         {isMobile ? <ExportRow /> : null}
