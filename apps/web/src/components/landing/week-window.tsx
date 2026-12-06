@@ -114,7 +114,11 @@ function EventBlock({
       </span>
       {!titleOnly && (
         <span className="relative truncate font-mono text-[10px] leading-tight text-muted-foreground tabular-nums sm:text-[11px]">
-          {clock(event.start)} - {clock(event.start + event.minutes)}
+          {clock(event.start)}
+          <span className="max-sm:hidden">
+            {" - "}
+            {clock(event.start + event.minutes)}
+          </span>
         </span>
       )}
     </m.div>

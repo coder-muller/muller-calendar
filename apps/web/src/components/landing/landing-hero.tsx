@@ -63,7 +63,7 @@ export function LandingHero() {
         </m.p>
         <m.h1
           {...enter(reduce, 0, 12)}
-          className="font-display text-[clamp(2.75rem,7.2vw,4.5rem)] leading-[1.03] font-semibold tracking-[-0.03em] text-balance"
+          className="font-display text-[clamp(2.75rem,7.2vw,4.5rem)] leading-[1.03] font-semibold tracking-[-0.03em] text-balance [overflow-wrap:anywhere]"
         >
           A agenda da equipe, em um só lugar.
         </m.h1>
@@ -87,7 +87,7 @@ export function LandingHero() {
             to="/sign-in"
             className={cn(
               buttonVariants({ variant: "ghost" }),
-              "min-h-11 px-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
+              "min-h-11 px-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
             )}
           >
             Entrar <span aria-hidden>→</span>

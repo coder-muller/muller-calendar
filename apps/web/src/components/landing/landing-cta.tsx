@@ -23,7 +23,7 @@ export function LandingCta() {
         }}
         className="mx-auto flex max-w-[40rem] flex-col items-center py-24 text-center sm:py-32"
       >
-        <h2 className="font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-semibold tracking-[-0.02em] text-balance">
+        <h2 className="font-display text-[clamp(2rem,5vw,3rem)] leading-[1.08] font-semibold tracking-[-0.02em] text-balance [overflow-wrap:anywhere]">
           Comece a organizar a agenda hoje.
         </h2>
         <p className="mt-4 max-w-[28rem] text-base text-pretty text-muted-foreground">

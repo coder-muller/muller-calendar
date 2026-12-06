@@ -79,11 +79,11 @@ function FeatureBlock({ block, reduce }: { block: Block; reduce: boolean }) {
 
   return (
     <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-x-12">
-      <m.div {...reveal(0, 12, 0.6)} className="lg:col-span-5">
+      <m.div {...reveal(0, 12, 0.6)} className="min-w-0 lg:col-span-5">
         <p className="text-[13px] font-medium text-muted-foreground">
           {block.eyebrow}
         </p>
-        <h2 className="mt-3 font-display text-[clamp(1.875rem,3.6vw,2.75rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-balance">
+        <h2 className="mt-3 font-display text-[clamp(1.875rem,3.6vw,2.75rem)] leading-[1.08] font-semibold tracking-[-0.025em] text-balance [overflow-wrap:anywhere]">
           {block.title}
         </h2>
         <p className="mt-4 max-w-[26rem] text-[17px] leading-relaxed text-pretty text-muted-foreground">

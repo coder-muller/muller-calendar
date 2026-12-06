@@ -33,7 +33,7 @@ function Segments({ value }: { value: Level }) {
         <span
           key={level.value}
           className={cn(
-            "grid min-w-0 place-items-center truncate rounded-md px-1.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground",
+            "grid min-w-0 place-items-center truncate rounded-md px-1 text-xs font-medium whitespace-nowrap text-muted-foreground min-[400px]:px-1.5 min-[400px]:text-[13px]",
             level.value === value && "bg-primary text-primary-foreground"
           )}
         >
@@ -51,14 +51,14 @@ export function FeatureRoles() {
       <div className="flex items-center justify-between gap-3 px-1">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="truncate text-[15px] font-semibold">Estagiário</span>
-          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
             3 pessoas
           </span>
         </div>
       </div>
 
       {/* The "all calendars" switch is off: that is what opens the list below. */}
-      <div className="flex items-center gap-3 rounded-xl border px-3 py-3">
+      <div className="flex items-center gap-3 rounded-lg border px-3 py-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
           Acesso a todos os calendários
         </span>
@@ -76,7 +76,7 @@ export function FeatureRoles() {
             {SEEN}/{ROWS.length}
           </span>
         </div>
-        <ul className="flex flex-col rounded-xl border">
+        <ul className="flex flex-col rounded-lg border">
           {ROWS.map((row) => (
             <li
               key={row.id}
