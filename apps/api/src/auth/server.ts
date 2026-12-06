@@ -249,7 +249,12 @@ function createAuth() {
 
         // Photos and logos only change through /api/account/photo and
         // /api/spaces/logo, never a client-set URL.
-        if (ctx.path === "/update-user" || ctx.path === "/sign-up/email") {
+        // /sign-in/email-otp creates users too when sign-up is on.
+        if (
+          ctx.path === "/update-user" ||
+          ctx.path === "/sign-up/email" ||
+          ctx.path === "/sign-in/email-otp"
+        ) {
           assertNotSetByClient(record, "image", "IMAGE_UPLOAD_ONLY")
         }
 
