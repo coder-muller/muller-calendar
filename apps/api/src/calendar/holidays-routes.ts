@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { actorOf, recordAudit } from "../audit/record"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { getDb } from "../db"
 import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -170,6 +170,11 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
         target: { id: target.id, label: target.name },
         calendars: [target],
         details: { changes: [{ field: "holidays", from, to }] },
+        // Turned off, the categories are not part of the change.
+        snapshot: snapshotDelta(
+          from,
+          to.enabled ? to : { ...to, categories: from.categories }
+        ),
       })
     })
 

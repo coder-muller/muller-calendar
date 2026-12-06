@@ -1,5 +1,10 @@
 import { and, eq, gte, inArray } from "drizzle-orm"
 
+import {
+  snapshotDelta,
+  snapshotOf,
+  type AuditSnapshotInput,
+} from "../audit/record"
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../spaces/db"
@@ -76,14 +81,58 @@ type EventValues = {
   endsAt: Date
 }
 
-/** What a write answers with: the edited occurrence (or single event). */
-type Edited = { row: EventRow; series: SeriesDto | null }
+/**
+ * What a write answers with: the edited occurrence (or single event), plus
+ * the data the audit entry keeps.
+ */
+type Edited = {
+  row: EventRow
+  series: SeriesDto | null
+  snapshot?: AuditSnapshotInput | null
+}
+
+/** Several snapshot parts as one; null when they hold nothing. */
+export function mergeSnapshots(
+  ...parts: (AuditSnapshotInput | null | undefined)[]
+): AuditSnapshotInput | null {
+  const before: Record<string, unknown> = {}
+  const after: Record<string, unknown> = {}
+  for (const part of parts) {
+    Object.assign(before, part?.before)
+    Object.assign(after, part?.after)
+  }
+  const hasBefore = Object.keys(before).length > 0
+  const hasAfter = Object.keys(after).length > 0
+  if (!hasBefore && !hasAfter) return null
+  return { before: hasBefore ? before : null, after: hasAfter ? after : null }
+}
+
+/** The override rows a series action removed, as the "before" side. */
+export function overridesSnapshot(
+  rows: readonly EventRow[]
+): AuditSnapshotInput | null {
+  if (rows.length === 0) return null
+  return { before: { overrides: rows.map((row) => snapshotOf(row)) } }
+}
+
+/** Fields that tell an occurrence apart from the series it belongs to. */
+const OCCURRENCE_IGNORE = [
+  "id",
+  "seriesId",
+  "originalStart",
+  "createdBy",
+  "recurrence",
+  "exdates",
+  "timeZone",
+]
 
 /** What a series action did, as its history entry and audit entry need it. */
 export type AppliedSeriesAction = {
   scope: SeriesScope
   /** Null when the action targeted the whole series. */
   occurrence: { start: Date; allDay: boolean } | null
+  /** The data the audit entry keeps. */
+  snapshot?: AuditSnapshotInput | null
 }
 
 function contentOf(row: {
@@ -251,7 +300,28 @@ export async function editSeries(
   if (plan === "split") {
     await copyHistory(tx, master.id, edited.series?.id ?? edited.row.id)
   }
-  return { ...edited, scope, occurrence: targeted, changes, restored }
+  // The data the audit entry keeps: an occurrence by its own fields, the
+  // others by what happened to the series row (and the overrides it lost).
+  const snapshot =
+    plan === "this"
+      ? mergeSnapshots(
+          snapshotDelta(before.row, edited.row, OCCURRENCE_IGNORE),
+          cancelled
+            ? snapshotDelta(
+                { exdates: master.exdates },
+                { exdates: withoutExdate(master.exdates, occurrence) }
+              )
+            : null
+        )
+      : (edited.snapshot ?? null)
+  return {
+    ...edited,
+    scope,
+    occurrence: targeted,
+    changes,
+    restored,
+    snapshot,
+  }
 }
 
 async function editThis(tx: Executor, input: EditInput): Promise<Edited> {
@@ -354,12 +424,16 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
     links: values.links,
   }
   const changes = changedContent(contentOf(master), content)
+  let removed: EventRow[] = []
   if (keep) {
     if (Object.keys(changes).length > 0) {
       await tx.update(events).set(changes).where(eq(events.seriesId, master.id))
     }
   } else {
-    await tx.delete(events).where(eq(events.seriesId, master.id))
+    removed = await tx
+      .delete(events)
+      .where(eq(events.seriesId, master.id))
+      .returning(eventColumns)
   }
 
   const [row] = await updateMaster(tx, master.id, {
@@ -372,14 +446,18 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
     exdates: keep ? master.exdates : [],
   })
   if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
-  if (!isMaster(row)) return { row, series: null }
+  const snapshot = mergeSnapshots(
+    snapshotDelta(master, row),
+    overridesSnapshot(removed)
+  )
+  if (!isMaster(row)) return { row, series: null, snapshot }
 
   // The edited occurrence now starts where the body put it; fall back to the
   // first one when a changed rule no longer includes it.
   const next = isOccurrence(seriesInputOf(row), values.startsAt)
     ? values.startsAt
     : row.startsAt
-  return presentOccurrence(tx, row, next)
+  return { ...(await presentOccurrence(tx, row, next)), snapshot }
 }
 
 async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
@@ -418,7 +496,7 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
 
   const { before, after } = splitExdates(master.exdates, occurrence)
   const oldRule = truncatedRule(oldSeries, occurrence)
-  await updateMaster(tx, master.id, {
+  const [truncated] = await updateMaster(tx, master.id, {
     recurrence: oldRule,
     recurrenceEndsAt: seriesEndsAt({ ...oldSeries, rule: oldRule }),
     exdates: before,
@@ -452,6 +530,7 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
     eq(events.seriesId, master.id),
     gte(events.originalStart, occurrence)
   )
+  let removed: EventRow[] = []
   if (keep) {
     const changes = changedContent(contentOf(master), content)
     await tx
@@ -459,11 +538,19 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
       .set({ ...changes, seriesId: created.id })
       .where(later)
   } else {
-    await tx.delete(events).where(later)
+    removed = await tx.delete(events).where(later).returning(eventColumns)
   }
 
-  if (!isMaster(created)) return { row: created, series: null }
-  return presentOccurrence(tx, created, created.startsAt)
+  const snapshot = mergeSnapshots(
+    truncated ? snapshotDelta(master, truncated) : null,
+    { after: { newSeries: snapshotOf(created) } },
+    overridesSnapshot(removed)
+  )
+  if (!isMaster(created)) return { row: created, series: null, snapshot }
+  return {
+    ...(await presentOccurrence(tx, created, created.startsAt)),
+    snapshot,
+  }
 }
 
 type DeleteInput = {
@@ -484,7 +571,8 @@ export async function deleteSeries(
   const { master, scope } = input
   const log = async (
     applied: SeriesScope,
-    occurrence?: Date
+    occurrence?: Date,
+    snapshot: AuditSnapshotInput | null = null
   ): Promise<AppliedSeriesAction> => {
     const targeted = occurrence
       ? { start: occurrence, allDay: master.allDay }
@@ -498,20 +586,31 @@ export async function deleteSeries(
       scope: applied,
       occurrence: targeted,
     })
-    return { scope: applied, occurrence: targeted }
+    return { scope: applied, occurrence: targeted, snapshot }
   }
 
-  if (scope === "all") {
+  // The whole series: its row and the overrides that go with it.
+  const deleteAll = async () => {
+    const overrides = await tx
+      .delete(events)
+      .where(eq(events.seriesId, master.id))
+      .returning(eventColumns)
     await tx.delete(events).where(eq(events.id, master.id))
-    return log("all")
+    return log(
+      "all",
+      undefined,
+      mergeSnapshots(
+        { before: snapshotOf(master) },
+        overridesSnapshot(overrides)
+      )
+    )
   }
+
+  if (scope === "all") return deleteAll()
 
   const occurrence = requireOccurrence(master, input.occurrence)
   const isFirst = occurrence.getTime() === master.startsAt.getTime()
-  if (planScope(scope, isFirst) === "all") {
-    await tx.delete(events).where(eq(events.id, master.id))
-    return log("all")
-  }
+  if (planScope(scope, isFirst) === "all") return deleteAll()
 
   if (scope === "this") {
     const already = hasExdate(master.exdates, occurrence)
@@ -522,7 +621,7 @@ export async function deleteSeries(
         "Too many removed occurrences in this series"
       )
     }
-    await tx
+    const removed = await tx
       .delete(events)
       .where(
         and(
@@ -530,26 +629,44 @@ export async function deleteSeries(
           eq(events.originalStart, occurrence)
         )
       )
-    await updateMaster(tx, master.id, {
+      .returning(eventColumns)
+    const [updated] = await updateMaster(tx, master.id, {
       exdates: withExdate(master.exdates, occurrence),
     })
     // Deleting what was already gone changed nothing worth a line.
-    return already ? null : log("this", occurrence)
+    return already
+      ? null
+      : log(
+          "this",
+          occurrence,
+          mergeSnapshots(
+            updated ? snapshotDelta(master, updated) : null,
+            overridesSnapshot(removed)
+          )
+        )
   }
 
   const series = seriesInputOf(master)
   const rule = truncatedRule(series, occurrence)
-  await updateMaster(tx, master.id, {
+  const [truncated] = await updateMaster(tx, master.id, {
     recurrence: rule,
     recurrenceEndsAt: seriesEndsAt({ ...series, rule }),
     exdates: splitExdates(master.exdates, occurrence).before,
   })
-  await tx
+  const removed = await tx
     .delete(events)
     .where(
       and(eq(events.seriesId, master.id), gte(events.originalStart, occurrence))
     )
-  return log("following", occurrence)
+    .returning(eventColumns)
+  return log(
+    "following",
+    occurrence,
+    mergeSnapshots(
+      truncated ? snapshotDelta(master, truncated) : null,
+      overridesSnapshot(removed)
+    )
+  )
 }
 
 /** Original starts that have an override, per series. */
