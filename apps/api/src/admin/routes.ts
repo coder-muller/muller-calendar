@@ -10,6 +10,7 @@ import { recordAudit, snapshotOf } from "../audit/record"
 import { getDb } from "../db"
 import { adminAuditLog, members, sessions, users } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody, queryParams } from "../http/validate"
 import { publishChange, publishRevoke } from "../realtime/publish"
@@ -376,71 +377,81 @@ export const adminRoutes = new Hono<SessionEnv>()
 
     const spaceIds = await spacesOf(userId)
 
-    const keptSpaces = await db.transaction(async (tx) => {
-      const locked = await loadTarget(tx, userId)
-      // Lock every membership of the person, not only the owned ones: a
-      // transfer to them locks their member row, so the two serialize and
-      // the owner check below sees a transfer that committed meanwhile
-      // instead of deleting a space's new owner along with the account.
-      await tx
-        .select({ id: members.id })
-        .from(members)
-        .where(eq(members.userId, userId))
-        .for("update")
-      const owned = await ownedMemberships(tx, userId, { lock: true })
-      await assertNoSharedSpace(tx, userId)
-      const ownedIds = new Set(owned.map((row) => row.organizationId))
-      for (const membership of owned) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-        await deleteSpace(tx, membership.organizationId)
-      }
+    const { kept: keptSpaces, deleted: deletedSpaces } = await db.transaction(
+      async (tx) => {
+        const locked = await loadTarget(tx, userId)
+        // Lock every membership of the person, not only the owned ones: a
+        // transfer to them locks their member row, so the two serialize and
+        // the owner check below sees a transfer that committed meanwhile
+        // instead of deleting a space's new owner along with the account.
+        await tx
+          .select({ id: members.id })
+          .from(members)
+          .where(eq(members.userId, userId))
+          .for("update")
+        const owned = await ownedMemberships(tx, userId, { lock: true })
+        await assertNoSharedSpace(tx, userId)
+        const ownedIds = new Set(owned.map((row) => row.organizationId))
+        for (const membership of owned) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+          await deleteSpace(tx, membership.organizationId)
+        }
 
-      // The spaces that outlive the account say who left them; the platform
-      // admin stays out of their log (no actor), like a system action.
-      // Same entry as a member removed by the space, role and snapshot
-      // included, so the space can invite them again with that role.
-      const remaining = await tx
-        .select({
-          id: members.id,
-          organizationId: members.organizationId,
-          role: members.role,
-          createdAt: members.createdAt,
-        })
-        .from(members)
-        .where(eq(members.userId, userId))
-      const kept = remaining.filter((row) => !ownedIds.has(row.organizationId))
-      for (const membership of kept) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-        const roles = await loadRoles(tx, membership.organizationId)
-        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-        await recordAudit(tx, {
-          organizationId: membership.organizationId,
-          actor: null,
-          action: "member.remove",
-          target: { id: locked.id, label: locked.name },
-          details: { role: roleRefOf(membership.role, roles) },
-          snapshot: {
-            before: snapshotOf({
-              id: membership.id,
-              userId: locked.id,
-              role: membership.role,
-              createdAt: membership.createdAt,
-              user: { name: locked.name, email: locked.email },
-            }),
-          },
-        })
-      }
+        // The spaces that outlive the account say who left them; the platform
+        // admin stays out of their log (no actor), like a system action.
+        // Same entry as a member removed by the space, role and snapshot
+        // included, so the space can invite them again with that role.
+        const remaining = await tx
+          .select({
+            id: members.id,
+            organizationId: members.organizationId,
+            role: members.role,
+            createdAt: members.createdAt,
+          })
+          .from(members)
+          .where(eq(members.userId, userId))
+        const kept = remaining.filter(
+          (row) => !ownedIds.has(row.organizationId)
+        )
+        for (const membership of kept) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+          const roles = await loadRoles(tx, membership.organizationId)
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+          await recordAudit(tx, {
+            organizationId: membership.organizationId,
+            actor: null,
+            action: "member.remove",
+            target: { id: locked.id, label: locked.name },
+            details: { role: roleRefOf(membership.role, roles) },
+            snapshot: {
+              before: snapshotOf({
+                id: membership.id,
+                userId: locked.id,
+                role: membership.role,
+                createdAt: membership.createdAt,
+                user: { name: locked.name, email: locked.email },
+              }),
+            },
+          })
+        }
 
-      const ended = await endSessions(tx, userId)
-      await recordAdminAudit(tx, {
-        actor,
-        action: "user.remove",
-        target: locked,
-        details: { sessions: ended },
-      })
-      await purgeUser(tx, userId)
-      return kept.map((row) => row.organizationId)
-    })
+        const ended = await endSessions(tx, userId)
+        await recordAdminAudit(tx, {
+          actor,
+          action: "user.remove",
+          target: locked,
+          details: { sessions: ended },
+        })
+        await purgeUser(tx, userId)
+        return {
+          kept: kept.map((row) => row.organizationId),
+          deleted: [...ownedIds],
+        }
+      }
+    )
+
+    // After commit: their photo and the deleted spaces' logos.
+    await deleteOwnedImages({ userId, spaceIds: deletedSpaces })
 
     await closeStreams(spaceIds, userId)
     await Promise.all(
