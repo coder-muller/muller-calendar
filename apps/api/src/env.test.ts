@@ -7,6 +7,10 @@ const valid = {
   DATABASE_URL: "postgres://u@localhost:5432/db?schema=public",
   BETTER_AUTH_SECRET: "x".repeat(32),
   BETTER_AUTH_URL: "http://localhost:5173",
+  R2_ACCOUNT_ID: "account",
+  R2_ACCESS_KEY_ID: "key",
+  R2_SECRET_ACCESS_KEY: "secret",
+  R2_BUCKET: "calendar-images",
 }
 
 const production = {
@@ -120,6 +124,18 @@ describe("envSchema", () => {
     expect(envSchema.safeParse({ ...valid, NODE_ENV: "test" }).success).toBe(
       true
     )
+  })
+
+  test.each([
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET",
+  ])("requires %s", (name) => {
+    expect(envSchema.safeParse({ ...valid, [name]: undefined }).success).toBe(
+      false
+    )
+    expect(envSchema.safeParse({ ...valid, [name]: "" }).success).toBe(false)
   })
 
   test("rejects a short secret", () => {
