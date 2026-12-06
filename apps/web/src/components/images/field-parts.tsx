@@ -4,6 +4,8 @@ import { Button } from "@workspace/ui/components/button"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { progressStep } from "@/lib/images/progress-step"
+
 import { KINDS, type ImageKind } from "./kinds"
 import type { ImageEditor } from "./use-image-editor"
 
@@ -70,9 +72,17 @@ export function UploadStatus({
   kind: ImageKind
   progress: number
 }) {
+  const step = progressStep(progress)
   return (
     <>
-      <output className="sr-only">{KINDS[kind].uploading}</output>
+      {/* Polite and sparse: the text only changes every quarter. */}
+      <output className="sr-only">
+        {step >= 100
+          ? "Salvando…"
+          : step === 0
+            ? KINDS[kind].uploading
+            : `${KINDS[kind].uploading}, ${step}%`}
+      </output>
       <span
         aria-hidden
         className="text-[13px] text-muted-foreground tabular-nums"

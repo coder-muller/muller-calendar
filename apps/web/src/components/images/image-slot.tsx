@@ -251,7 +251,6 @@ export function ImageSlot({
         <button
           type="button"
           aria-label={cancelLabel ?? "Cancelar envio"}
-          data-focus-return=""
           onClick={onCancelUpload}
           className={cn(
             "absolute -inset-1 cursor-pointer outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-3 focus-visible:ring-ring/50",
