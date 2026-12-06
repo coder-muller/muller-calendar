@@ -18,6 +18,7 @@ import { m, useReducedMotion } from "motion/react"
 
 import { FeatureHistory } from "@/components/landing/feature-history"
 import { FeatureRoles } from "@/components/landing/feature-roles"
+import { MOD } from "@/components/search/modifier"
 import {
   ExportFormats,
   FeatureSearch,
@@ -46,7 +47,7 @@ const BLOCKS: readonly Block[] = [
     id: "search",
     eyebrow: "Busca e exportação",
     title: "Encontre qualquer evento em segundos.",
-    body: "⌘K pesquisa títulos, descrições e links em todos os calendários. Exporte a agenda em PDF, Excel ou Word.",
+    body: `${MOD}K pesquisa títulos, descrições e links em todos os calendários. Exporte a agenda em PDF, Excel ou Word.`,
     mockup: <FeatureSearch />,
     aside: <ExportFormats />,
   },

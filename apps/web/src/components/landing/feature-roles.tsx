@@ -52,7 +52,7 @@ export function FeatureRoles() {
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="truncate text-[15px] font-semibold">Estagiário</span>
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
-            3 pessoas
+            3 membros
           </span>
         </div>
       </div>

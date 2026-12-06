@@ -75,7 +75,7 @@ const ENTRIES: readonly Entry[] = [
     id: "reschedule",
     actor: "Marina Costa",
     initials: "MC",
-    action: "alterou o evento",
+    action: "editou o evento",
     when: "há 12 min",
     changes: (
       <ul className="mt-1.5 flex flex-col gap-1">
@@ -110,7 +110,7 @@ const ENTRIES: readonly Entry[] = [
     actor: "Marina Costa",
     initials: "MC",
     action: "criou o evento",
-    when: "ontem",
+    when: "09:40",
   },
 ]
 
