@@ -13,6 +13,10 @@ export const CONFIRMATION_ACTIONS = [
   "delete-space",
   "transfer-ownership",
   "add-passkey",
+  // Platform admin actions (`/api/admin/*`): the admin confirms, not the target.
+  "ban-user",
+  "revoke-user-sessions",
+  "remove-user",
 ] as const
 
 export type ConfirmationAction = (typeof CONFIRMATION_ACTIONS)[number]
