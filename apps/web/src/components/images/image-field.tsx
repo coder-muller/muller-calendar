@@ -194,7 +194,7 @@ export function ImageField({
               aria-label={editor.hasImage ? copy.replace : copy.pick}
               onClick={picker.open}
               className={cn(
-                "group/edit shrink-0 cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:active:scale-[0.96]",
+                "group/edit shrink-0 cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:active:scale-[0.97]",
                 SHAPE_RADIUS[copy.shape]
               )}
             >
@@ -275,9 +275,9 @@ export function ImageField({
               className="m-0 -mx-1 min-w-0 scroll-mb-4 overflow-hidden border-0 px-1 py-0"
             >
               <div className="flex flex-col gap-4 pt-5 pb-1 @lg/field:flex-row @lg/field:gap-5">
-                {/* The lead: it grows out of the avatar and folds back into it. */}
+                {/* The lead: it settles in from the avatar's corner and folds back. */}
                 <m.div
-                  initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+                  initial={reduce ? false : { scale: 0.92, opacity: 0 }}
                   animate={{
                     scale: 1,
                     opacity: 1,
@@ -287,7 +287,7 @@ export function ImageField({
                     reduce
                       ? { opacity: 0, transition: { duration: 0.1 } }
                       : {
-                          scale: 0.4,
+                          scale: 0.92,
                           opacity: 0,
                           transition: {
                             duration: CLOSE_MS,
