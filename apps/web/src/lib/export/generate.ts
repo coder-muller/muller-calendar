@@ -1,27 +1,24 @@
 import type { ExportDocument } from "./document"
 import type { ExportWorkerRequest, ExportWorkerResponse } from "./export.worker"
 import { EXPORT_FORMAT_COPY, type ExportFormat } from "./options"
-import { preloadRenderer, renderExportDocument } from "./render"
 
 /**
  * Makes the export file in a Web Worker (created once, on first use) so the
- * page never freezes; where workers are missing or fail to start, the same
- * renderers run on the main thread instead.
+ * page never freezes. If the worker cannot start or breaks, the export fails
+ * with a user-facing error; the next export starts a fresh worker.
  */
 
 type Pending = {
-  doc: ExportDocument
   signal?: AbortSignal
   resolve: (bytes: Uint8Array) => void
   reject: (error: unknown) => void
 }
 
 let worker: Worker | null = null
-// A worker that failed before ever answering is not tried again in this
-// page's life; one that broke later is simply replaced on the next export.
-let workerUnavailable = false
 let nextId = 1
 const pending = new Map<number, Pending>()
+
+const EXPORT_FAILED = "Falha ao gerar o arquivo."
 
 function abortError() {
   return new DOMException("A exportação foi cancelada.", "AbortError")
@@ -32,108 +29,60 @@ function discardWorker() {
   worker = null
 }
 
-/**
- * Settles with the promise, or rejects with an AbortError as soon as the
- * signal aborts (the work may keep running; its result is dropped).
- */
-function untilAborted<T>(
-  promise: Promise<T>,
-  signal?: AbortSignal
-): Promise<T> {
-  if (!signal) return promise
-  return new Promise<T>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(abortError())
-      return
-    }
-    const onAbort = () => reject(abortError())
-    signal.addEventListener("abort", onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort)
-        reject(error)
-      }
-    )
-  })
-}
-
-/** The worker could not run at all: its requests run here, on the main thread. */
-function fallBack() {
-  workerUnavailable = true
-  discardWorker()
-  const stranded = [...pending.values()]
-  pending.clear()
-  for (const request of stranded) {
-    untilAborted(renderExportDocument(request.doc), request.signal).then(
-      request.resolve,
-      request.reject
-    )
-  }
-}
-
-/** The worker broke after working: its requests fail, the next export starts a new one. */
-function replaceWorker() {
+/** The worker broke: its requests fail, the next export starts a new one. */
+function failWorker() {
   discardWorker()
   const failed = [...pending.values()]
   pending.clear()
   for (const request of failed) {
-    request.reject(new Error("Falha ao gerar o arquivo."))
+    request.reject(new Error(EXPORT_FAILED))
   }
 }
 
-function getWorker(): Worker | null {
-  if (workerUnavailable || typeof Worker === "undefined") return null
+function getWorker(): Worker {
   if (worker) return worker
-  try {
-    const created = new Worker(new URL("./export.worker.ts", import.meta.url), {
-      type: "module",
-    })
-    let answered = false
-    created.addEventListener(
-      "message",
-      (event: MessageEvent<ExportWorkerResponse>) => {
-        answered = true
-        const message = event.data
-        const request = pending.get(message.id)
-        // Late answer of a cancelled export: nobody is waiting for it.
-        if (!request) return
-        pending.delete(message.id)
-        if ("error" in message) request.reject(new Error(message.error))
-        else request.resolve(message.bytes)
-      }
-    )
-    const broke = () => {
-      if (worker !== created) return
-      // Before its first answer the worker never ran: stop using workers.
-      if (answered) replaceWorker()
-      else fallBack()
+  const created = new Worker(new URL("./export.worker.ts", import.meta.url), {
+    type: "module",
+  })
+  created.addEventListener(
+    "message",
+    (event: MessageEvent<ExportWorkerResponse>) => {
+      const message = event.data
+      const request = pending.get(message.id)
+      // Late answer of a cancelled export: nobody is waiting for it.
+      if (!request) return
+      pending.delete(message.id)
+      if ("error" in message) request.reject(new Error(message.error))
+      else request.resolve(message.bytes)
     }
-    created.addEventListener("error", (event) => {
-      event.preventDefault()
-      broke()
-    })
-    created.addEventListener("messageerror", broke)
-    worker = created
-    return created
-  } catch {
-    workerUnavailable = true
-    return null
+  )
+  const broke = () => {
+    if (worker !== created) return
+    failWorker()
   }
+  created.addEventListener("error", (event) => {
+    event.preventDefault()
+    broke()
+  })
+  created.addEventListener("messageerror", broke)
+  worker = created
+  return created
 }
 
 function render(
   doc: ExportDocument,
   signal?: AbortSignal
 ): Promise<Uint8Array> {
-  const active = getWorker()
-  if (!active) return untilAborted(renderExportDocument(doc), signal)
   return new Promise<Uint8Array>((resolve, reject) => {
+    let active: Worker
+    try {
+      active = getWorker()
+    } catch {
+      reject(new Error(EXPORT_FAILED))
+      return
+    }
     const id = nextId++
-    pending.set(id, { doc, signal, resolve, reject })
+    pending.set(id, { signal, resolve, reject })
     signal?.addEventListener(
       "abort",
       () => {
@@ -151,7 +100,10 @@ function render(
       active.postMessage(request)
     } catch {
       // The document could not be cloned or the worker is gone.
-      if (pending.has(id)) fallBack()
+      if (pending.delete(id)) {
+        reject(new Error(EXPORT_FAILED))
+        discardWorker()
+      }
     }
   })
 }
@@ -174,12 +126,11 @@ export async function generateExportFile(
 
 /** Warms the worker and that format's code, so the export itself starts fast. */
 export function preloadExportRenderer(format: ExportFormat): void {
-  const active = getWorker()
-  if (active) {
+  try {
     const request: ExportWorkerRequest = { warm: format }
     // oxlint-disable-next-line unicorn/require-post-message-target-origin
-    active.postMessage(request)
-    return
+    getWorker().postMessage(request)
+  } catch {
+    // The export itself reports a worker that cannot run.
   }
-  preloadRenderer(format).catch(() => {})
 }
