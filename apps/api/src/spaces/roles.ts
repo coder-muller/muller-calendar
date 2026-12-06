@@ -19,7 +19,7 @@ export type StoredRole = {
  * owner itself is not stored as a role.
  */
 export type RoleSet = ReadonlyMap<string, StoredRole> & {
-  readonly ownerLabel?: string
+  readonly ownerLabel: string
 }
 
 async function selectOwnerLabel(executor: Executor, organizationId: string) {

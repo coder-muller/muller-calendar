@@ -4,7 +4,7 @@ import { displayRoleLabel } from "./db"
 import { roleLabelFor } from "./queries"
 import type { StoredRole } from "./roles"
 
-function roles(ownerLabel?: string) {
+function roles(ownerLabel = "Dono") {
   const member: StoredRole = {
     id: "r1",
     key: "member",

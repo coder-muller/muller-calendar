@@ -77,8 +77,8 @@ export type DefaultRoleDefinition = {
 }
 
 /**
- * The roles every space starts with, editable afterwards. Their keys stay
- * `admin` and `member` so memberships keep pointing at them.
+ * The roles every space starts with. Afterwards they are ordinary roles:
+ * renamed, edited or deleted like any other.
  */
 export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
   {
