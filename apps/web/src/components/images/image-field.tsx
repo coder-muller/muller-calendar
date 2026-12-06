@@ -211,7 +211,8 @@ export function ImageField({
             </p>
           </div>
 
-          <div className="flex w-full shrink-0 items-center gap-1 @lg/field:w-auto">
+          {/* min-h = the buttons: swapping them for the status never moves the row. */}
+          <div className="flex min-h-8 w-full shrink-0 items-center gap-1 max-sm:min-h-11 @lg/field:w-auto">
             {uploading ? (
               <>
                 <UploadStatus kind={kind} progress={editor.progress} />
