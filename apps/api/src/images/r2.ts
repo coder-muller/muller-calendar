@@ -4,18 +4,36 @@ import { getEnv } from "../env"
 
 let client: S3Client | undefined
 
-/** Created on first use so importing this module never reads env. */
-export function r2() {
-  const env = getEnv()
-  client ??= new S3Client({
+/**
+ * Path-style URLs (`<account>.r2…/<bucket>/<key>`), so signed URLs keep the
+ * exact origin the CSP `connect-src` allows; the default virtual-host style
+ * would put the bucket in the host and every browser upload would be blocked.
+ */
+export function createR2Client(credentials: {
+  accountId: string
+  accessKeyId: string
+  secretAccessKey: string
+}) {
+  return new S3Client({
     region: "auto",
-    endpoint: r2Origin(env.R2_ACCOUNT_ID),
+    endpoint: r2Origin(credentials.accountId),
+    forcePathStyle: true,
     credentials: {
-      accessKeyId: env.R2_ACCESS_KEY_ID,
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+      accessKeyId: credentials.accessKeyId,
+      secretAccessKey: credentials.secretAccessKey,
     },
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
+  })
+}
+
+/** Created on first use so importing this module never reads env. */
+export function r2() {
+  const env = getEnv()
+  client ??= createR2Client({
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   })
   return client
 }
