@@ -579,9 +579,13 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       for (const occurrence of expandSeries(
         seriesInputOf(event),
         { from: padded.startsAt, to: padded.endsAt },
-        { exclude, limit: MAXIMUM_EVENTS_PER_QUERY }
+        { exclude, limit: budget + 1 - items.length }
+    // One budget for all series: past it the response is cut to the cap
+    // anyway, so expanding more only burns CPU and memory.
+    const budget = MAXIMUM_EVENTS_PER_QUERY * 2
       )) {
         items.push({
+      if (items.length > budget) break
           sortStart: occurrence.start.getTime(),
           dto: toDto(
             { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
@@ -758,8 +762,14 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       const dtoOf = (occurrence: ReturnType<typeof expandSeries>[number]) =>
         rank(
           toDto(
+    // Occurrences expanded so far, across series: one budget so that many
+    // dense series cannot add up to a huge amount of work. The series come
+    // most recently started first, so the likeliest ones are expanded first.
+    const expansionBudget = MAXIMUM_EVENTS_PER_QUERY * 2
+    let expanded = 0
             { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
             author,
+      if (expanded > expansionBudget) break
             calendar,
             viewer,
             seriesDto(event, occurrence.occurrence, false)
@@ -781,6 +791,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         { from: pastFrom, to: now },
         // Daily is the finest rule: at most one a day over the horizon.
         { exclude, limit: SEARCH_SERIES_HORIZON_DAYS + 2 }
+        expanded++
       ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
       for (const occurrence of ended.slice(-(limit + 1))) {
         past.push(dtoOf(occurrence))
@@ -791,6 +802,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       const holidays = holidayItems(holidaysCalendar, {
         startsAt: new Date(nowMs - 365 * DAY_MS),
         endsAt: new Date(nowMs + 365 * DAY_MS),
+      expanded += ended.length
       }).filter((holiday) =>
         textMatches(terms, holiday.dto.title, holidaysCalendar.name)
       )
@@ -803,7 +815,8 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
     const { items, hasMore } = pageResults(upcoming, past, limit)
     // Series past the cap were never expanded: there may be more.
-    const capped = seriesRows.length >= SEARCH_MAX_SERIES
+    const capped =
+      seriesRows.length >= SEARCH_MAX_SERIES || expanded > expansionBudget
     return c.json({ events: items, hasMore: hasMore || capped })
   })
 
