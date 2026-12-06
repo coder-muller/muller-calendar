@@ -9,6 +9,7 @@
     "./images-shared": "./src/images/shared.ts",
     "./spaces-shared": "./src/spaces/shared.ts",
     "./audit-shared": "./src/audit/shared.ts",
+    "./admin-shared": "./src/admin/shared.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
     "./calendar-recurrence": "./src/calendar/recurrence.ts",
     "./holidays": "./src/calendar/holidays.ts"

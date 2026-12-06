@@ -2,6 +2,7 @@ import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
 
 import { accountRoutes } from "./account/routes"
+import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
@@ -68,5 +69,6 @@ export const app = new Hono()
   .route("/account", accountRoutes)
   .route("/images", imageRoutes)
   .route("/invitations", publicInvitationRoutes)
+  .route("/admin", adminRoutes)
 
 export type AppType = typeof app

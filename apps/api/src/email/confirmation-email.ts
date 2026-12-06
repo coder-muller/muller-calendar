@@ -30,6 +30,21 @@ const COPY: Record<
     heading: "Confirme para adicionar um passkey",
     description: `Use o código abaixo para confirmar a adição de um passkey à sua conta no ${APP_NAME}. Com ele, qualquer pessoa que tenha esse dispositivo e consiga desbloqueá-lo poderá entrar na conta.`,
   },
+  "ban-user": {
+    subject: "Seu código para suspender uma conta",
+    heading: "Suspender uma conta",
+    description: `Use o código abaixo para confirmar a suspensão de uma conta no ${APP_NAME}. A pessoa é desconectada na hora e não consegue entrar enquanto a suspensão durar.`,
+  },
+  "revoke-user-sessions": {
+    subject: "Seu código para encerrar as sessões de uma conta",
+    heading: "Encerrar as sessões de uma conta",
+    description: `Use o código abaixo para confirmar que todas as sessões de uma conta no ${APP_NAME} serão encerradas. A pessoa precisará entrar de novo em todos os dispositivos.`,
+  },
+  "remove-user": {
+    subject: "Seu código para remover uma conta",
+    heading: "Remover uma conta",
+    description: `Use o código abaixo para confirmar a remoção de uma conta do ${APP_NAME}. Esta ação não pode ser desfeita.`,
+  },
 }
 
 const EXPIRES = `O código expira em ${CONFIRMATION_CODE_TTL_MINUTES} minutos e só vale uma vez.`

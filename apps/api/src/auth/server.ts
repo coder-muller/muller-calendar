@@ -3,9 +3,11 @@ import { betterAuth } from "better-auth"
 import { eq } from "drizzle-orm"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
+import { admin } from "better-auth/plugins/admin"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
+import { ADMIN_ROLE } from "../admin/shared"
 import {
   recordAudit,
   snapshotDelta,
@@ -137,6 +139,25 @@ function createAuth() {
       "/organization/set-active-team",
       "/organization/add-team-member",
       "/organization/remove-team-member",
+      // Admin plugin: every route is closed. /api/admin/* calls the few it
+      // needs through `auth.api` behind its own checks (admin only, step-up
+      // confirmation, audit), and impersonation, passwords, roles and user
+      // creation have no way in at all. `admin` is granted only in SQL.
+      "/admin/ban-user",
+      "/admin/unban-user",
+      "/admin/create-user",
+      "/admin/get-user",
+      "/admin/has-permission",
+      "/admin/impersonate-user",
+      "/admin/stop-impersonating",
+      "/admin/list-users",
+      "/admin/list-user-sessions",
+      "/admin/remove-user",
+      "/admin/revoke-user-session",
+      "/admin/revoke-user-sessions",
+      "/admin/set-role",
+      "/admin/set-user-password",
+      "/admin/update-user",
     ],
 
     advanced: {
@@ -368,6 +389,17 @@ function createAuth() {
     },
 
     plugins: [
+      /**
+       * Bans (with their reason and end date) and the `role` column. A ban
+       * deletes every session at once and refuses new ones whatever the way
+       * in (password, code, passkey); one with an end date lifts itself on
+       * the first sign-in after it. The web maps `BANNED_USER` to its copy.
+       */
+      admin({
+        defaultRole: "user",
+        adminRoles: [ADMIN_ROLE],
+        bannedUserMessage: "This account is suspended",
+      }),
       /**
        * Passkeys sign people in and confirm destructive actions (see
        * `account/passkey-store.ts`). The relying party follows the public
