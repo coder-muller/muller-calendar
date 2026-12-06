@@ -23,8 +23,6 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
 })
 
-const entryParams = z.object({ entryId: z.string().min(1).max(100) })
-
 export const auditRoutes = new Hono<SpaceEnv>()
   .get("/", queryParams(listQuery), async (c) => {
     const space = c.var.space
@@ -44,7 +42,11 @@ export const auditRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requirePermission(space, { audit: ["read"] })
 
-    const { entryId } = entryParams.parse({ entryId: c.req.param("entryId") })
+    const entryId = c.req.param("entryId")
+    // Ids are UUIDs: anything longer cannot be an entry.
+    if (entryId.length > 100) {
+      throw new ApiError(404, "NOT_FOUND", "Entry not found")
+    }
     const db = getDb()
     const viewer = await loadViewer(c, db)
     const snapshot = await getAuditSnapshot(
