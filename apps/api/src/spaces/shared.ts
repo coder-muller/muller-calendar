@@ -101,10 +101,6 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
   },
 ]
 
-export const DEFAULT_ROLE_KEYS: readonly string[] = DEFAULT_ROLES.map(
-  (role) => role.key
-)
-
 /** The role an invitation gets when none is picked. */
 export const DEFAULT_MEMBER_ROLE = "member"
 

@@ -389,6 +389,16 @@ function createAuth() {
                * /organization/update; only `PUT /api/spaces/appearance` does,
                * behind the same permission as the other space settings.
                */
+              /**
+               * What the space calls its owner role; null reads as "Dono".
+               * `input: false` for the same reason: only
+               * `PATCH /api/spaces/roles/owner` sets it.
+               */
+              ownerRoleLabel: {
+                type: "string",
+                required: false,
+                input: false,
+              },
               eventPalette: {
                 type: "string",
                 required: false,
