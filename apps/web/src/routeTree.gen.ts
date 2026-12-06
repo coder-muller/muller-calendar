@@ -19,6 +19,7 @@ import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
 import { Route as AuthedShellRouteImport } from './routes/_authed._shell'
 import { Route as AuthedOnboardingRouteImport } from './routes/_authed.onboarding'
+import { Route as DevImageEditorRouteImport } from './routes/dev.image-editor'
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as AuthedShellCalendarRouteImport } from './routes/_authed._shell.calendar'
 import { Route as AuthedShellSettingsRouteImport } from './routes/_authed._shell.settings'
@@ -76,6 +77,11 @@ const AuthedOnboardingRoute = AuthedOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
   getParentRoute: () => AuthedRoute,
+} as any)
+const DevImageEditorRoute = DevImageEditorRouteImport.update({
+  id: '/dev/image-editor',
+  path: '/dev/image-editor',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const InviteIdRoute = InviteIdRouteImport.update({
   id: '/invite/$id',
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/onboarding': typeof AuthedOnboardingRoute
+  '/dev/image-editor': typeof DevImageEditorRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings': typeof AuthedShellSettingsRouteWithChildren
@@ -162,6 +169,7 @@ export interface FileRoutesByTo {
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
   '/onboarding': typeof AuthedOnboardingRoute
+  '/dev/image-editor': typeof DevImageEditorRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings/account': typeof AuthedShellSettingsAccountRoute
@@ -184,6 +192,7 @@ export interface FileRoutesById {
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
   '/_authed/onboarding': typeof AuthedOnboardingRoute
+  '/dev/image-editor': typeof DevImageEditorRoute
   '/invite/$id': typeof InviteIdRoute
   '/_authed/_shell/calendar': typeof AuthedShellCalendarRoute
   '/_authed/_shell/settings': typeof AuthedShellSettingsRouteWithChildren
@@ -205,6 +214,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/onboarding'
+    | '/dev/image-editor'
     | '/invite/$id'
     | '/calendar'
     | '/settings'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/sign-up'
     | '/onboarding'
+    | '/dev/image-editor'
     | '/invite/$id'
     | '/calendar'
     | '/settings/account'
@@ -245,6 +256,7 @@ export interface FileRouteTypes {
     | '/_auth/sign-up'
     | '/_authed/_shell'
     | '/_authed/onboarding'
+    | '/dev/image-editor'
     | '/invite/$id'
     | '/_authed/_shell/calendar'
     | '/_authed/_shell/settings'
@@ -262,6 +274,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRouteWithChildren
   AuthedRoute: typeof AuthedRouteWithChildren
   AppRoute: typeof AppRoute
+  DevImageEditorRoute: typeof DevImageEditorRoute
   InviteIdRoute: typeof InviteIdRoute
 }
 
@@ -336,6 +349,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding'
       preLoaderRoute: typeof AuthedOnboardingRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/dev/image-editor': {
+      id: '/dev/image-editor'
+      path: '/dev/image-editor'
+      fullPath: '/dev/image-editor'
+      preLoaderRoute: typeof DevImageEditorRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/invite/$id': {
       id: '/invite/$id'
@@ -481,6 +501,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRouteWithChildren,
   AuthedRoute: AuthedRouteWithChildren,
   AppRoute: AppRoute,
+  DevImageEditorRoute: DevImageEditorRoute,
   InviteIdRoute: InviteIdRoute,
 }
 export const routeTree = rootRouteImport
