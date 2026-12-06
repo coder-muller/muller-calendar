@@ -703,6 +703,7 @@ export function SearchPalette({
   }
 
   const clearQuery = () => {
+    if (list.current) list.current.scrollTop = 0
     setQuery("")
     setLimit(SEARCH_DEFAULT_LIMIT)
     setActive(null)
@@ -850,6 +851,8 @@ export function SearchPalette({
         value={query}
         placeholder={placeholder}
         onChange={(event) => {
+          // `current` may stay 0, so the scroll effect would not run.
+          if (list.current) list.current.scrollTop = 0
           setQuery(event.target.value)
           setActive(null)
           setLimit(SEARCH_DEFAULT_LIMIT)
@@ -987,7 +990,11 @@ export function SearchPalette({
             role="status"
             className="px-3 py-8 text-center text-[13px] text-muted-foreground"
           >
-            {page === "space" ? "Nenhum espaço" : "Nenhum tema"}
+            {trimmed !== ""
+              ? `Nada para “${trimmed}”`
+              : page === "space"
+                ? "Nenhum espaço"
+                : "Nenhum tema"}
           </p>
         )}
         {failed && (
