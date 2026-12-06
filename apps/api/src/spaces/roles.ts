@@ -1,5 +1,7 @@
 import { and, eq } from "drizzle-orm"
 
+import { snapshotOf } from "../audit/record"
+import type { RoleCalendarData } from "../calendar/role-access"
 import { getDb } from "../db"
 import { organizationRoles, organizations } from "../db/schema"
 import { displayRoleLabel, type Executor } from "./db"
@@ -85,6 +87,50 @@ export async function loadRoleLabel(
 /** A stored `role` value as the audit log keeps it: the key and what people read. */
 export function roleRefOf(role: string | null, roles: RoleSet) {
   return { key: role ?? "", label: roleLabelFor(role, roles) }
+}
+
+/**
+ * A role with what it takes to recreate it, for the audit snapshots: its key,
+ * label, permissions and, when restricted, the level on each shared calendar.
+ * Permissions and calendars are sorted so two reads of one role compare equal.
+ */
+export function roleSnapshot(
+  role: StoredRole,
+  data: {
+    restricted: boolean
+    levels: ReadonlyMap<string, string> | undefined
+  }
+) {
+  const permissions: Record<string, string[]> = {}
+  const entries = Object.entries(role.permissions).toSorted(([a], [b]) =>
+    a.localeCompare(b)
+  )
+  for (const [resource, actions] of entries) {
+    if (actions.length > 0)
+      permissions[resource] = actions.toSorted((a, b) => a.localeCompare(b))
+  }
+  const calendarAccess = Object.fromEntries(
+    [...(data.levels ?? [])].toSorted(([a], [b]) => a.localeCompare(b))
+  )
+  return snapshotOf({
+    id: role.id,
+    key: role.key,
+    label: role.label,
+    permissions,
+    restricted: data.restricted || null,
+    calendarAccess:
+      data.restricted && Object.keys(calendarAccess).length > 0
+        ? calendarAccess
+        : null,
+  })
+}
+
+/** A role's snapshot read from the loaded restrictions and grants. */
+export function roleSnapshotFrom(role: StoredRole, data: RoleCalendarData) {
+  return roleSnapshot(role, {
+    restricted: data.restrictedRoleIds.has(role.id),
+    levels: data.grants.get(role.id),
+  })
 }
 
 /** Permissions as "resource.action" entries, the way the audit log lists them. */

@@ -32,7 +32,10 @@ export async function findPendingInvitation(
       id: invitations.id,
       email: invitations.email,
       role: invitations.role,
+      status: invitations.status,
       expiresAt: invitations.expiresAt,
+      createdAt: invitations.createdAt,
+      inviterId: invitations.inviterId,
     })
     .from(invitations)
     .where(

@@ -3,7 +3,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import type { AuditChange } from "../audit/shared"
-import { actorOf, recordAudit } from "../audit/record"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import {
@@ -44,6 +44,8 @@ import { generateRoleKey, normalizeRoleLabel } from "./role-key"
 import {
   loadRoles,
   permissionEntries,
+  roleSnapshot,
+  roleSnapshotFrom,
   type RoleSet,
   type StoredRole,
 } from "./roles"
@@ -416,6 +418,12 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       target: { id: created.id, label: created.label },
       calendars: accessCalendars(createdChanges),
       details: { changes: createdChanges },
+      snapshot: {
+        after: roleSnapshot(created, {
+          restricted: plan.restricted,
+          levels: plan.grants,
+        }),
+      },
     })
 
     void publishFromRequest(c, space.organizationId, [
@@ -545,15 +553,16 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     if (added.length > 0 || removed.length > 0) {
       changes.push({ field: "permissions", added, removed })
     }
+    // Read once, whole (not only what the caller sees): the snapshot must
+    // hold every grant to recreate the role.
+    const afterData = plan
+      ? await loadRoleCalendarData(getDb(), space.organizationId, [role.id])
+      : before.data
     if (plan) {
       const access = calendarAccessChange(
         before.visible,
         roleCalendarAccessOf(role, before.data, before.visibleIds),
-        roleCalendarAccessOf(
-          role,
-          await loadRoleCalendarData(getDb(), space.organizationId, [role.id]),
-          before.visibleIds
-        )
+        roleCalendarAccessOf(role, afterData, before.visibleIds)
       )
       if (access) changes.push(access)
     }
@@ -565,6 +574,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         target: { id: role.id, label: updated.label },
         calendars: accessCalendars(changes),
         details: { changes },
+        snapshot: snapshotDelta(
+          roleSnapshotFrom(role, before.data),
+          roleSnapshotFrom(updated, afterData)
+        ),
       })
     }
 
@@ -640,6 +653,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         )
       }
 
+      // Read before the delete: the access rows cascade away with the role.
+      const access = await loadRoleCalendarData(tx, space.organizationId, [
+        role.id,
+      ])
       await tx
         .delete(organizationRoles)
         .where(eq(organizationRoles.id, role.id))
@@ -648,6 +665,7 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         action: "role.delete",
         target: { id: role.id, label: role.label },
+        snapshot: { before: roleSnapshotFrom(role, access) },
       })
     })
 
