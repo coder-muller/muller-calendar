@@ -11,6 +11,7 @@ import {
   EVENT_TITLE_MAX,
   MAXIMUM_EVENT_DAYS,
   MAXIMUM_EVENT_LINKS,
+  outlastsRepeat,
 } from "api/calendar-shared"
 import { useForm, useWatch, type Control } from "react-hook-form"
 import { z } from "zod"
@@ -106,6 +107,22 @@ const schema = z
       MAXIMUM_EVENT_DAYS * MS_PER_DAY,
     {
       message: `O evento pode durar no máximo ${MAXIMUM_EVENT_DAYS} dias.`,
+      path: ["end"],
+    }
+  )
+  .refine(
+    (value) => {
+      if (!value.recurrence) return true
+      const length = value.end.getTime() - value.start.getTime()
+      // All-day lengths are whole days; a DST change must not add an hour.
+      return !outlastsRepeat(
+        value.recurrence,
+        value.allDay ? Math.round(length / MS_PER_DAY) * MS_PER_DAY : length
+      )
+    },
+    {
+      message:
+        "A duração do evento precisa ser menor que o intervalo de repetição.",
       path: ["end"],
     }
   )
