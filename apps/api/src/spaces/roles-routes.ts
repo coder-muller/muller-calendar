@@ -299,8 +299,8 @@ function assertLabelFree(roles: RoleSet, label: string, ignoreKey?: string) {
 }
 
 /**
- * Locks the caller's membership row and judges them from what is stored now,
- * with the roles as they are now. The route's earlier read may be stale: a
+ * Locks the caller's membership row, then the space's role rows, and judges
+ * the caller from what is stored now, with the roles as they are now. The route's earlier read may be stale: a
  * role change or ownership transfer that committed since must not let this
  * write go through on old privileges.
  */
@@ -316,6 +316,18 @@ async function lockCaller(tx: Executor, space: SpaceContext) {
     )
     .for("update")
   if (!caller) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
+
+  // Then every role row of the space, so the privilege checks, the audit
+  // before-snapshot and the label-uniqueness check all read locked, fresh
+  // roles, and two role writes in one space run one after the other. Member
+  // rows come first, as in member-changes.ts (which then takes shared locks
+  // on role rows), so the lock order is the same everywhere.
+  await tx
+    .select({ id: organizationRoles.id })
+    .from(organizationRoles)
+    .where(eq(organizationRoles.organizationId, space.organizationId))
+    .orderBy(organizationRoles.id)
+    .for("update")
 
   const roles = await loadRoles(tx, space.organizationId)
   const fresh: SpaceContext = {
