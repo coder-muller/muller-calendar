@@ -207,6 +207,8 @@ export const events = pgTable(
       onDelete: "cascade",
     }),
     originalStart: timestamp("original_start", { withTimezone: true }),
+    /** Dedupe key of an imported event (iCal UID); null for events made here. */
+    importKey: text("import_key"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -230,6 +232,10 @@ export const events = pgTable(
       table.seriesId,
       table.originalStart
     ),
+    // Importing the same file twice into one calendar adds nothing.
+    uniqueIndex("events_calendarId_importKey_uidx")
+      .on(table.calendarId, table.importKey)
+      .where(sql`${table.importKey} is not null`),
     check("events_ends_after_start", sql`${table.endsAt} > ${table.startsAt}`),
     check(
       "events_override_pair",
