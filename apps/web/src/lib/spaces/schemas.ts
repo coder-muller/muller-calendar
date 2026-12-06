@@ -20,24 +20,6 @@ export const spaceNameSchema = z
   .max(SPACE_NAME_MAX, `O nome deve ter no máximo ${SPACE_NAME_MAX} caracteres`)
   .transform((value) => value.replace(/\s+/g, " "))
 
-/** The server keeps image URLs up to this length. */
-const IMAGE_URL_MAX = 2048
-
-/** Empty is allowed (no image); anything else must be an https address, as the server requires. */
-export const imageUrlSchema = z
-  .string()
-  .trim()
-  .max(IMAGE_URL_MAX, "Esse endereço é longo demais")
-  .refine((value) => {
-    if (value === "") return true
-    try {
-      const { protocol } = new URL(value)
-      return protocol === "https:"
-    } catch {
-      return false
-    }
-  }, "Use um endereço que comece com https://")
-
 export const roleLabelSchema = z
   .string("Informe o nome do cargo")
   .trim()

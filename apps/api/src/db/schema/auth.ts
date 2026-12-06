@@ -27,6 +27,14 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at")
     .$onUpdate(() => new Date())
     .notNull(),
+  /**
+   * better-auth admin plugin. `admin` is only ever set by hand in SQL; the
+   * app has no route that grants it (see `admin/routes.ts`).
+   */
+  role: text("role"),
+  banned: boolean("banned").default(false),
+  banReason: text("ban_reason"),
+  banExpires: timestamp("ban_expires"),
 })
 
 export const sessions = pgTable(
@@ -45,6 +53,8 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     activeOrganizationId: text("active_organization_id"),
+    /** Admin plugin field; impersonation is disabled, so it stays null. */
+    impersonatedBy: text("impersonated_by"),
   },
   (table) => [
     index("sessions_userId_idx").on(table.userId),

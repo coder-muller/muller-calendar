@@ -48,7 +48,7 @@ export function SpaceSwitcher() {
 
   const known = spaces.data?.find((space) => space.id === activeId)
   const name = current.data?.space.name ?? known?.name
-  const logo = current.data?.space.logo ?? known?.logo
+  const logo = current.data ? current.data.space.logo : known?.logo
   const role = current.data?.me.roleLabel
 
   async function select(spaceId: string) {

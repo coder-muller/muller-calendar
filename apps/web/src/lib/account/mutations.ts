@@ -4,6 +4,9 @@ import { useRouter } from "@tanstack/react-router"
 import { api, unwrap, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
+import { uploadPhoto, removePhoto, restorePhoto } from "@/lib/account/photo"
+import type { ImageOps } from "@/lib/images/image-ops"
+import type { ImageChange } from "@/lib/images/upload-image"
 import { queryKeys } from "@/lib/query-keys"
 import type {
   AccountDeletionStep,
@@ -173,13 +176,35 @@ export function useDeleteAccount() {
   })
 }
 
-/** `image: null` removes the photo (the avatar falls back to initials). */
-export function useUpdateImage() {
-  const refresh = useRefreshUser()
+/**
+ * Refreshes the session user (the avatar everywhere) and the lists that show
+ * my photo: spaces I own and the members of every space.
+ */
+function useRefreshPhoto() {
+  const queryClient = useQueryClient()
+  const refreshUser = useRefreshUser()
 
-  return useMutation({
-    mutationFn: (input: { image: string | null }) =>
-      unwrapAuth(authClient.updateUser({ image: input.image })),
-    onSuccess: () => refresh(),
-  })
+  return () =>
+    Promise.all([
+      refreshUser(),
+      queryClient.invalidateQueries({ queryKey: queryKeys.mySpaces }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.ownedSpaces }),
+    ])
+}
+
+/** The profile photo's calls; each resolves once the app shows the change. */
+export function usePhotoOps(): ImageOps {
+  const refresh = useRefreshPhoto()
+
+  async function settled(change: Promise<ImageChange>) {
+    const result = await change
+    await refresh()
+    return result
+  }
+
+  return {
+    upload: (blob, options) => settled(uploadPhoto(blob, options)),
+    remove: () => settled(removePhoto()),
+    restore: (target) => settled(restorePhoto(target)),
+  }
 }

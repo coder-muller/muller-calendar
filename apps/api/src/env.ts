@@ -36,6 +36,11 @@ export const envSchema = z
       .string()
       .min(1)
       .default("Müller Calendar <calendar@muller.sh>"),
+    /** Cloudflare R2 bucket for profile photos and space logos. */
+    R2_ACCOUNT_ID: z.string().min(1),
+    R2_ACCESS_KEY_ID: z.string().min(1),
+    R2_SECRET_ACCESS_KEY: z.string().min(1),
+    R2_BUCKET: z.string().min(1),
   })
   .transform(({ EMAIL_DELIVERY, ...env }) => ({
     ...env,
@@ -99,6 +104,10 @@ function readProcessEnv(source: NodeJS.ProcessEnv = process.env) {
     RESEND_API_KEY: source.RESEND_API_KEY || undefined,
     EMAIL_DELIVERY: source.EMAIL_DELIVERY || undefined,
     EMAIL_FROM: source.EMAIL_FROM || undefined,
+    R2_ACCOUNT_ID: source.R2_ACCOUNT_ID,
+    R2_ACCESS_KEY_ID: source.R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY: source.R2_SECRET_ACCESS_KEY,
+    R2_BUCKET: source.R2_BUCKET,
   }
 }
 

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, like, sql } from "drizzle-orm"
+import { and, asc, eq, gt, inArray, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -10,35 +10,24 @@ import {
   members,
   organizationRoles,
   organizations,
-  sessions,
   users,
-  verifications,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
-import type { Executor } from "../spaces/db"
-import { hasOwnerRole } from "../spaces/permissions"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
 import { loadRoles, roleRefOf } from "../spaces/roles"
-import { clearBuckets } from "../send-events"
-import {
-  CONFIRMATION_ACTIONS,
-  confirmationIdentifier,
-} from "./confirmation-code"
-import { confirmationBucket, issueConfirmationCode } from "./confirmation-store"
+import { CONFIRMATION_ACTIONS } from "./confirmation-code"
+import { issueConfirmationCode } from "./confirmation-store"
+import { photoRoutes } from "./photo-routes"
 import {
   createPasskeyGrant,
   consumeConfirmation,
   issuePasskeyChallenge,
 } from "./passkey-store"
-import {
-  passkeyChallengeBucket,
-  passkeyChallengeIdentifier,
-  passkeyGrantIdentifier,
-  proofOf,
-  withProof,
-} from "./passkey-confirmation"
+import { proofOf, withProof } from "./passkey-confirmation"
+import { ownedMemberships, purgeUser } from "./user-removal"
 import {
   mapUserInvitations,
   roleLabelKey,
@@ -70,29 +59,9 @@ const deleteAccountBody = withProof({
 /** Proof of "add-passkey": the emailed code, or a passkey already on file. */
 const passkeyGrantBody = withProof({})
 
-/** Spaces where the user is an owner; `lock` serializes against transfers. */
-async function ownedMemberships(
-  executor: Executor,
-  userId: string,
-  { lock = false }: { lock?: boolean } = {}
-) {
-  const query = executor
-    .select({
-      memberId: members.id,
-      organizationId: members.organizationId,
-      role: members.role,
-    })
-    .from(members)
-    .where(and(eq(members.userId, userId), like(members.role, "%owner%")))
-    .orderBy(asc(members.createdAt))
-
-  const rows = lock ? await query.for("update") : await query
-  // LIKE only narrows; the exact role list is checked here.
-  return rows.filter((row) => hasOwnerRole(row.role))
-}
-
 export const accountRoutes = new Hono<SessionEnv>()
   .use(requireSession)
+  .route("/photo", photoRoutes)
 
   .post("/confirmation-code", jsonBody(codeBody), async (c) => {
     const { action } = c.req.valid("json")
@@ -342,32 +311,16 @@ export const accountRoutes = new Hono<SessionEnv>()
         })
       }
 
-      // Exact identifiers: a LIKE pattern would treat `%` and `_` in an id as
-      // wildcards and could delete another user's codes. Grants are per
-      // session, so the sessions are listed before they cascade away.
-      const sessionRows = await tx
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(eq(sessions.userId, userId))
-      await tx
-        .delete(verifications)
-        .where(
-          inArray(verifications.identifier, [
-            ...CONFIRMATION_ACTIONS.flatMap((action) => [
-              confirmationIdentifier(action, userId),
-              passkeyChallengeIdentifier(action, userId),
-            ]),
-            ...sessionRows.map((row) => passkeyGrantIdentifier(row.id)),
-          ])
-        )
-      await clearBuckets(tx, [
-        ...CONFIRMATION_ACTIONS.map((action) =>
-          confirmationBucket(action, userId)
-        ),
-        passkeyChallengeBucket(userId),
-      ])
-      // Sessions, accounts, passkeys and remaining memberships cascade.
-      await tx.delete(users).where(eq(users.id, userId))
+      await purgeUser(tx, userId)
+    })
+
+    // Rows are gone (the plan was validated and applied in full): their
+    // stored photo and the deleted spaces' logos go too, transferred ones stay.
+    await deleteOwnedImages({
+      userId,
+      spaceIds: plan.flatMap((item) =>
+        item.action === "delete" ? [item.spaceId] : []
+      ),
     })
 
     // The session row is gone; this only clears the cookie in the browser.

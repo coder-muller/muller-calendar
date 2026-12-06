@@ -120,6 +120,13 @@
       "when": 1796518362023,
       "tag": "0016_audit_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796519413888,
+      "tag": "0017_admin",
+      "breakpoints": true
     }
   ]
 }

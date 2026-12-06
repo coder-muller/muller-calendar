@@ -1,0 +1,16 @@
+import { createFileRoute, notFound } from "@tanstack/react-router"
+import { ADMIN_ROLE } from "api/admin-shared"
+
+import { AdminPage } from "@/components/admin/admin-page"
+
+/**
+ * The platform admin area, outside the space shell: it is about accounts,
+ * not about any one space. To anyone without the admin role it is a plain
+ * "not found", the same answer the API gives.
+ */
+export const Route = createFileRoute("/_authed/admin")({
+  beforeLoad: ({ context }) => {
+    if (context.session.user.role !== ADMIN_ROLE) throw notFound()
+  },
+  component: AdminPage,
+})

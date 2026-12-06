@@ -3,6 +3,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "api/auth-constants"
 /** The server's error codes, in pt-BR. Anything else uses the caller's text. */
 const MESSAGES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "E-mail ou senha incorretos",
+  BANNED_USER: "Esta conta está suspensa",
   USER_ALREADY_EXISTS: "Já existe uma conta com este e-mail",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Já existe uma conta com este e-mail",
   INVALID_OTP: "Código inválido ou expirado. Peça um novo código.",
