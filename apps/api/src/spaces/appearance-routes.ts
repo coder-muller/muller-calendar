@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { actorOf, recordAudit } from "../audit/record"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { jsonBody } from "../http/validate"
@@ -54,6 +54,10 @@ export const appearanceRoutes = new Hono<SpaceEnv>().put(
             { field: "palette", from: current.eventPalette, to: eventPalette },
           ],
         },
+        snapshot: snapshotDelta(
+          { eventPalette: current.eventPalette },
+          { eventPalette }
+        ),
       })
       return true
     })

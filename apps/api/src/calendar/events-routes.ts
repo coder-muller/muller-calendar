@@ -17,7 +17,14 @@ import { z } from "zod"
 
 import { getDb } from "../db"
 import { calendarPreferences, calendars, events, users } from "../db/schema"
-import { actorOf, auditEventChanges, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  auditEventChanges,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf as dataSnapshotOf,
+  type AuditSnapshotInput,
+} from "../audit/record"
 import type { AuditAction, AuditDetails, AuditRef } from "../audit/shared"
 import { ApiError } from "../http/errors"
 import { jsonBody, queryParams } from "../http/validate"
@@ -402,6 +409,7 @@ type EventAudit = {
   event: { id: string; title: string }
   calendar: AuditCalendarRow
   applied?: AppliedSeriesAction | null
+  snapshot?: AuditSnapshotInput | null
 }
 
 /** One entry for an event that was created, deleted or restored. */
@@ -416,6 +424,7 @@ function recordEventAudit(tx: Executor, input: EventAudit) {
       calendar: calendarRef(input.calendar),
       ...auditScope(input.applied ?? null),
     },
+    snapshot: input.snapshot,
   })
 }
 
@@ -430,6 +439,7 @@ async function recordEventUpdateAudit(
     after: AuditCalendarRow
     changes: StoredChange[]
     applied?: AppliedSeriesAction | null
+    snapshot?: AuditSnapshotInput | null
   }
 ) {
   if (input.changes.length === 0) return
@@ -447,6 +457,7 @@ async function recordEventUpdateAudit(
       changes: auditEventChanges(input.changes, refs),
       ...auditScope(input.applied ?? null),
     },
+    snapshot: input.snapshot,
   })
 }
 
@@ -849,6 +860,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         event: created,
         calendar,
+        snapshot: { after: dataSnapshotOf(created) },
       })
       return created
     })
@@ -932,6 +944,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             event: target,
             calendar: chosen,
             applied: edited,
+            snapshot: edited.snapshot,
           })
         } else {
           await recordEventUpdateAudit(tx, {
@@ -942,6 +955,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             after: chosen,
             changes: edited.changes,
             applied: edited,
+            snapshot: edited.snapshot,
           })
         }
         return { found, chosen, edited }
@@ -982,6 +996,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         before: found.calendar,
         after: chosen,
         changes,
+        snapshot: snapshotDelta(found.event, row),
       })
       return {
         found,
@@ -1024,6 +1039,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
       }
       let applied: AppliedSeriesAction | null = null
+      let snapshot: AuditSnapshotInput | null = null
       if (isMaster(found.event)) {
         applied = await deleteSeries(
           tx,
@@ -1034,7 +1050,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           },
           viewer.userId
         )
+        snapshot = applied?.snapshot ?? null
       } else {
+        snapshot = { before: dataSnapshotOf(found.event) }
         // The whole row goes into the history, so an undo can put it back.
         const [stored] = await tx
           .select({ createdAt: events.createdAt })
@@ -1060,6 +1078,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           event: found.event,
           calendar: found.calendar,
           applied,
+          snapshot,
         })
       }
       return found
@@ -1139,6 +1158,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         event: row,
         calendar,
+        snapshot: { after: dataSnapshotOf(row) },
       })
       return { row, calendar }
     })

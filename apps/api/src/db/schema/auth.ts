@@ -128,6 +128,8 @@ export const organizations = pgTable(
     logo: text("logo"),
     createdAt: timestamp("created_at").notNull(),
     metadata: text("metadata"),
+    /** What the space calls its owner role; null reads as "Dono". */
+    ownerRoleLabel: text("owner_role_label"),
     eventPalette: text("event_palette")
       .$type<EventPalette>()
       .default(DEFAULT_EVENT_PALETTE)

@@ -63,3 +63,20 @@ export const auditLog = pgTable(
     ),
   ]
 )
+
+/**
+ * The data behind an audit entry, kept apart from `audit_log` so the list
+ * query never reads it: 1:1 by primary key, fetched on demand, and absent
+ * when there is nothing to store. `before` holds the full record of a delete
+ * (or the changed fields of an update); `after` the full record of a create
+ * (or the changed fields of an update). Append-only like the log, it goes
+ * away only with its entry. Both columns are lz4-compressed where the server
+ * supports it (see the migration).
+ */
+export const auditSnapshot = pgTable("audit_snapshot", {
+  auditId: text("audit_id")
+    .primaryKey()
+    .references(() => auditLog.id, { onDelete: "cascade" }),
+  before: jsonb("before").$type<Record<string, unknown>>(),
+  after: jsonb("after").$type<Record<string, unknown>>(),
+})

@@ -57,7 +57,18 @@ export function useUpdateRole() {
   })
 }
 
-/** Fails with `ROLE_IN_USE` or `ROLE_DEFAULT`; see `apiErrorMessage`. */
+/** Only the space owner may rename the owner role (403 otherwise). */
+export function useRenameOwnerRole() {
+  const invalidate = useInvalidateRoles()
+
+  return useMutation({
+    mutationFn: async (input: { label: string }) =>
+      (await unwrap(api.api.spaces.roles.owner.$patch({ json: input }))).role,
+    onSuccess: () => invalidate(),
+  })
+}
+
+/** Fails with `ROLE_IN_USE`; see `apiErrorMessage`. */
 export function useDeleteRole() {
   const invalidate = useInvalidateRoles()
 

@@ -34,6 +34,7 @@ import type { Calendar } from "@/lib/calendar/types"
 import { useCan } from "@/lib/spaces/queries"
 import { toast } from "@/lib/toast"
 import { EASE_OUT_STRONG } from "@/lib/motion"
+import { useCommandIntent } from "@/components/search/search-provider"
 
 import { CalendarCreateForm } from "./calendar-create-form"
 import { CalendarGroup } from "./calendar-group"
@@ -83,6 +84,7 @@ export function CalendarList() {
   const { isCollapsed, toggle } = useCollapsedGroups()
 
   const [creating, setCreating] = useState(false)
+  useCommandIntent("new-calendar", () => setCreating(true))
   const [target, setTarget] = useState<Calendar | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Ids already deleted by me: the row leaves now, before the refetch.

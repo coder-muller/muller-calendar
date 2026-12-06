@@ -90,11 +90,15 @@ export async function repairActiveSpace(
     )
 }
 
-/** What a role key reads as for people: the stored label, "Dono" for the owner. */
+/**
+ * What a role key reads as for people: the stored label, or for the owner the
+ * space's own name for it ("Dono" until the space renames it).
+ */
 export function displayRoleLabel(
   key: string,
-  label: string | null | undefined
+  label: string | null | undefined,
+  ownerLabel?: string | null
 ) {
-  if (key === OWNER_ROLE) return OWNER_ROLE_LABEL
+  if (key === OWNER_ROLE) return ownerLabel?.trim() || OWNER_ROLE_LABEL
   return label?.trim() || key
 }

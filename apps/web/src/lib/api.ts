@@ -179,7 +179,7 @@ const API_MESSAGES: Record<string, string> = {
   NO_ACTIVE_SPACE: "Escolha um espaço para continuar.",
   ROLE_NOT_ASSIGNABLE: "Você não pode conceder este cargo.",
   ROLE_IN_USE: "Há membros ou convites usando este cargo. Troque-os antes.",
-  ROLE_DEFAULT: "Os cargos padrão não podem ser excluídos.",
+  ROLE_LABEL_TAKEN: "Já existe um cargo com este nome.",
   CANNOT_CHANGE_OWNER: "O dono do espaço não pode ser alterado.",
   CANNOT_REMOVE_SELF: "Para sair, use Sair do espaço.",
   INVALID_CODE: "Código inválido ou expirado. Peça um novo código.",
