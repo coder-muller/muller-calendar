@@ -7,6 +7,7 @@ import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
+import { writeRateLimit } from "./http/write-rate-limit"
 import { imageRoutes } from "./images/routes"
 import { publicInvitationRoutes } from "./spaces/public-invitation-routes"
 import { spacesRoutes } from "./spaces/routes"
@@ -21,6 +22,8 @@ const noStore = createMiddleware(async (c, next) => {
   c.header("Cache-Control", "no-store")
   await next()
 })
+
+const writeLimit = writeRateLimit()
 
 /**
  * One chained expression so `AppType` carries every route's request and
@@ -73,6 +76,9 @@ export const app = new Hono()
       200
     )
   })
+  // Per-user cap on writes; better-auth's limiter only covers /api/auth/*.
+  .use("/spaces/*", writeLimit)
+  .use("/account/*", writeLimit)
   .route("/spaces", spacesRoutes)
   .route("/account", accountRoutes)
   .route("/images", imageRoutes)
