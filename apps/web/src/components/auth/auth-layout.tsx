@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from "react"
 import { useRouterState } from "@tanstack/react-router"
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion } from "motion/react"
 
 import { LogoMark } from "@/components/logo"
 import { cn } from "@workspace/ui/lib/utils"
@@ -21,6 +21,11 @@ import {
   AnimatedHeight,
   StepTransition,
 } from "@/components/auth/step-transition"
+
+// The entrance is CSS (auth-motion), so Motion only drives step changes and
+// its features can arrive after first paint instead of blocking sign-in.
+const loadAnimationFeatures = () =>
+  import("@/lib/motion-features").then((module) => module.default)
 
 /** One flow per auth route. The routes themselves only guard and validate. */
 const FLOWS: Partial<Record<string, ComponentType>> = {
@@ -96,7 +101,7 @@ export function AuthLayout() {
 
   return (
     <AuthShell>
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={loadAnimationFeatures} strict>
         <AuthMarkContext value={setMark}>
           <AuthEnteringContext value={entering}>
             <div className="flex flex-col gap-5">

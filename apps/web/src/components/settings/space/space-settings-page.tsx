@@ -1,4 +1,4 @@
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion, domMax } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -53,7 +53,7 @@ export function SpaceSettingsPage() {
       (current.me.permissions.organization?.includes("update") ?? false))
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <PageContainer>
         <PageHeader
           title="Geral"

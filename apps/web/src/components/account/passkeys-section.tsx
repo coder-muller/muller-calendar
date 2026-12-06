@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import {
   AnimatePresence,
   LazyMotion,
-  domAnimation,
+  domMax,
   m,
   useReducedMotion,
 } from "motion/react"
@@ -124,7 +124,7 @@ export function PasskeysSection() {
             </Button>
           </div>
         ) : count > 0 ? (
-          <LazyMotion features={domAnimation} strict>
+          <LazyMotion features={domMax} strict>
             <PasskeyList
               passkeys={passkeys.data}
               onRemove={(passkey) => {

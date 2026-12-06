@@ -1,11 +1,13 @@
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import { createMiddleware } from "hono/factory"
 
 import { accountRoutes } from "./account/routes"
 import { adminRoutes } from "./admin/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
 import { handleError } from "./http/errors"
+import { writeRateLimit } from "./http/write-rate-limit"
 import { imageRoutes } from "./images/routes"
 import { publicInvitationRoutes } from "./spaces/public-invitation-routes"
 import { spacesRoutes } from "./spaces/routes"
@@ -14,6 +16,17 @@ import { retryOnSlugConflict } from "./spaces/slug"
 /** Every body here is a few fields of JSON; 64 KB is far past honest use. */
 const MAX_BODY_BYTES = 64 * 1024
 const CREATE_SPACE_PATH = "/api/auth/organization/create"
+
+/** Personal data (profile, member emails and roles): browsers and proxies must not keep a copy. */
+const noStore = createMiddleware(async (c, next) => {
+  await next()
+  // After the handler, on the final response: a handler that returns a raw
+  // `new Response` would otherwise drop a header set beforehand. Only the
+  // headers change, so a streaming body is never recreated or buffered.
+  c.res.headers.set("Cache-Control", "no-store")
+})
+
+const writeLimit = writeRateLimit()
 
 /**
  * One chained expression so `AppType` carries every route's request and
@@ -33,7 +46,6 @@ export const app = new Hono()
     })
   )
   .get("/health", (c) => c.json({ status: "ok" }))
-  .get("/hello", (c) => c.json({ message: "Hello World" }))
   // better-auth owns everything under its basePath (/api/auth).
   .on(["GET", "POST"], "/auth/*", async (c) => {
     const handle = async () => {
@@ -55,6 +67,10 @@ export const app = new Hono()
     }
     return maskOtpStatus(c.req.path, await handle())
   })
+  .use("/me", noStore)
+  .use("/account/*", noStore)
+  .use("/spaces/*", noStore)
+  .use("/admin/*", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
@@ -65,6 +81,9 @@ export const app = new Hono()
       200
     )
   })
+  // Per-user cap on writes; better-auth's limiter only covers /api/auth/*.
+  .use("/spaces/*", writeLimit)
+  .use("/account/*", writeLimit)
   .route("/spaces", spacesRoutes)
   .route("/account", accountRoutes)
   .route("/images", imageRoutes)

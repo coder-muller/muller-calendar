@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { domMax, LazyMotion } from "motion/react"
 import { flushSync } from "react-dom"
 import {
   IconDownload,
@@ -216,7 +217,9 @@ export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
         className="gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
       >
         <SidebarMonth nav={nav} />
-        <CalendarList />
+        <LazyMotion features={domMax} strict>
+          <CalendarList />
+        </LazyMotion>
         {isMobile ? <ExportRow /> : null}
       </SidebarContent>
     </Sidebar>

@@ -197,6 +197,8 @@ const API_MESSAGES: Record<string, string> = {
   RANGE_TOO_LARGE: "O período pedido é longo demais.",
   INVALID_TIME: "Confira as datas e horários do evento.",
   EVENT_TOO_LONG: "O evento é longo demais.",
+  DURATION_TOO_LONG:
+    "A duração do evento precisa ser menor que o intervalo de repetição.",
   ALREADY_RESTORED: "Este evento já foi restaurado.",
   INVALID_LINK: "Use links começando com http:// ou https://.",
   TOO_MANY_LINKS: "Adicione no máximo 5 links.",

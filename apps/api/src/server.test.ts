@@ -2,10 +2,14 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { brotliCompressSync, gunzipSync, gzipSync } from "node:zlib"
+import { Hono, type Handler } from "hono"
 
-import { createServer } from "./server"
+import { compressJsonResponses, createServer } from "./server"
 
-const INDEX_HTML = '<!doctype html><div id="root"></div>'
+const BIG_JS = "console.log('compress me');".repeat(100)
+const BIG_HTML = `<!doctype html><div id="root">${"x".repeat(2000)}</div>`
+const INDEX_HTML = BIG_HTML
 
 const SECRET = "sentinel-5f0c9a1e-outside-web-dist"
 
@@ -18,7 +22,15 @@ beforeAll(async () => {
   dir = join(parent, "dist")
   await mkdir(join(dir, "assets"), { recursive: true })
   await writeFile(join(parent, "secret.txt"), SECRET)
-  await writeFile(join(dir, "index.html"), INDEX_HTML)
+  await writeFile(join(dir, "index.html"), BIG_HTML)
+  await writeFile(join(dir, "index.html.br"), brotliCompressSync(BIG_HTML))
+  await writeFile(join(dir, "index.html.gz"), gzipSync(BIG_HTML))
+  await writeFile(join(dir, "assets", "big-abc.js"), BIG_JS)
+  await writeFile(
+    join(dir, "assets", "big-abc.js.br"),
+    brotliCompressSync(BIG_JS)
+  )
+  await writeFile(join(dir, "assets", "big-abc.js.gz"), gzipSync(BIG_JS))
   await writeFile(join(dir, "assets", "app-abc123.js"), "console.log(1)")
   server = createServer({ webDist: dir })
 })
@@ -29,9 +41,9 @@ afterAll(async () => {
 
 describe("server with web build", () => {
   test("API routes still work", async () => {
-    const res = await server.request("/api/hello")
+    const res = await server.request("/api/health")
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ message: "Hello World" })
+    expect(await res.json()).toEqual({ status: "ok" })
   })
 
   test("unmatched /api path returns JSON 404", async () => {
@@ -158,5 +170,168 @@ describe("server without web build", () => {
   test("API works", async () => {
     const res = await apiOnly.request("/api/health")
     expect(res.status).toBe(200)
+  })
+})
+
+const get = (path: string, acceptEncoding?: string, method = "GET") =>
+  server.request(path, {
+    method,
+    headers: acceptEncoding ? { "Accept-Encoding": acceptEncoding } : {},
+  })
+
+describe("static precompression", () => {
+  test("serves brotli when accepted, with the original content type", async () => {
+    const res = await get("/assets/big-abc.js", "gzip, br")
+    expect(res.headers.get("content-encoding")).toBe("br")
+    expect(res.headers.get("vary")).toBe("Accept-Encoding")
+    expect(res.headers.get("content-type")).toContain("javascript")
+    expect(res.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable"
+    )
+    const body = Buffer.from(await res.arrayBuffer())
+    expect(res.headers.get("content-length")).toBe(String(body.length))
+    expect(body.equals(brotliCompressSync(BIG_JS))).toBe(true)
+  })
+
+  test("falls back to gzip, then identity", async () => {
+    const gz = await get("/assets/big-abc.js", "gzip")
+    expect(gz.headers.get("content-encoding")).toBe("gzip")
+    expect(gunzipSync(Buffer.from(await gz.arrayBuffer())).toString()).toBe(
+      BIG_JS
+    )
+  })
+
+  test.each([undefined, "identity", "deflate"])(
+    "serves identity for Accept-Encoding %s",
+    async (header) => {
+      const res = await get("/assets/big-abc.js", header)
+      expect(res.headers.get("content-encoding")).toBeNull()
+      expect(res.headers.get("vary")).toBe("Accept-Encoding")
+      expect(await res.text()).toBe(BIG_JS)
+    }
+  )
+
+  test("honours q-values and wildcards", async () => {
+    const refused = await get("/assets/big-abc.js", "br;q=0, gzip")
+    expect(refused.headers.get("content-encoding")).toBe("gzip")
+    const none = await get("/assets/big-abc.js", "br;q=0, gzip;q=0")
+    expect(none.headers.get("content-encoding")).toBeNull()
+    expect(await none.text()).toBe(BIG_JS)
+    const star = await get("/assets/big-abc.js", "*")
+    expect(star.headers.get("content-encoding")).toBe("br")
+    const preferGzip = await get("/assets/big-abc.js", "br;q=0.2, gzip;q=0.8")
+    expect(preferGzip.headers.get("content-encoding")).toBe("gzip")
+    const starRefused = await get("/assets/big-abc.js", "gzip;q=0, *;q=0")
+    expect(starRefused.headers.get("content-encoding")).toBeNull()
+  })
+
+  test.each(["/", "/some/client/route"])(
+    "%s is negotiated too",
+    async (path) => {
+      const res = await get(path, "br")
+      expect(res.headers.get("content-encoding")).toBe("br")
+      expect(res.headers.get("content-type")).toContain("text/html")
+      expect(res.headers.get("cache-control")).toBe("no-cache")
+      expect(res.headers.get("vary")).toBe("Accept-Encoding")
+    }
+  )
+
+  test("HEAD sends compressed headers without a body", async () => {
+    const res = await get("/assets/big-abc.js", "br", "HEAD")
+    expect(res.headers.get("content-encoding")).toBe("br")
+    expect(Number(res.headers.get("content-length"))).toBeGreaterThan(0)
+    expect(await res.text()).toBe("")
+  })
+
+  test("files without variants get no Vary", async () => {
+    const res = await get("/assets/app-abc123.js", "br")
+    expect(res.headers.get("content-encoding")).toBeNull()
+    expect(res.headers.get("vary")).toBeNull()
+  })
+})
+
+const api = createServer()
+const wrap = (path: string, handler: Handler) =>
+  new Hono().use("/api/*", compressJsonResponses).get(path, handler)
+const getApi = (path: string, acceptEncoding?: string) =>
+  api.request(path, {
+    headers: acceptEncoding ? { "Accept-Encoding": acceptEncoding } : {},
+  })
+
+describe("JSON compression", () => {
+  const big = { items: Array.from({ length: 200 }, (_, i) => `item-${i}`) }
+  test("compresses large JSON with brotli, then gzip", async () => {
+    const wrapped = wrap("/api/big", (c) => {
+      c.header("Set-Cookie", "a=1; Path=/")
+      c.header("Set-Cookie", "b=2; Path=/", { append: true })
+      c.header("Cache-Control", "no-store")
+      return c.json(big)
+    })
+    const br = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "br, gzip" },
+    })
+    expect(br.headers.get("content-encoding")).toBe("br")
+    expect(br.headers.get("vary")).toContain("Accept-Encoding")
+    expect(br.headers.get("cache-control")).toBe("no-store")
+    expect(br.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/"])
+    const raw = Buffer.from(await br.arrayBuffer())
+    expect(br.headers.get("content-length")).toBe(String(raw.length))
+    expect(raw.length).toBeLessThan(JSON.stringify(big).length)
+
+    const gz = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "gzip" },
+    })
+    expect(gz.headers.get("content-encoding")).toBe("gzip")
+    expect(
+      JSON.parse(gunzipSync(Buffer.from(await gz.arrayBuffer())).toString())
+    ).toEqual(big)
+
+    const identity = await wrapped.request("/api/big")
+    expect(identity.headers.get("content-encoding")).toBeNull()
+    expect(await identity.json()).toEqual(big)
+
+    const refused = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "br;q=0, gzip;q=0" },
+    })
+    expect(refused.headers.get("content-encoding")).toBeNull()
+
+    const head = await wrapped.request("/api/big", {
+      method: "HEAD",
+      headers: { "Accept-Encoding": "br" },
+    })
+    expect(head.headers.get("content-encoding")).toBeNull()
+  })
+
+  test("small JSON stays uncompressed", async () => {
+    const res = await getApi("/api/health", "br, gzip")
+    expect(res.headers.get("content-encoding")).toBeNull()
+    expect(await res.json()).toBeDefined()
+  })
+
+  test("event streams are never buffered or compressed", async () => {
+    let cancelled = false
+    const wrapped = wrap("/api/stream", () => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("data: hi\n\n"))
+        },
+        cancel() {
+          cancelled = true
+        },
+      })
+      return new Response(body, {
+        headers: { "Content-Type": "text/event-stream" },
+      })
+    })
+    const res = await wrapped.request("/api/stream", {
+      headers: { "Accept-Encoding": "br" },
+    })
+    expect(res.headers.get("content-encoding")).toBeNull()
+    expect(res.headers.get("content-type")).toBe("text/event-stream")
+    const reader = res.body!.getReader()
+    const first = await reader.read()
+    expect(new TextDecoder().decode(first.value)).toBe("data: hi\n\n")
+    await reader.cancel()
+    expect(cancelled).toBe(true)
   })
 })

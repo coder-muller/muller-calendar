@@ -23,6 +23,11 @@ const daily = (ends: RecurrenceRule["ends"]): RecurrenceRule => ({
   ends,
 })
 const at = (iso: string) => new Date(iso)
+const lasting = (ms: number) => ({
+  allDay: false,
+  startsAt: at("2026-03-02T12:00:00Z"),
+  endsAt: new Date(at("2026-03-02T12:00:00Z").getTime() + ms),
+})
 const master = {
   id: "s1",
   allDay: false,
@@ -205,6 +210,62 @@ describe("wire helpers", () => {
       recurrence: null,
       timeZone: null,
       recurrenceEndsAt: null,
+    })
+  })
+
+  test("series columns: an occurrence may not outlast the repeat", () => {
+    const day = 24 * 60 * 60 * 1000
+    const rule = daily({ kind: "never" })
+    expect(resolveSeriesColumns(lasting(day), rule, "UTC").ok).toBe(true)
+    expect(resolveSeriesColumns(lasting(day + 1), rule, "UTC")).toEqual({
+      ok: false,
+      reason: "DURATION_TOO_LONG",
+    })
+    // Not a series: any duration is fine.
+    expect(resolveSeriesColumns(lasting(300 * day), null, "UTC").ok).toBe(true)
+    // The check comes before the zone one.
+    expect(resolveSeriesColumns(lasting(2 * day), rule, undefined)).toEqual({
+      ok: false,
+      reason: "DURATION_TOO_LONG",
+    })
+  })
+
+  test("series columns: a legacy series keeps being editable as it is", () => {
+    const day = 24 * 60 * 60 * 1000
+    const rule = daily({ kind: "never" })
+    const legacy = { rule, durationMs: 3 * day }
+    // Same rule and duration as stored: allowed.
+    expect(resolveSeriesColumns(lasting(3 * day), rule, "UTC", legacy).ok).toBe(
+      true
+    )
+    // Same rule written again, not the same object.
+    expect(
+      resolveSeriesColumns(
+        lasting(3 * day),
+        daily({ kind: "never" }),
+        "UTC",
+        legacy
+      ).ok
+    ).toBe(true)
+    // A new duration or a new rule is checked again.
+    expect(resolveSeriesColumns(lasting(4 * day), rule, "UTC", legacy)).toEqual(
+      { ok: false, reason: "DURATION_TOO_LONG" }
+    )
+    expect(
+      resolveSeriesColumns(
+        lasting(3 * day),
+        { ...rule, interval: 2 },
+        "UTC",
+        legacy
+      )
+    ).toEqual({ ok: false, reason: "DURATION_TOO_LONG" })
+    // Other rules still apply, and a create (no previous) always checks.
+    expect(
+      resolveSeriesColumns(lasting(3 * day), rule, undefined, legacy)
+    ).toEqual({ ok: false, reason: "INVALID_TIME_ZONE" })
+    expect(resolveSeriesColumns(lasting(3 * day), rule, "UTC", null)).toEqual({
+      ok: false,
+      reason: "DURATION_TOO_LONG",
     })
   })
 })

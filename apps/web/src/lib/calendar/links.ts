@@ -18,6 +18,16 @@ function isHostOrSubdomain(host: string, domain: string) {
   return host === domain || host.endsWith(`.${domain}`)
 }
 
+/** Whether `url` is an absolute http(s) URL: the only kind ever opened. */
+export function isHttpUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url.trim())
+    return protocol === "http:" || protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase().replace(/^www\./, "")
@@ -28,6 +38,8 @@ function hostOf(url: string): string {
 
 /** What a link points at, judged by its parsed host only. */
 export function describeLink(url: string): LinkDescription {
+  // Never a meeting (nor anything worth opening) unless it is http(s).
+  if (!isHttpUrl(url)) return { kind: "link", label: url, host: "" }
   const host = hostOf(url)
 
   if (host === "meet.google.com") {

@@ -75,8 +75,15 @@ import {
   restoreActiveSpace,
 } from "./keep-active-space"
 import { checkUserImage } from "./image-url"
+import { checkUserName } from "./user-name"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
+import {
+  assertSignInAllowed,
+  isCredentialFailure,
+  recordSignInFailure,
+  SIGN_IN_PATH,
+} from "./sign-in-throttle"
 
 /** Routes that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELDS: Record<string, string> = {
@@ -99,6 +106,15 @@ async function recordAuditSafely(build: () => Promise<AuditInput>) {
   } catch (error) {
     console.error("[audit] could not record an entry", error)
   }
+}
+
+/** Name and image checks for any user write; each may hand back a normalized row. */
+function checkUserFields<T extends Record<string, unknown>>(user: T) {
+  const named = checkUserName(user)
+  const row = named ? { ...user, ...named.data } : user
+  const imaged = checkUserImage(row)
+  const data = imaged?.data ?? named?.data
+  return data ? { data: { ...row, ...data } } : undefined
 }
 
 function createAuth() {
@@ -132,7 +148,25 @@ function createAuth() {
       // Leaving goes through POST /api/spaces/leave, which also repairs the
       // active space of every session of the person.
       "/organization/leave",
+      // Read endpoints the app never calls: the member and invitation lists
+      // carry other people's emails, and the spaces routes already serve
+      // what the screens need behind their own permission checks.
+      "/organization/get-full-organization",
+      "/organization/get-organization",
+      "/organization/list-members",
+      "/organization/list-invitations",
+      "/organization/get-invitation",
+      "/organization/list-user-invitations",
+      "/organization/get-active-member",
+      "/organization/get-active-member-role",
+      "/organization/list-roles",
+      "/organization/get-role",
+      "/organization/has-permission",
+      "/organization/check-slug",
       // Teams are not enabled; closing them keeps the surface explicit.
+      "/organization/list-teams",
+      "/organization/list-team-members",
+      "/organization/list-user-teams",
       "/organization/create-team",
       "/organization/update-team",
       "/organization/remove-team",
@@ -161,6 +195,11 @@ function createAuth() {
     ],
 
     advanced: {
+      /**
+       * Session and user in one query (drizzle relational joins) instead of
+       * two per authenticated request.
+       */
+      database: { joins: true },
       /** Follows the public URL, so an https deployment is always Secure. */
       useSecureCookies: new URL(env.BETTER_AUTH_URL).protocol === "https:",
       /** The reverse proxy overwrites these with the client IP. */
@@ -258,6 +297,14 @@ function createAuth() {
           assertNotSetByClient(record, "image", "IMAGE_UPLOAD_ONLY")
         }
 
+        // Per-address cap on wrong passwords, ahead of the password check, on
+        // top of the per-IP rule: rotating IPs cannot guess at one account.
+        if (ctx.path === SIGN_IN_PATH) {
+          const email = record?.email
+          if (typeof email === "string") await assertSignInAllowed(email)
+          return undefined
+        }
+
         const field = NEW_PASSWORD_FIELDS[ctx.path]
         if (field) {
           const value = record?.[field]
@@ -336,6 +383,21 @@ function createAuth() {
        * (expired, too many attempts) would reveal that an account exists.
        */
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === SIGN_IN_PATH) {
+          // Unknown addresses fail the same way and count too.
+          const body: unknown = ctx.body
+          const email =
+            body && typeof body === "object" && "email" in body
+              ? body.email
+              : undefined
+          if (
+            typeof email === "string" &&
+            isCredentialFailure(ctx.context.returned)
+          ) {
+            await recordSignInFailure(email)
+          }
+          return
+        }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await restoreActiveSpace(ctx)
           return
@@ -368,8 +430,8 @@ function createAuth() {
       // (defense in depth: the hooks above already refuse client images; our
       // own drizzle writes of an uploaded photo never pass through here).
       user: {
-        create: { before: async (user) => checkUserImage(user) },
-        update: { before: async (user) => checkUserImage(user) },
+        create: { before: async (user) => checkUserFields(user) },
+        update: { before: async (user) => checkUserFields(user) },
       },
       session: {
         create: {
@@ -418,7 +480,7 @@ function createAuth() {
         origin: relyingParty(env.BETTER_AUTH_URL).origin,
         authenticatorSelection: {
           residentKey: "required",
-          userVerification: "preferred",
+          userVerification: "required",
         },
         registration: { requireSession: true },
       }),
@@ -678,7 +740,7 @@ function createAuth() {
          * cannot stop many IPs from mailing one address.
          */
         sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendWithinAddressLimit(email, () =>
+          await sendWithinAddressLimit(email, type, () =>
             sendOtpEmail({ email, otp, type })
           )
         },

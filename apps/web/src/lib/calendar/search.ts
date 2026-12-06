@@ -1,5 +1,3 @@
-import { z } from "zod"
-
 import {
   MAX_RANGE_DAYS,
   MAX_RANGE_WEEKS,
@@ -7,10 +5,25 @@ import {
   type CalendarView,
 } from "@/lib/calendar/dates"
 
-const viewSchema = z.enum(["day", "week", "month", "days", "weeks"])
-const dateSchema = z.string().refine((value) => parseDateKey(value) !== null)
-// TanStack may hand the value over as a number or as a numeric string.
-const countSchema = z.coerce.number().int()
+const VIEWS = ["day", "week", "month", "days", "weeks"] as const
+
+function parseView(value: unknown): CalendarView | null {
+  return VIEWS.find((view) => view === value) ?? null
+}
+
+/**
+ * TanStack may hand the value over as a number or as a numeric string. Like
+ * Zod's coercion, only finite whole numbers pass ("3", "03", " 3 ", "3e0").
+ */
+function parseCount(value: unknown): number | null {
+  const count =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : Number.NaN
+  return Number.isInteger(count) ? count : null
+}
 
 /**
  * Where the calendar is, kept in the URL so reload and back/forward keep the
@@ -42,26 +55,22 @@ export type CalendarSearch = {
 export function parseCalendarSearch(
   raw: Record<string, unknown>
 ): CalendarSearch {
-  const view = viewSchema.safeParse(raw.view)
-  const date = dateSchema.safeParse(raw.date)
+  const view = parseView(raw.view)
+  const date =
+    typeof raw.date === "string" && parseDateKey(raw.date) !== null
+      ? raw.date
+      : null
 
   let range: Pick<CalendarSearch, "view" | "count"> = {}
-  if (view.success) {
-    if (view.data === "days" || view.data === "weeks") {
-      const max = view.data === "days" ? MAX_RANGE_DAYS : MAX_RANGE_WEEKS
-      const value = raw.count
-      const count =
-        typeof value === "number" ||
-        (typeof value === "string" && value.trim() !== "")
-          ? countSchema.safeParse(value)
-          : null
-      if (count?.success && count.data >= 2 && count.data <= max) {
-        range = { view: view.data, count: count.data }
-      }
-    } else {
-      range = { view: view.data }
+  if (view === "days" || view === "weeks") {
+    const max = view === "days" ? MAX_RANGE_DAYS : MAX_RANGE_WEEKS
+    const count = parseCount(raw.count)
+    if (count !== null && count >= 2 && count <= max) {
+      range = { view, count }
     }
+  } else if (view) {
+    range = { view }
   }
 
-  return { ...range, ...(date.success ? { date: date.data } : {}) }
+  return { ...range, ...(date === null ? {} : { date }) }
 }
