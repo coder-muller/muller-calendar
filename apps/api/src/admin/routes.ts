@@ -33,8 +33,9 @@ const MAX_QUERY_LENGTH = 120
 const MAX_OFFSET = 10_000
 
 /**
- * Admins only, and to anyone else the area does not exist: 404, never 403,
- * so probing /api/admin tells nothing.
+ * Admins only. A signed-in non-admin gets 404, never 403, so probing
+ * /api/admin tells nothing; without a session it is the usual 401 of every
+ * custom route.
  */
 const requireAdmin = createMiddleware<SessionEnv>(async (c, next) => {
   if (c.var.user.role !== ADMIN_ROLE) {
@@ -305,11 +306,15 @@ export const adminRoutes = new Hono<SessionEnv>()
 
     await getDb().transaction(async (tx) => {
       const target = await loadTarget(tx, userId)
-      await tx
+      const lifted = await tx
         .update(users)
         .set({ banned: false, banReason: null, banExpires: null })
         .where(and(eq(users.id, userId), eq(users.banned, true)))
-      await recordAdminAudit(tx, { actor, action: "user.unban", target })
+        .returning({ id: users.id })
+      // A second click, or a ban better-auth already lifted, logs nothing.
+      if (lifted.length > 0) {
+        await recordAdminAudit(tx, { actor, action: "user.unban", target })
+      }
     })
 
     return c.json({ ok: true })
@@ -373,8 +378,15 @@ export const adminRoutes = new Hono<SessionEnv>()
 
     const keptSpaces = await db.transaction(async (tx) => {
       const locked = await loadTarget(tx, userId)
-      // Re-read under lock: a transfer to this user while the request ran
-      // would otherwise be deleted along with the account.
+      // Lock every membership of the person, not only the owned ones: a
+      // transfer to them locks their member row, so the two serialize and
+      // the owner check below sees a transfer that committed meanwhile
+      // instead of deleting a space's new owner along with the account.
+      await tx
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.userId, userId))
+        .for("update")
       const owned = await ownedMemberships(tx, userId, { lock: true })
       await assertNoSharedSpace(tx, userId)
       const ownedIds = new Set(owned.map((row) => row.organizationId))
