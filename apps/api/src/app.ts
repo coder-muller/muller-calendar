@@ -17,10 +17,13 @@ import { retryOnSlugConflict } from "./spaces/slug"
 const MAX_BODY_BYTES = 64 * 1024
 const CREATE_SPACE_PATH = "/api/auth/organization/create"
 
-/** Personal data: browsers and proxies must not keep a copy. */
+/** Personal data (profile, member emails and roles): browsers and proxies must not keep a copy. */
 const noStore = createMiddleware(async (c, next) => {
-  c.header("Cache-Control", "no-store")
   await next()
+  // After the handler, on the final response: a handler that returns a raw
+  // `new Response` would otherwise drop a header set beforehand. Only the
+  // headers change, so a streaming body is never recreated or buffered.
+  c.res.headers.set("Cache-Control", "no-store")
 })
 
 const writeLimit = writeRateLimit()
@@ -66,6 +69,8 @@ export const app = new Hono()
   })
   .use("/me", noStore)
   .use("/account/*", noStore)
+  .use("/spaces/*", noStore)
+  .use("/admin/*", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
