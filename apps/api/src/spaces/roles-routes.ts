@@ -40,6 +40,7 @@ import {
 } from "./context"
 import { OWNER_ROLE_LABEL } from "./shared"
 import { sanitizePermissions, roleParts } from "./permissions"
+import { snapshotCalendars } from "./role-audit"
 import { generateRoleKey, normalizeRoleLabel } from "./role-key"
 import {
   loadRoles,
@@ -573,7 +574,11 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         action: "role.update",
         target: { id: role.id, label: updated.label },
-        calendars: accessCalendars(changes),
+        // The snapshot holds every grant, so every one gates the entry.
+        calendars: [
+          ...accessCalendars(changes),
+          ...snapshotCalendars(role.id, before.data, afterData),
+        ],
         details: { changes },
         snapshot: snapshotDelta(
           roleSnapshotFrom(role, before.data),
@@ -666,6 +671,7 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         action: "role.delete",
         target: { id: role.id, label: role.label },
+        calendars: snapshotCalendars(role.id, access),
         snapshot: { before: roleSnapshotFrom(role, access) },
       })
     })
