@@ -179,6 +179,69 @@ async function lockSpace(
     .for("update")
 }
 
+/**
+ * Creates a calendar inside the caller's transaction: serializes creations in
+ * the space (the caps cannot be overshot), enforces both caps and audits it.
+ * The caller checks `canCreateCalendar` first and publishes after commit.
+ */
+export async function createCalendarWithCaps(
+  tx: Executor,
+  c: Parameters<typeof actorOf>[0],
+  input: {
+    organizationId: string
+    viewer: Viewer
+    body: z.infer<typeof createBody>
+  }
+) {
+  const { organizationId, viewer, body } = input
+  await lockSpace(tx, organizationId)
+  if (body.visibility === "private") {
+    // Per owner: one person cannot fill the space with private calendars.
+    const [owned] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(calendars)
+      .where(
+        and(
+          eq(calendars.organizationId, organizationId),
+          eq(calendars.visibility, "private"),
+          eq(calendars.ownerId, viewer.userId)
+        )
+      )
+    if ((owned?.count ?? 0) >= MAXIMUM_PRIVATE_CALENDARS_PER_USER) {
+      throw new ApiError(
+        409,
+        "PRIVATE_CALENDAR_LIMIT",
+        "Private calendar limit reached"
+      )
+    }
+  } else if (
+    // Shared only: counting private ones would leak that they exist.
+    (await countShared(tx, organizationId)) >= MAXIMUM_CALENDARS_PER_SPACE
+  ) {
+    throw new ApiError(409, "CALENDAR_LIMIT", "Calendar limit reached")
+  }
+
+  const [row] = await tx
+    .insert(calendars)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId,
+      name: body.name,
+      color: body.color,
+      visibility: body.visibility,
+      ownerId: body.visibility === "private" ? viewer.userId : null,
+      createdBy: viewer.userId,
+    })
+    .returning(calendarColumns)
+  if (!row) throw new Error("Calendar was not created")
+  await recordCalendarAudit(tx, c, {
+    action: "calendar.create",
+    organizationId,
+    calendar: row,
+  })
+  return { row, sharedCount: await countShared(tx, organizationId) }
+}
+
 export const calendarsRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const { organizationId } = c.var.space
@@ -237,55 +300,9 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
     }
 
-    const created = await getDb().transaction(async (tx) => {
-      // Serializes creations in one space so the caps cannot be overshot.
-      await lockSpace(tx, organizationId)
-      if (body.visibility === "private") {
-        // Per owner: one person cannot fill the space with private calendars.
-        const [owned] = await tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(calendars)
-          .where(
-            and(
-              eq(calendars.organizationId, organizationId),
-              eq(calendars.visibility, "private"),
-              eq(calendars.ownerId, viewer.userId)
-            )
-          )
-        if ((owned?.count ?? 0) >= MAXIMUM_PRIVATE_CALENDARS_PER_USER) {
-          throw new ApiError(
-            409,
-            "PRIVATE_CALENDAR_LIMIT",
-            "Private calendar limit reached"
-          )
-        }
-      } else if (
-        // Shared only: counting private ones would leak that they exist.
-        (await countShared(tx, organizationId)) >= MAXIMUM_CALENDARS_PER_SPACE
-      ) {
-        throw new ApiError(409, "CALENDAR_LIMIT", "Calendar limit reached")
-      }
-
-      const [row] = await tx
-        .insert(calendars)
-        .values({
-          id: crypto.randomUUID(),
-          organizationId,
-          name: body.name,
-          color: body.color,
-          visibility: body.visibility,
-          ownerId: body.visibility === "private" ? viewer.userId : null,
-          createdBy: viewer.userId,
-        })
-        .returning(calendarColumns)
-      if (!row) throw new Error("Calendar was not created")
-      await recordCalendarAudit(tx, c, {
-        action: "calendar.create",
-        organizationId,
-        calendar: row,
-      })
-      return { row, sharedCount: await countShared(tx, organizationId) }
-    })
+    const created = await getDb().transaction((tx) =>
+      createCalendarWithCaps(tx, c, { organizationId, viewer, body })
+    )
 
     void publishFromRequest(
       c,

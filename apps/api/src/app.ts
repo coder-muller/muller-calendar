@@ -1,9 +1,10 @@
-import { Hono } from "hono"
+import { Hono, type Context } from "hono"
 import { bodyLimit } from "hono/body-limit"
 
 import { accountRoutes } from "./account/routes"
 import { maskOtpStatus } from "./auth/mask-otp-status"
 import { auth } from "./auth/server"
+import { MAXIMUM_IMPORT_BODY_BYTES } from "./calendar/import/types"
 import { handleError } from "./http/errors"
 import { publicInvitationRoutes } from "./spaces/public-invitation-routes"
 import { spacesRoutes } from "./spaces/routes"
@@ -11,7 +12,23 @@ import { retryOnSlugConflict } from "./spaces/slug"
 
 /** Every body here is a few fields of JSON; 64 KB is far past honest use. */
 const MAX_BODY_BYTES = 64 * 1024
+/** The one route that takes a whole .ics file (see calendar/import). */
+const IMPORT_PATH = "/api/spaces/imports/ics"
 const CREATE_SPACE_PATH = "/api/auth/organization/create"
+
+const payloadTooLarge = (c: Context) =>
+  c.json(
+    { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
+    413
+  )
+const defaultBodyLimit = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: payloadTooLarge,
+})
+const importBodyLimit = bodyLimit({
+  maxSize: MAXIMUM_IMPORT_BODY_BYTES,
+  onError: payloadTooLarge,
+})
 
 /**
  * One chained expression so `AppType` carries every route's request and
@@ -20,15 +37,10 @@ const CREATE_SPACE_PATH = "/api/auth/organization/create"
 export const app = new Hono()
   .basePath("/api")
   .onError(handleError)
-  .use(
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) =>
-        c.json(
-          { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
-          413
-        ),
-    })
+  // Exact path match: only this route gets the large limit, nothing a
+  // caller can append to a URL reaches it.
+  .use((c, next) =>
+    (c.req.path === IMPORT_PATH ? importBodyLimit : defaultBodyLimit)(c, next)
   )
   .get("/health", (c) => c.json({ status: "ok" }))
   .get("/hello", (c) => c.json({ message: "Hello World" }))
