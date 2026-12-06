@@ -1,0 +1,40 @@
+import type { CalendarView } from "@/lib/calendar/dates"
+
+/**
+ * Something the palette asks a page to do once it is on screen: the page that
+ * owns the dialog or panel picks it up (see `useCommandIntent`), so nothing
+ * has to be lifted out of it.
+ */
+export type CommandIntent =
+  | "new-event"
+  | "new-calendar"
+  | "export"
+  | "toggle-sidebar"
+  | "invite-member"
+  | "new-role"
+  | "add-passkey"
+  | "create-space"
+
+export type SettingsPath =
+  | "/settings/space"
+  | "/settings/members"
+  | "/settings/roles"
+  | "/settings/audit"
+  | "/settings/account"
+  | "/settings/invitations"
+
+/** A sub-list the palette drills into. */
+export type CommandPage = "theme" | "space" | "sign-out"
+
+/** What running a command does; the provider carries it out. */
+export type CommandAction =
+  /** Goes to a settings page, optionally to one of its sections (`hash`). */
+  | { type: "navigate"; to: SettingsPath; hash?: string }
+  /** Goes to where `intent` lives (the calendar or a settings page), then asks for it. */
+  | { type: "intent"; intent: CommandIntent }
+  | { type: "view"; view: Extract<CalendarView, "day" | "week" | "month"> }
+  | { type: "today" }
+  | { type: "page"; page: CommandPage }
+  | { type: "theme"; theme: "light" | "dark" | "system" }
+  | { type: "space"; spaceId: string }
+  | { type: "sign-out" }
