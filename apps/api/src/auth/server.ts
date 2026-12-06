@@ -195,6 +195,11 @@ function createAuth() {
     ],
 
     advanced: {
+      /**
+       * Session and user in one query (drizzle relational joins) instead of
+       * two per authenticated request.
+       */
+      database: { joins: true },
       /** Follows the public URL, so an https deployment is always Secure. */
       useSecureCookies: new URL(env.BETTER_AUTH_URL).protocol === "https:",
       /** The reverse proxy overwrites these with the client IP. */
