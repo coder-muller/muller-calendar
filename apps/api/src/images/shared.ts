@@ -18,7 +18,13 @@ export function isUploadedImage(value: string | null | undefined): boolean {
 /** The seed of a logo built by `spaceLogoUrl`, or null for anything else. */
 export function diceSeedFromLogo(url: string | null | undefined) {
   if (!url) return null
-  const seed = new URL(url, "https://x.invalid").searchParams.get("seed")
+  let seed: string | null
+  try {
+    seed = new URL(url, "https://x.invalid").searchParams.get("seed")
+  } catch {
+    // A malformed value is just "not ours", never a server error.
+    return null
+  }
   if (!seed || !SPACE_LOGO_SEED_PATTERN.test(seed)) return null
   return spaceLogoUrl(seed) === url ? seed : null
 }

@@ -36,6 +36,7 @@ describe("diceSeedFromLogo", () => {
     spaceLogoUrl("short"),
     spaceLogoUrl("ABCDEFGH"),
     "not a url",
+    "http://[",
   ])("is null for %s", (value) => {
     expect(diceSeedFromLogo(value)).toBeNull()
   })
