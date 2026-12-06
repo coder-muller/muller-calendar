@@ -3,7 +3,7 @@ import { IconChevronRight, IconPlus, IconShieldPlus } from "@tabler/icons-react"
 import {
   AnimatePresence,
   LazyMotion,
-  domAnimation,
+  domMax,
   m,
   useReducedMotion,
 } from "motion/react"
@@ -130,7 +130,7 @@ export function RolesPage() {
       ) : loading || !data || !me ? (
         <RolesSkeleton />
       ) : (
-        <LazyMotion features={domAnimation} strict>
+        <LazyMotion features={domMax} strict>
           <div className="flex flex-col gap-4">
             <RoleList
               roles={list}
