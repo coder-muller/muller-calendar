@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { isHttpUrl } from "@/lib/calendar/links"
 import type { CalendarEvent } from "@/lib/calendar/types"
 
 /** How many opened results are kept. */
@@ -8,12 +9,16 @@ export const RECENTS_MAX = 4
 /** Just what a row needs to render and to navigate; dates as ISO instants. */
 export type RecentEvent = z.infer<typeof recentSchema>
 
+type ClearableStorage = Pick<Storage, "length" | "key" | "removeItem">
+
 type Store = Pick<Storage, "getItem" | "setItem">
 
 /** Per account and space: another one never sees these. */
 export function recentsKey(userId: string, spaceId: string) {
-  return `calendar:search-recents:${userId}:${spaceId}`
+  return `${RECENTS_PREFIX}${userId}:${spaceId}`
 }
+
+const RECENTS_PREFIX = "calendar:search-recents:"
 
 function browserStorage(): Store | null {
   try {
@@ -35,7 +40,8 @@ const recentSchema = z.object({
   start: isoInstant,
   end: isoInstant,
   allDay: z.boolean(),
-  links: z.array(z.string()),
+  // Storage can be edited by anything running on the page: only http(s) stays.
+  links: z.array(z.string()).transform((links) => links.filter(isHttpUrl)),
 })
 
 export function readRecents(
@@ -114,5 +120,20 @@ export function recentToEvent(recent: RecentEvent): CalendarEvent {
     canEdit: false,
     canDelete: false,
     series: null,
+  }
+}
+
+/** Forgets every account's and space's recents on this browser (sign-out). */
+export function clearAllRecents(storage?: ClearableStorage) {
+  try {
+    storage ??= window.localStorage
+    const keys: string[] = []
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index)
+      if (key?.startsWith(RECENTS_PREFIX)) keys.push(key)
+    }
+    for (const key of keys) storage.removeItem(key)
+  } catch {
+    // Storage blocked: there is nothing this tab can clear.
   }
 }
