@@ -131,11 +131,18 @@ export function useCommandIntent(
   }, [request, settle, intent, enabled, settleRequest])
 }
 
+let sectionToken = 0
+let sectionFrame = 0
+
 /** Brings a section of the page it just went to into view, once it exists. */
 function scrollToSection(id: string) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
   const deadline = performance.now() + SECTION_WAIT_MS
+  // A newer jump replaces the one still waiting, so it cannot fire later.
+  cancelAnimationFrame(sectionFrame)
+  const token = ++sectionToken
   function tick() {
+    if (token !== sectionToken) return
     const element = document.getElementById(id)
     if (element) {
       element.scrollIntoView({
@@ -144,9 +151,9 @@ function scrollToSection(id: string) {
       })
       return
     }
-    if (performance.now() < deadline) requestAnimationFrame(tick)
+    if (performance.now() < deadline) sectionFrame = requestAnimationFrame(tick)
   }
-  requestAnimationFrame(tick)
+  sectionFrame = requestAnimationFrame(tick)
 }
 
 /**
@@ -175,8 +182,9 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<RevealRequest | null>(null)
   const [intentRequest, setIntentRequest] = useState<IntentRequest | null>(null)
   const { setTheme } = useTheme()
-  const setActive = useSetActiveSpace()
-  const signOut = useSignOut()
+  // The mutation objects change identity with every state change; these don't.
+  const { mutateAsync: setActiveSpace } = useSetActiveSpace()
+  const { mutate: signOut } = useSignOut()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(true)
   const wasOpen = useRef(false)
@@ -264,9 +272,12 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     (action: CommandAction) => {
       // The palette drills into a sub-list itself and stays open.
       if (action.type === "page") return
-      // Only a theme change leaves you where you were; everything else goes
-      // somewhere, so focus is not given back to the header button.
-      restoreFocus.current = action.type === "theme"
+      // A theme change and the sidebar toggle leave you where you were;
+      // everything else goes somewhere, so focus is not given back to the
+      // header button.
+      restoreFocus.current =
+        action.type === "theme" ||
+        (action.type === "intent" && action.intent === "toggle-sidebar")
       setIsOpen(false)
 
       const location = router.state.location
@@ -304,7 +315,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           if (action.spaceId === spaceId) return
           void (async () => {
             try {
-              await setActive.mutateAsync({ spaceId: action.spaceId })
+              await setActiveSpace({ spaceId: action.spaceId })
               await router.navigate({ to: "/calendar" })
             } catch (error) {
               toast.error(
@@ -318,7 +329,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           return
         }
         case "sign-out": {
-          signOut.mutate(undefined, {
+          signOut(undefined, {
             onError: (error) =>
               toast.error(
                 apiErrorMessage(
@@ -358,11 +369,15 @@ export function SearchProvider({ children }: { children: ReactNode }) {
               return
             case "create-space":
               return
+            default: {
+              action.intent satisfies never
+              return
+            }
           }
         }
       }
     },
-    [router, setTheme, setActive, signOut, spaceId]
+    [router, setTheme, setActiveSpace, signOut, spaceId]
   )
 
   const settleIntent = useCallback((value: number) => {
