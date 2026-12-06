@@ -38,7 +38,7 @@ function Slider({
             data-slot="slider-thumb"
             getAriaLabel={ariaLabel ? () => ariaLabel : undefined}
             getAriaValueText={ariaValueText ? () => ariaValueText : undefined}
-            className="block size-4 rounded-full border border-primary bg-background shadow-xs transition-[scale,box-shadow] duration-150 ease-out outline-none after:absolute after:-inset-3 focus-visible:ring-3 focus-visible:ring-ring/50 data-dragging:scale-110"
+            className="block size-4 rounded-full border border-primary bg-background shadow-xs ease-out outline-none after:absolute after:-inset-3 focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:transition-[scale,box-shadow] motion-safe:duration-150 motion-safe:data-dragging:scale-110"
           />
         </SliderPrimitive.Track>
       </SliderPrimitive.Control>
