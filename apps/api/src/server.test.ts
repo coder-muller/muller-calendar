@@ -41,9 +41,9 @@ afterAll(async () => {
 
 describe("server with web build", () => {
   test("API routes still work", async () => {
-    const res = await server.request("/api/hello")
+    const res = await server.request("/api/health")
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ message: "Hello World" })
+    expect(await res.json()).toEqual({ status: "ok" })
   })
 
   test("unmatched /api path returns JSON 404", async () => {

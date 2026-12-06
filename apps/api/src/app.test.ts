@@ -9,10 +9,9 @@ describe("api", () => {
     expect(await res.json()).toEqual({ status: "ok" })
   })
 
-  test("GET /api/hello", async () => {
+  test("GET /api/hello is gone", async () => {
     const res = await app.request("/api/hello")
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ message: "Hello World" })
+    expect(res.status).toBe(404)
   })
 })
 
@@ -74,6 +73,16 @@ describe("session required", () => {
       })
     }
   )
+
+  test.each([
+    ["GET", "/api/me"],
+    ["GET", "/api/account/owned-spaces"],
+    ["DELETE", "/api/account"],
+  ])("%s %s is never cached, errors included", async (method, path) => {
+    const res = await app.request(path, { method })
+    expect(res.status).toBe(401)
+    expect(res.headers.get("Cache-Control")).toBe("no-store")
+  })
 })
 
 describe("auth mount", () => {

@@ -1,5 +1,6 @@
 import { Hono } from "hono"
 import { bodyLimit } from "hono/body-limit"
+import { createMiddleware } from "hono/factory"
 
 import { accountRoutes } from "./account/routes"
 import { adminRoutes } from "./admin/routes"
@@ -14,6 +15,12 @@ import { retryOnSlugConflict } from "./spaces/slug"
 /** Every body here is a few fields of JSON; 64 KB is far past honest use. */
 const MAX_BODY_BYTES = 64 * 1024
 const CREATE_SPACE_PATH = "/api/auth/organization/create"
+
+/** Personal data: browsers and proxies must not keep a copy. */
+const noStore = createMiddleware(async (c, next) => {
+  c.header("Cache-Control", "no-store")
+  await next()
+})
 
 /**
  * One chained expression so `AppType` carries every route's request and
@@ -33,7 +40,6 @@ export const app = new Hono()
     })
   )
   .get("/health", (c) => c.json({ status: "ok" }))
-  .get("/hello", (c) => c.json({ message: "Hello World" }))
   // better-auth owns everything under its basePath (/api/auth).
   .on(["GET", "POST"], "/auth/*", async (c) => {
     const handle = async () => {
@@ -55,6 +61,8 @@ export const app = new Hono()
     }
     return maskOtpStatus(c.req.path, await handle())
   })
+  .use("/me", noStore)
+  .use("/account/*", noStore)
   .get("/me", async (c) => {
     const result = await auth.api.getSession({ headers: c.req.raw.headers })
     if (!result) return c.json({ message: "Unauthorized" }, 401)
