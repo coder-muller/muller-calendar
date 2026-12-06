@@ -1,25 +1,25 @@
-import { useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
-import { IconDice5 } from "@tabler/icons-react"
 
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { FormError, TextField } from "@/components/auth/text-field"
-import { SpaceLogo } from "@/components/spaces/space-logo"
+import { ImageField } from "@/components/images/image-field"
+import { useLocalLogo } from "@/components/images/use-local-logo"
 import { apiErrorMessage } from "@/lib/api"
-import { randomSpaceLogo } from "@/lib/spaces/logo"
+import { LOGO_NOT_SENT } from "@/lib/spaces/logo"
 import { spaceNameSchema, SPACE_NAME_MAX } from "@/lib/spaces/schemas"
 import { useCreateSpace } from "@/lib/spaces/space-mutations"
+import { toast } from "@/lib/toast"
 
 const schema = z.object({ name: spaceNameSchema })
 
 /**
  * Name and logo of a new space. The logo starts as a random DiceBear
- * squircle (the default for every space) and "Sortear logo" draws another;
- * a custom URL is edited later in the space settings. On success the space
- * is already active: `onCreated` decides where to go next.
+ * squircle (the default for every space); the person can draw another or
+ * pick and crop a picture, which is sent right after the space is created.
+ * On success the space is already active: `onCreated` decides where to go.
  */
 export function CreateSpaceForm({
   onCreated,
@@ -34,7 +34,7 @@ export function CreateSpaceForm({
   autoFocus?: boolean
 }) {
   const create = useCreateSpace()
-  const [logo, setLogo] = useState(randomSpaceLogo)
+  const logo = useLocalLogo()
   const form = useForm<
     z.input<typeof schema>,
     unknown,
@@ -55,8 +55,14 @@ export function CreateSpaceForm({
   const name = useWatch({ control: form.control, name: "name" })
 
   async function onSubmit(values: z.output<typeof schema>) {
+    let logoSent: boolean
     try {
-      await create.mutateAsync({ name: values.name, logo })
+      const result = await create.mutateAsync({
+        name: values.name,
+        logo: logo.drawn,
+        logoBlob: logo.blob,
+      })
+      logoSent = result.logoSent
     } catch (error) {
       form.setError("root", {
         message: apiErrorMessage(
@@ -68,6 +74,7 @@ export function CreateSpaceForm({
     }
 
     await onCreated()
+    if (!logoSent) toast.warning(LOGO_NOT_SENT)
   }
 
   return (
@@ -76,37 +83,28 @@ export function CreateSpaceForm({
       noValidate
       className="flex flex-col gap-6"
     >
-      {/* Logo and name read as one object: the mark sits beside the field it
-          belongs to, and pressing it draws another (the dice says so). */}
-      <div className="flex items-start gap-3">
-        <button
-          type="button"
-          aria-label="Sortear outro logo"
+      <div className="flex flex-col gap-4">
+        <TextField
+          id="space-name"
+          label="Nome"
+          placeholder="Família Silva"
+          autoComplete="off"
+          maxLength={SPACE_NAME_MAX}
           disabled={isSubmitting}
-          onClick={() => setLogo(randomSpaceLogo())}
-          className="group/logo relative mt-5 shrink-0 rounded-[10px] transition-transform duration-150 ease-out-strong outline-none focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.96] disabled:opacity-60"
-        >
-          <SpaceLogo name={name || "Espaço"} logo={logo} size="lg" />
-          <span
-            aria-hidden
-            className="absolute -right-1.5 -bottom-1.5 flex size-5 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-xs transition-colors duration-150 group-hover/logo:text-foreground"
-          >
-            <IconDice5 className="size-3" />
-          </span>
-        </button>
-        <div className="min-w-0 flex-1">
-          <TextField
-            id="space-name"
-            label="Nome"
-            placeholder="Família Silva"
-            autoComplete="off"
-            maxLength={SPACE_NAME_MAX}
-            disabled={isSubmitting}
-            error={errors.name}
-            description="Toque no logo para sortear outro. Dá para mudar os dois depois."
-            {...form.register("name")}
-          />
-        </div>
+          error={errors.name}
+          description="Dá para mudar o nome e o logo depois."
+          {...form.register("name")}
+        />
+        <ImageField
+          disabled={isSubmitting}
+          quiet
+          kind="space"
+          name={name || "Espaço"}
+          value={logo.value}
+          ops={logo.ops}
+          description="Sorteamos um para você. Envie o seu, se preferir."
+          className="rounded-xl border p-3.5"
+        />
       </div>
 
       <div className="flex flex-col gap-3">

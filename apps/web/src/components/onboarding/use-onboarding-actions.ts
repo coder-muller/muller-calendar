@@ -6,6 +6,7 @@ import { unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
 import { queryKeys } from "@/lib/query-keys"
+import { uploadFirstLogo } from "@/lib/spaces/logo-api"
 import { makeSlug } from "@/lib/spaces/space-mutations"
 
 /**
@@ -35,9 +36,14 @@ export function useCreateFirstSpace() {
   const navigate = useNavigate()
   const refresh = useRefreshQueries()
   const createdId = useRef<string | null>(null)
+  const logoTried = useRef(false)
 
   const create = useMutation({
-    mutationFn: async (input: { name: string; logo: string }) => {
+    mutationFn: async (input: {
+      name: string
+      logo: string
+      logoBlob?: Blob | null
+    }) => {
       let spaceId = createdId.current
 
       if (spaceId === null) {
@@ -55,7 +61,15 @@ export function useCreateFirstSpace() {
       await unwrapAuth(
         authClient.organization.setActive({ organizationId: spaceId })
       )
-      return { id: spaceId }
+
+      // The picture the person chose goes up now that the space is active; if
+      // it fails the space keeps its drawn logo and the caller says so.
+      let logoSent = true
+      if (input.logoBlob && !logoTried.current) {
+        logoTried.current = true
+        logoSent = await uploadFirstLogo(input.logoBlob, spaceId)
+      }
+      return { id: spaceId, logoSent }
     },
     onSuccess: async () => {
       invalidateSession()

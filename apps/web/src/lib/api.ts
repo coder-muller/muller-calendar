@@ -207,6 +207,18 @@ const API_MESSAGES: Record<string, string> = {
   TOO_MANY_EXCEPTIONS:
     "Esta série já tem exceções demais. Exclua os eventos seguintes ou a série toda.",
   INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
+  IMAGE_TYPE: "Envie uma imagem JPEG, PNG ou WebP.",
+  IMAGE_TOO_LARGE: "A imagem ficou maior que 1 MB. Tente outra foto.",
+  IMAGE_INVALID: "Não foi possível ler esta imagem. Tente outra.",
+  IMAGE_NOT_FOUND: "O envio não chegou. Tente de novo.",
+  IMAGE_STORAGE_FAILED:
+    "Não foi possível guardar a imagem agora. Tente de novo.",
+  IMAGE_RATE_LIMITED:
+    "Muitos envios seguidos. Tente de novo em alguns minutos.",
+  IMAGE_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
+  LOGO_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
+  INVALID_IMAGE: "Não foi possível usar esta imagem. Tente outra.",
+  INVALID_LOGO: "Não foi possível usar este logo. Tente outro.",
   CANNOT_ACT_ON_ADMIN:
     "Contas de administradores não podem ser alteradas aqui.",
   USER_NOT_FOUND: "Esta conta não existe mais. Atualize a página.",
@@ -220,8 +232,6 @@ const AUTH_MESSAGES: Record<string, string> = {
   INVALID_PASSWORD: "A senha atual está incorreta.",
   PASSWORD_TOO_SHORT: "A nova senha é curta demais.",
   PASSWORD_TOO_WEAK: "A senha deve ter uma letra maiúscula e um número.",
-  INVALID_IMAGE: "Use um endereço de imagem que comece com https://.",
-  INVALID_LOGO: "Use um endereço de imagem que comece com https://.",
   INVALID_OTP: "Código inválido ou expirado. Peça um novo código.",
   USER_ALREADY_EXISTS: "Já existe uma conta com este e-mail.",
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Já existe uma conta com este e-mail.",

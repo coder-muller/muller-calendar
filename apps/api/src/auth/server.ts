@@ -43,7 +43,11 @@ import {
   OWNER_ROLE,
 } from "../spaces/shared"
 import { assignSlug } from "../spaces/slug"
-import { validateSpaceFields } from "../spaces/space-input"
+import {
+  assertNotSetByClient,
+  validateNewSpaceLogo,
+  validateSpaceFields,
+} from "../spaces/space-input"
 import {
   isStrongPassword,
   OTP_EXPIRES_IN_SECONDS,
@@ -243,6 +247,17 @@ function createAuth() {
               (body as Record<string, unknown>)
             : undefined
 
+        // Photos and logos only change through /api/account/photo and
+        // /api/spaces/logo, never a client-set URL.
+        // /sign-in/email-otp creates users too when sign-up is on.
+        if (
+          ctx.path === "/update-user" ||
+          ctx.path === "/sign-up/email" ||
+          ctx.path === "/sign-in/email-otp"
+        ) {
+          assertNotSetByClient(record, "image", "IMAGE_UPLOAD_ONLY")
+        }
+
         const field = NEW_PASSWORD_FIELDS[ctx.path]
         if (field) {
           const value = record?.[field]
@@ -257,6 +272,7 @@ function createAuth() {
 
         if (ctx.path === "/organization/create") {
           validateSpaceFields(record)
+          validateNewSpaceLogo(record?.logo)
           // The slug is plumbing nobody types: it is always generated here, so
           // the client can send any placeholder (the endpoint requires one).
           const name = typeof record?.name === "string" ? record.name : ""
@@ -309,6 +325,7 @@ function createAuth() {
               message: "The slug of a space cannot be changed",
             })
           }
+          assertNotSetByClient(fields, "logo", "LOGO_UPLOAD_ONLY")
           validateSpaceFields(fields)
         }
 
@@ -347,7 +364,9 @@ function createAuth() {
     },
 
     databaseHooks: {
-      // Every write of a user row, whatever route it came from.
+      // Every better-auth write of a user row, whatever route it came from
+      // (defense in depth: the hooks above already refuse client images; our
+      // own drizzle writes of an uploaded photo never pass through here).
       user: {
         create: { before: async (user) => checkUserImage(user) },
         update: { before: async (user) => checkUserImage(user) },

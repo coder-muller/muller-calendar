@@ -13,12 +13,14 @@ import {
   users,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
 import { loadRoles, roleRefOf } from "../spaces/roles"
 import { CONFIRMATION_ACTIONS } from "./confirmation-code"
 import { issueConfirmationCode } from "./confirmation-store"
+import { photoRoutes } from "./photo-routes"
 import {
   createPasskeyGrant,
   consumeConfirmation,
@@ -59,6 +61,7 @@ const passkeyGrantBody = withProof({})
 
 export const accountRoutes = new Hono<SessionEnv>()
   .use(requireSession)
+  .route("/photo", photoRoutes)
 
   .post("/confirmation-code", jsonBody(codeBody), async (c) => {
     const { action } = c.req.valid("json")
@@ -309,6 +312,15 @@ export const accountRoutes = new Hono<SessionEnv>()
       }
 
       await purgeUser(tx, userId)
+    })
+
+    // Rows are gone (the plan was validated and applied in full): their
+    // stored photo and the deleted spaces' logos go too, transferred ones stay.
+    await deleteOwnedImages({
+      userId,
+      spaceIds: plan.flatMap((item) =>
+        item.action === "delete" ? [item.spaceId] : []
+      ),
     })
 
     // The session row is gone; this only clears the cookie in the browser.

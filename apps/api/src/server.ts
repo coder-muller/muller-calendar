@@ -30,7 +30,13 @@ function fileResponse(
   return new Response(method === "HEAD" ? null : file, { headers })
 }
 
-export function createServer(options: { webDist?: string } = {}) {
+export function createServer(
+  options: {
+    webDist?: string
+    /** Where the browser PUTs uploads (R2); passed in so tests need no env. */
+    uploadOrigin?: string
+  } = {}
+) {
   const server = new Hono()
     .use(
       secureHeaders({
@@ -39,10 +45,15 @@ export function createServer(options: { webDist?: string } = {}) {
           scriptSrc: ["'self'"],
           // The theme provider injects a <style> element at runtime.
           styleSrc: ["'self'", "'unsafe-inline'"],
-          // Space logos and profile photos are user-chosen https URLs.
-          imgSrc: ["'self'", "data:", "https:"],
+          // https: covers legacy photo URLs, DiceBear and the R2 redirects;
+          // blob: is the local preview of a photo being cropped.
+          imgSrc: ["'self'", "data:", "blob:", "https:"],
           fontSrc: ["'self'"],
-          connectSrc: ["'self'"],
+          // Uploads go straight from the browser to R2.
+          connectSrc: [
+            "'self'",
+            ...(options.uploadOrigin ? [options.uploadOrigin] : []),
+          ],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           frameAncestors: ["'none'"],
