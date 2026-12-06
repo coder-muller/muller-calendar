@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { IconCheck, IconChevronRight, IconCopy } from "@tabler/icons-react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 import { Button } from "@workspace/ui/components/button"
@@ -16,13 +16,17 @@ function JsonBlock({
   value: Record<string, unknown>
 }) {
   const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const json = JSON.stringify(value, null, 2)
+
+  useEffect(() => () => clearTimeout(timer.current), [])
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(json)
       setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setCopied(false), 1600)
     } catch {
       toast.error("Não foi possível copiar.")
     }
@@ -48,7 +52,18 @@ function JsonBlock({
           {copied ? "Copiado" : "Copiar"}
         </Button>
       </div>
-      <pre className="m-0 max-h-72 overflow-auto rounded-md bg-background/60 p-2.5 font-mono text-xs leading-4.5 break-words whitespace-pre-wrap">
+      <span className="sr-only" aria-live="polite">
+        {copied ? "Copiado" : ""}
+      </span>
+      <pre
+        // A scrollable region must be keyboard-reachable.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        role="region"
+        aria-label={`Dados ${label.toLowerCase()}`}
+        className="m-0 max-h-72 overflow-auto rounded-md bg-background/60 p-2.5 font-mono text-xs leading-4.5 break-words whitespace-pre-wrap outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
         {json}
       </pre>
     </div>
