@@ -130,12 +130,18 @@ export async function deleteObjectsWithPrefix(prefix: string) {
     )
     if (keys.length > 0) {
       // oxlint-disable-next-line eslint/no-await-in-loop
-      await r2().send(
+      const result = await r2().send(
         new DeleteObjectsCommand({
           Bucket: r2Bucket(),
           Delete: { Objects: keys, Quiet: true },
         })
       )
+      // A batch can fail per key while the request succeeds.
+      if (result.Errors?.length) {
+        throw new Error(
+          `R2 kept ${result.Errors.length} object(s) under ${prefix}: ${result.Errors[0]?.Code ?? "unknown"}`
+        )
+      }
     }
     continuationToken = page.IsTruncated
       ? page.NextContinuationToken
