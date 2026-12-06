@@ -57,6 +57,7 @@ import {
   loadViewer,
   visibleTo,
 } from "./queries"
+import { collectTop, type TopSource } from "./top-items"
 import { matchCondition, pageResults, textMatches, type Ranked } from "./search"
 import {
   EVENT_DESCRIPTION_MAX,
@@ -79,6 +80,7 @@ import {
   type AppliedSeriesAction,
   eventColumns,
   isMaster,
+  type MasterRow,
   overrideStarts,
   requireScope,
   type EventRow,
@@ -580,31 +582,39 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         ),
       })
     }
-    // One budget for all series: past it the response is cut to the cap
-    // anyway, so expanding more only burns CPU and memory.
-    const budget = MAXIMUM_EVENTS_PER_QUERY * 2
+    // The earliest MAXIMUM_EVENTS_PER_QUERY of stored and expanded events
+    // win. Series come by master start, so once the cutoff (the start of the
+    // cap-th earliest item so far) is before everything a series could still
+    // produce, neither it nor any later series can enter the response.
+    // Nothing starts before its master, nor (by the duration cap and a day
+    // of zone margin) more than that before the window.
+    const earliestStart =
+      padded.startsAt.getTime() - (MAXIMUM_EVENT_DAYS + 1) * DAY_MS
+    const sources: TopSource<Item>[] = []
     for (const { event, calendar, authorName } of seriesRows) {
       if (!isMaster(event)) continue
-      if (items.length > budget) break
-      const exclude = new Set(overridden.get(event.id))
-      for (const date of event.exdates) exclude.add(date.getTime())
-      const author = authorOf(event, authorName)
-      for (const occurrence of expandSeries(
-        seriesInputOf(event),
-        { from: padded.startsAt, to: padded.endsAt },
-        { exclude, limit: budget + 1 - items.length }
-      )) {
-        items.push({
-          sortStart: occurrence.start.getTime(),
-          dto: toDto(
-            { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
-            author,
-            calendar,
-            viewer,
-            seriesDto(event, occurrence.occurrence, false)
-          ),
-        })
-      }
+      sources.push({
+        bound: Math.max(event.startsAt.getTime(), earliestStart),
+        expand: () => {
+          const exclude = new Set(overridden.get(event.id))
+          for (const date of event.exdates) exclude.add(date.getTime())
+          const author = authorOf(event, authorName)
+          return expandSeries(
+            seriesInputOf(event),
+            { from: padded.startsAt, to: padded.endsAt },
+            { exclude, limit: MAXIMUM_EVENTS_PER_QUERY }
+          ).map((occurrence) => ({
+            sortStart: occurrence.start.getTime(),
+            dto: toDto(
+              { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
+              author,
+              calendar,
+              viewer,
+              seriesDto(event, occurrence.occurrence, false)
+            ),
+          }))
+        },
+      })
     }
 
     const byStart = (a: Item, b: Item) =>
@@ -612,7 +622,12 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       (a.dto.id < b.dto.id ? -1 : a.dto.id > b.dto.id ? 1 : 0)
     // The cap applies to stored and expanded events; holidays (a handful per
     // window) come on top of it.
-    const capped = items.toSorted(byStart).slice(0, MAXIMUM_EVENTS_PER_QUERY)
+    const capped = collectTop(items, sources, {
+      limit: MAXIMUM_EVENTS_PER_QUERY,
+      compare: byStart,
+      startOf: (item) => item.sortStart,
+      beyond: (bound, cutoff) => bound > cutoff,
+    })
     const merged = [
       ...capped,
       ...holidays.map((holiday) => ({
@@ -695,6 +710,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             event: eventColumns,
             calendar: calendarColumns,
             authorName: users.name,
+            recurrenceEndsAt: events.recurrenceEndsAt,
           })
           .from(events)
           .innerJoin(calendars, eq(calendars.id, events.calendarId))
@@ -760,54 +776,6 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       }
     }
 
-    // Every occurrence is its own result: upcoming ones from now on, past
-    // ones back from now (the last `limit + 1` are the latest).
-    // Occurrences expanded so far, across series: one budget so that many
-    // dense series cannot add up to a huge amount of work. The series come
-    // most recently started first, so the likeliest ones are expanded first.
-    const expansionBudget = MAXIMUM_EVENTS_PER_QUERY * 2
-    let expanded = 0
-    for (const { event, calendar, authorName } of seriesRows) {
-      if (!isMaster(event)) continue
-      if (expanded > expansionBudget) break
-      const exclude = new Set(overridden.get(event.id))
-      for (const date of event.exdates) exclude.add(date.getTime())
-      const author = authorOf(event, authorName)
-      const input = seriesInputOf(event)
-      const dtoOf = (occurrence: ReturnType<typeof expandSeries>[number]) =>
-        rank(
-          toDto(
-            { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
-            author,
-            calendar,
-            viewer,
-            seriesDto(event, occurrence.occurrence, false)
-          ),
-          occurrence.start
-        )
-      for (const occurrence of expandSeries(
-        input,
-        { from: now, to: new Date(nowMs + horizonMs) },
-        { exclude, limit: limit + 1 }
-      )) {
-        upcoming.push(dtoOf(occurrence))
-        expanded++
-      }
-      const pastFrom = new Date(
-        Math.max(event.startsAt.getTime(), nowMs - horizonMs)
-      )
-      const ended = expandSeries(
-        input,
-        { from: pastFrom, to: now },
-        // Daily is the finest rule: at most one a day over the horizon.
-        { exclude, limit: SEARCH_SERIES_HORIZON_DAYS + 2 }
-      ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
-      expanded += ended.length
-      for (const occurrence of ended.slice(-(limit + 1))) {
-        past.push(dtoOf(occurrence))
-      }
-    }
-
     if (holidaysCalendar) {
       const holidays = holidayItems(holidaysCalendar, {
         startsAt: new Date(nowMs - 365 * DAY_MS),
@@ -822,10 +790,98 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       }
     }
 
-    const { items, hasMore } = pageResults(upcoming, past, limit)
+    // Every occurrence is its own result: upcoming ones from now on, past
+    // ones back from now (the last `limit + 1` are the latest).
+    const masterRows: {
+      event: MasterRow
+      calendar: (typeof seriesRows)[number]["calendar"]
+      authorName: string | null
+      recurrenceEndsAt: Date | null
+    }[] = []
+    for (const { event, ...rest } of seriesRows) {
+      if (isMaster(event)) masterRows.push({ event, ...rest })
+    }
+    const dtoOf = (
+      { event, calendar, authorName }: (typeof masterRows)[number],
+      occurrence: ReturnType<typeof expandSeries>[number]
+    ) =>
+      rank(
+        toDto(
+          { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
+          authorOf(event, authorName),
+          calendar,
+          viewer,
+          seriesDto(event, occurrence.occurrence, false)
+        ),
+        occurrence.start
+      )
+    const excludedOf = (event: MasterRow) => {
+      const exclude = new Set(overridden.get(event.id))
+      for (const date of event.exdates) exclude.add(date.getTime())
+      return exclude
+    }
+
+    // Upcoming is never budgeted: each series adds at most `limit + 1` and
+    // there are at most SEARCH_MAX_SERIES of them, and any of them may hold
+    // the next result.
+    for (const row of masterRows) {
+      for (const occurrence of expandSeries(
+        seriesInputOf(row.event),
+        { from: now, to: new Date(nowMs + horizonMs) },
+        { exclude: excludedOf(row.event), limit: limit + 1 }
+      )) {
+        upcoming.push(dtoOf(row, occurrence))
+      }
+    }
+
+    // Past results only fill what upcoming leaves of the page, plus one to
+    // tell `hasMore`. So only the latest `pastNeeded` past items matter; a
+    // series whose latest possible occurrence is before the current cutoff
+    // (the pastNeeded-th latest so far) cannot change them. Series are tried
+    // latest-ending first so the cutoff tightens quickly.
+    const pastNeeded = Math.max(0, limit + 1 - upcoming.length)
+    const pastSources: TopSource<Ranked<Dto>>[] = masterRows
+      .map((row) => ({
+        // Nothing past starts after now or after the series' last end.
+        bound: Math.min(
+          nowMs,
+          row.recurrenceEndsAt?.getTime() ?? Number.POSITIVE_INFINITY
+        ),
+        row,
+      }))
+      .toSorted((a, b) => b.bound - a.bound)
+      .map(({ bound, row }) => ({
+        bound,
+        expand: (cutoff) => {
+          const pastFrom = Math.max(
+            row.event.startsAt.getTime(),
+            nowMs - horizonMs,
+            // Occurrences starting before the cutoff cannot place.
+            cutoff ?? Number.NEGATIVE_INFINITY
+          )
+          const ended = expandSeries(
+            seriesInputOf(row.event),
+            { from: new Date(pastFrom), to: now },
+            // Daily is the finest rule: at most one a day over the horizon.
+            {
+              exclude: excludedOf(row.event),
+              limit: SEARCH_SERIES_HORIZON_DAYS + 2,
+            }
+          ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
+          return ended.slice(-(limit + 1)).map((o) => dtoOf(row, o))
+        },
+      }))
+    const pastItems = collectTop(past, pastSources, {
+      limit: pastNeeded,
+      compare: (a, b) =>
+        b.start - a.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      startOf: (ranked) => ranked.start,
+      beyond: (bound, cutoff) => bound < cutoff,
+    })
+
+    const { items, hasMore } = pageResults(upcoming, pastItems, limit)
     // Series past the cap were never expanded: there may be more.
-    const capped =
-      seriesRows.length >= SEARCH_MAX_SERIES || expanded > expansionBudget
+    const capped = seriesRows.length >= SEARCH_MAX_SERIES
     return c.json({ events: items, hasMore: hasMore || capped })
   })
 
