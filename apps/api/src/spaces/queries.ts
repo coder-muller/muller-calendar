@@ -4,7 +4,7 @@ import { getDb } from "../db"
 import { invitations, members } from "../db/schema"
 import { displayRoleLabel } from "./db"
 import { resolvePermissions, roleParts } from "./permissions"
-import type { StoredRole } from "./roles"
+import type { RoleSet, StoredRole } from "./roles"
 import type { RolePermissions } from "./shared"
 
 export async function findSpaceMember(
@@ -32,7 +32,10 @@ export async function findPendingInvitation(
       id: invitations.id,
       email: invitations.email,
       role: invitations.role,
+      status: invitations.status,
       expiresAt: invitations.expiresAt,
+      createdAt: invitations.createdAt,
+      inviterId: invitations.inviterId,
     })
     .from(invitations)
     .where(
@@ -48,14 +51,13 @@ export async function findPendingInvitation(
 }
 
 /** The label people read for a stored `role` value (one key, or several). */
-export function roleLabelFor(
-  role: string | null,
-  roles: ReadonlyMap<string, StoredRole>
-) {
+export function roleLabelFor(role: string | null, roles: RoleSet) {
   const keys = roleParts(role ?? "")
   if (keys.length === 0) return ""
   return keys
-    .map((key) => displayRoleLabel(key, roles.get(key)?.label))
+    .map((key) =>
+      displayRoleLabel(key, roles.get(key)?.label, roles.ownerLabel)
+    )
     .join(", ")
 }
 

@@ -18,7 +18,7 @@ export function SearchTrigger() {
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Pesquisar eventos"
+        aria-label="Pesquisar"
         aria-haspopup="dialog"
         onClick={open}
         className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"

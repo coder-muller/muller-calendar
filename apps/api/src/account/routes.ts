@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, like, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { actorOf, recordAudit } from "../audit/record"
+import { actorOf, recordAudit, snapshotOf } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import {
@@ -324,7 +324,12 @@ export const accountRoutes = new Hono<SessionEnv>()
       // owned ones were transferred or deleted above); the cascade below
       // would drop them without a trace.
       const remaining = await tx
-        .select({ organizationId: members.organizationId, role: members.role })
+        .select({
+          id: members.id,
+          organizationId: members.organizationId,
+          role: members.role,
+          createdAt: members.createdAt,
+        })
         .from(members)
         .where(eq(members.userId, userId))
       for (const membership of remaining) {
@@ -336,6 +341,7 @@ export const accountRoutes = new Hono<SessionEnv>()
           actor,
           action: "member.leave",
           details: { role: roleRefOf(membership.role, roles) },
+          snapshot: { before: snapshotOf({ ...membership, userId }) },
         })
       }
 

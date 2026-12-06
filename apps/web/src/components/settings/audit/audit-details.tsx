@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import type { WireAuditEntry } from "api/audit-shared"
 
+import { AuditData } from "@/components/settings/audit/audit-data"
 import { RiskMark } from "@/components/settings/audit/risk-mark"
 import {
   describeChanges,
@@ -127,6 +128,12 @@ export function EntryDetails({
             <RiskMark risk={entry.risk} />
           </Term>
         </dl>
+        {entry.hasData ? (
+          <>
+            <hr className="m-0 border-t border-border/60" />
+            <AuditData entryId={entry.id} />
+          </>
+        ) : null}
       </div>
     </div>
   )

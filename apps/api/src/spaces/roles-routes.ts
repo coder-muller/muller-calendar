@@ -3,7 +3,7 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import type { AuditChange } from "../audit/shared"
-import { actorOf, recordAudit } from "../audit/record"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import {
@@ -25,6 +25,7 @@ import { isCalendarColor } from "../calendar/shared"
 import {
   calendars,
   invitations,
+  organizations,
   members,
   organizationRoles,
 } from "../db/schema"
@@ -40,11 +41,17 @@ import {
 import { OWNER_ROLE_LABEL } from "./shared"
 import { sanitizePermissions, roleParts } from "./permissions"
 import { generateRoleKey, normalizeRoleLabel } from "./role-key"
-import { loadRoles, permissionEntries, type StoredRole } from "./roles"
+import {
+  loadRoles,
+  permissionEntries,
+  roleSnapshot,
+  roleSnapshotFrom,
+  type RoleSet,
+  type StoredRole,
+} from "./roles"
 import {
   ALL_PERMISSIONS,
   canGrant,
-  DEFAULT_ROLE_KEYS,
   OWNER_ROLE,
   PERMISSION_CATALOG,
   PERMISSION_RESOURCES,
@@ -73,6 +80,8 @@ const calendarAccessField = z.object({
       message: `At most ${MAX_CALENDAR_ACCESS_KEYS} calendars`,
     }),
 })
+
+const ownerBody = z.object({ label: labelField })
 
 const createBody = z.object({
   label: labelField,
@@ -172,7 +181,6 @@ function summarize(
     label: role.label,
     permissions: role.permissions,
     isOwner: false,
-    isDefault: DEFAULT_ROLE_KEYS.includes(role.key),
     memberCount: memberCounts.get(role.key) ?? 0,
     calendarAccess: roleCalendarAccessOf(role, data, visibleIds),
     // The owner can hand out anything; others only what they hold, calendar
@@ -269,20 +277,31 @@ function requireAnyPermission(space: SpaceContext) {
   }
 }
 
-function assertLabelFree(
-  roles: ReadonlyMap<string, StoredRole>,
-  label: string,
-  ignoreKey?: string
-) {
+function assertLabelFree(roles: RoleSet, label: string, ignoreKey?: string) {
   const wanted = normalizeRoleLabel(label)
   const taken =
-    wanted === normalizeRoleLabel(OWNER_ROLE_LABEL) ||
+    (ignoreKey !== OWNER_ROLE &&
+      wanted === normalizeRoleLabel(roles.ownerLabel ?? OWNER_ROLE_LABEL)) ||
     [...roles.values()].some(
       (role) =>
         role.key !== ignoreKey && normalizeRoleLabel(role.label) === wanted
     )
   if (taken) {
     throw new ApiError(409, "ROLE_LABEL_TAKEN", "A role with this name exists")
+  }
+}
+
+function ownerEntry(label: string, memberCount: number) {
+  return {
+    id: null,
+    role: OWNER_ROLE,
+    label,
+    permissions: ALL_PERMISSIONS,
+    isOwner: true,
+    memberCount,
+    // Nobody receives the owner role except through the transfer flow.
+    assignable: false,
+    calendarAccess: { restricted: false, levels: {} },
   }
 }
 
@@ -297,22 +316,9 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       loadCalendarContext(space),
     ])
 
-    const owner = {
-      id: null,
-      role: OWNER_ROLE,
-      label: OWNER_ROLE_LABEL,
-      permissions: ALL_PERMISSIONS,
-      isOwner: true,
-      isDefault: true,
-      memberCount: counts.get(OWNER_ROLE) ?? 0,
-      // Nobody receives the owner role except through the transfer flow.
-      assignable: false,
-      calendarAccess: { restricted: false, levels: {} },
-    }
-
     return c.json({
       roles: [
-        owner,
+        ownerEntry(roles.ownerLabel, counts.get(OWNER_ROLE) ?? 0),
         ...[...roles.values()]
           .toSorted((a, b) => a.label.localeCompare(b.label, "pt-BR"))
           .map((role) => summarize(role, space, counts, calendarContext)),
@@ -412,6 +418,12 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       target: { id: created.id, label: created.label },
       calendars: accessCalendars(createdChanges),
       details: { changes: createdChanges },
+      snapshot: {
+        after: roleSnapshot(created, {
+          restricted: plan.restricted,
+          levels: plan.grants,
+        }),
+      },
     })
 
     void publishFromRequest(c, space.organizationId, [
@@ -428,6 +440,43 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         await loadCalendarContext(space)
       ),
     })
+  })
+
+  // Before "/:id": the owner has no stored role, only a name the space picks.
+  .patch("/owner", jsonBody(ownerBody), async (c) => {
+    const space = c.var.space
+    if (!space.isOwner) {
+      throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+    }
+
+    const { label } = c.req.valid("json")
+    const db = getDb()
+    const roles = await loadRoles(db, space.organizationId)
+    assertLabelFree(roles, label, OWNER_ROLE)
+
+    const before = roles.ownerLabel
+    // The default name is stored as null, so it keeps following the default.
+    const stored = label === OWNER_ROLE_LABEL ? null : label
+    await db.transaction(async (tx) => {
+      await tx
+        .update(organizations)
+        .set({ ownerRoleLabel: stored })
+        .where(eq(organizations.id, space.organizationId))
+      if (label !== before) {
+        await recordAudit(tx, {
+          organizationId: space.organizationId,
+          actor: actorOf(c),
+          action: "role.update",
+          target: { id: OWNER_ROLE, label },
+          details: { changes: [{ field: "label", from: before, to: label }] },
+          snapshot: snapshotDelta({ label: before }, { label }),
+        })
+      }
+    })
+
+    void publishFromRequest(c, space.organizationId, ["space"])
+    const counts = await countMembersByRole(space.organizationId)
+    return c.json({ role: ownerEntry(label, counts.get(OWNER_ROLE) ?? 0) })
   })
 
   .patch("/:id", jsonBody(updateBody), async (c) => {
@@ -505,15 +554,16 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     if (added.length > 0 || removed.length > 0) {
       changes.push({ field: "permissions", added, removed })
     }
+    // Read once, whole (not only what the caller sees): the snapshot must
+    // hold every grant to recreate the role.
+    const afterData = plan
+      ? await loadRoleCalendarData(getDb(), space.organizationId, [role.id])
+      : before.data
     if (plan) {
       const access = calendarAccessChange(
         before.visible,
         roleCalendarAccessOf(role, before.data, before.visibleIds),
-        roleCalendarAccessOf(
-          role,
-          await loadRoleCalendarData(getDb(), space.organizationId, [role.id]),
-          before.visibleIds
-        )
+        roleCalendarAccessOf(role, afterData, before.visibleIds)
       )
       if (access) changes.push(access)
     }
@@ -525,6 +575,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         target: { id: role.id, label: updated.label },
         calendars: accessCalendars(changes),
         details: { changes },
+        snapshot: snapshotDelta(
+          roleSnapshotFrom(role, before.data),
+          roleSnapshotFrom(updated, afterData)
+        ),
       })
     }
 
@@ -551,9 +605,6 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     )
     if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
 
-    if (DEFAULT_ROLE_KEYS.includes(role.key)) {
-      throw new ApiError(409, "ROLE_DEFAULT", "Default roles cannot be deleted")
-    }
     if (!space.isOwner) {
       assertCanGrant(space, role.permissions)
       await assertCanGrantCalendarAccess(getDb(), space, role.key)
@@ -603,6 +654,10 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         )
       }
 
+      // Read before the delete: the access rows cascade away with the role.
+      const access = await loadRoleCalendarData(tx, space.organizationId, [
+        role.id,
+      ])
       await tx
         .delete(organizationRoles)
         .where(eq(organizationRoles.id, role.id))
@@ -611,6 +666,7 @@ export const rolesRoutes = new Hono<SpaceEnv>()
         actor: actorOf(c),
         action: "role.delete",
         target: { id: role.id, label: role.label },
+        snapshot: { before: roleSnapshotFrom(role, access) },
       })
     })
 

@@ -2,7 +2,12 @@ import { and, eq } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { actorOf, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf,
+} from "../audit/record"
 import { getDb } from "../db"
 import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -110,8 +115,10 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
       }
 
       let target = existing
+      let deleted: Record<string, unknown> | null = null
+      let created: Record<string, unknown> | null = null
       if (!body.enabled) {
-        await tx
+        const [removed] = await tx
           .delete(calendars)
           .where(
             and(
@@ -119,6 +126,8 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
               eq(calendars.kind, "holidays")
             )
           )
+          .returning()
+        deleted = removed ?? null
       } else {
         // The unique index makes concurrent enables converge on one row.
         const [written] = await tx
@@ -138,14 +147,9 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
             targetWhere: eq(calendars.kind, "holidays"),
             set: { holidayCategories: body.categories },
           })
-          .returning({
-            id: calendars.id,
-            name: calendars.name,
-            visibility: calendars.visibility,
-            ownerId: calendars.ownerId,
-            holidayCategories: calendars.holidayCategories,
-          })
+          .returning()
         target = written
+        if (!existing && written) created = written
       }
 
       const from = {
@@ -170,6 +174,12 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
         target: { id: target.id, label: target.name },
         calendars: [target],
         details: { changes: [{ field: "holidays", from, to }] },
+        // Off or on from off, the whole calendar row; otherwise the delta.
+        snapshot: deleted
+          ? { before: snapshotOf(deleted) }
+          : created
+            ? { after: snapshotOf(created) }
+            : snapshotDelta(from, to),
       })
     })
 
