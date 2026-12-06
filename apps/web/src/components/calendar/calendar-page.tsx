@@ -12,6 +12,7 @@ import {
   useExportActions,
 } from "@/components/calendar/export/export-panel-context"
 import { ExportTrigger } from "@/components/calendar/export/export-trigger"
+import { CommandIntents } from "@/components/calendar/command-intents"
 import { SearchReveal } from "@/components/search/search-reveal"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
@@ -68,6 +69,7 @@ function CalendarLayout() {
       <ExportTrigger />
       <ExportPanel nav={nav} />
       <SearchReveal />
+      <CommandIntents newEvent={newEvent} />
     </>
   )
 }
