@@ -10,7 +10,8 @@
     "./audit-shared": "./src/audit/shared.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
     "./calendar-recurrence": "./src/calendar/recurrence.ts",
-    "./holidays": "./src/calendar/holidays.ts"
+    "./holidays": "./src/calendar/holidays.ts",
+    "./calendar-import": "./src/calendar/import/types.ts"
   },
   "scripts": {
     "dev": "NODE_ENV=development bun --env-file=../../.env --hot src/index.ts",
@@ -30,6 +31,7 @@
     "better-auth": "1.7.29",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
+    "ical.js": "^2.2.1",
     "postgres": "^3.4.9",
     "resend": "^6.41.0",
     "zod": "^4.6.7"

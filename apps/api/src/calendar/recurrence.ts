@@ -176,7 +176,7 @@ export function isValidTimeZone(tz: string): boolean {
  * Milliseconds to add to an instant to get its wall clock read as UTC
  * (so +3h for a zone three hours ahead). `null` is the floating zone.
  */
-function offsetAt(timeZone: string | null, instant: number): number {
+export function offsetAt(timeZone: string | null, instant: number): number {
   if (timeZone === null) return 0
   const info = zoneInfo(timeZone)
   // Intl formats BC years with an era; stay inside the supported years.
@@ -216,7 +216,7 @@ function offsetAt(timeZone: string | null, instant: number): number {
  * the clock jumps forward by the gap; inside an overlap the earlier of the
  * two instants wins.
  */
-function wallClockToInstant(timeZone: string | null, wallClock: number) {
+export function wallClockToInstant(timeZone: string | null, wallClock: number) {
   if (timeZone === null) return wallClock
   // The offsets a day either side bracket any transition near the clock.
   const before = offsetAt(timeZone, wallClock - DAY_MS)

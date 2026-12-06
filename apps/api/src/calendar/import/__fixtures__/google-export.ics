@@ -1,0 +1,547 @@
+BEGIN:VCALENDAR
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+VERSION:2.0
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Pessoal
+X-WR-TIMEZONE:America/Sao_Paulo
+BEGIN:VTIMEZONE
+TZID:America/Sao_Paulo
+X-LIC-LOCATION:America/Sao_Paulo
+BEGIN:STANDARD
+TZOFFSETFROM:-0300
+TZOFFSETTO:-0300
+TZNAME:GMT-3
+DTSTART:19700101T000000
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:single-tz@google.com
+DTSTART;TZID=America/Sao_Paulo:20260310T140000
+DTEND;TZID=America/Sao_Paulo:20260310T153000
+SUMMARY:Reunião de alinhamento ☕
+DESCRIPTION:<b>Pauta</b><br><ul><li>Item um</li><li>Item &amp; dois</li></u
+ l><a href="https://example.com/doc">documento</a> e <a href="https://examp
+ le.com/x">https://example.com/x</a>&nbsp;fim<br><br><br><br>-::~:~::~:~:~:
+ ~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-<br>Participe com o G
+ oogle Meet: https://meet.google.com/abc-defg-hij<br><br>Saiba mais sobre o
+  Meet em: https://support.google.com/a/users/answer/9282720<br>-::~:~::~:~
+ :~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-
+LOCATION:Sala 3\, Av. Paulista; São Paulo
+URL:https://example.com/agenda
+X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij
+COLOR:tomato
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Ana So
+ uza;X-NUM-GUESTS=0:mailto:ana@example.com
+ORGANIZER;CN=Guilherme:mailto:guilherme@example.com
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:This is an event reminder
+TRIGGER:-P0DT0H30M0S
+END:VALARM
+DTSTAMP:20261201T120000Z
+CREATED:20260102T100000Z
+LAST-MODIFIED:20260202T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:single-utc@google.com
+DTSTART:20260311T170000Z
+DTEND:20260311T180000Z
+SUMMARY:Revisão trimestral\, metas; números
+DESCRIPTION:Revisão trimestral\, números e metas; ver doc.\n\nEntrar: htt
+ ps://zoom.us/j/123456789?pwd=abc\n-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:
+ ~:~:~:~:~:~:~:~:~:~::~:~::-\nParticipe com o Google Meet: https://meet.goo
+ gle.com/xyz-wxyz-abc\n\nOu disque: ‪(BR) +55 11 4000-0000‬ PIN: ‪123
+  456 789‬#\nMais números de telefone: https://tel.meet/xyz-wxyz-abc?pin
+ =1234567890\n\nSaiba mais sobre o Meet em: https://support.google.com/a/us
+ ers/answer/9282720\n\nEsta seção não pode ser editada.\n-::~:~::~:~:~:~
+ :~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Ana So
+ uza;X-NUM-GUESTS=0:mailto:ana@example.com
+ORGANIZER;CN=Guilherme:mailto:guilherme@example.com
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:This is an event reminder
+TRIGGER:-P0DT0H30M0S
+END:VALARM
+DTSTAMP:20261201T120000Z
+CREATED:20260103T100000Z
+LAST-MODIFIED:20260203T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:single-floating@google.com
+DTSTART:20260312T090000
+DTEND:20260312T100000
+SUMMARY:Evento flutuante
+URL:ftp://example.com/arquivo
+DTSTAMP:20261201T120000Z
+CREATED:20260104T100000Z
+LAST-MODIFIED:20260204T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:single-allday@google.com
+DTSTART;VALUE=DATE:20260315
+DTEND;VALUE=DATE:20260316
+SUMMARY:Dia de folga 🌴
+DESCRIPTION:https://zoom.us/j/1\nhttps://zoom.us/j/2\nhttps://teams.microso
+ ft.com/l/meetup-join/abc\nhttps://whereby.com/sala\nhttps://acme.webex.com
+ /meet/ana\nhttps://zoom.us/j/6\nhttps://example.com/not-video
+TRANSP:TRANSPARENT
+DTSTAMP:20261201T120000Z
+CREATED:20260105T100000Z
+LAST-MODIFIED:20260205T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:multi-day@google.com
+DTSTART;VALUE=DATE:20260320
+DTEND;VALUE=DATE:20260324
+SUMMARY:Viagem a Curitiba
+DTSTAMP:20261201T120000Z
+CREATED:20260106T100000Z
+LAST-MODIFIED:20260206T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:zero-duration@google.com
+DTSTART;TZID=America/Sao_Paulo:20260325T100000
+DTEND;TZID=America/Sao_Paulo:20260325T100000
+SUMMARY:Lembrete sem duração
+DTSTAMP:20261201T120000Z
+CREATED:20260107T100000Z
+LAST-MODIFIED:20260207T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:cancelled-single@google.com
+DTSTART;TZID=America/Sao_Paulo:20260326T100000
+DTEND;TZID=America/Sao_Paulo:20260326T110000
+SUMMARY:Reunião cancelada
+STATUS:CANCELLED
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-mwf@google.com
+DTSTART;TZID=America/Sao_Paulo:20260302T100000
+DTEND;TZID=America/Sao_Paulo:20260302T110000
+RRULE:FREQ=WEEKLY;UNTIL=20260630T025959Z;BYDAY=MO,WE,FR
+SUMMARY:Treino
+DTSTAMP:20261201T120000Z
+CREATED:20260109T100000Z
+LAST-MODIFIED:20260209T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-biweekly@google.com
+DTSTART;TZID=America/Sao_Paulo:20260303T080000
+DTEND;TZID=America/Sao_Paulo:20260303T084500
+RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH
+SUMMARY:Quinzenal
+DTSTAMP:20261201T120000Z
+CREATED:20260101T100000Z
+LAST-MODIFIED:20260201T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:daily-count@google.com
+DTSTART;TZID=America/Sao_Paulo:20260401T070000
+DTEND;TZID=America/Sao_Paulo:20260401T071500
+RRULE:FREQ=DAILY;COUNT=10
+SUMMARY:Remédio
+DTSTAMP:20261201T120000Z
+CREATED:20260102T100000Z
+LAST-MODIFIED:20260202T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:monthly-day@google.com
+DTSTART;TZID=America/Sao_Paulo:20260131T120000
+DTEND;TZID=America/Sao_Paulo:20260131T130000
+RRULE:FREQ=MONTHLY
+SUMMARY:Fechamento do mês
+DTSTAMP:20261201T120000Z
+CREATED:20260103T100000Z
+LAST-MODIFIED:20260203T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:monthly-2tu@google.com
+DTSTART;TZID=America/Sao_Paulo:20260310T150000
+DTEND;TZID=America/Sao_Paulo:20260310T160000
+RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=2TU
+SUMMARY:Comitê
+DTSTAMP:20261201T120000Z
+CREATED:20260104T100000Z
+LAST-MODIFIED:20260204T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:monthly-last-fri@google.com
+DTSTART;TZID=America/Sao_Paulo:20260327T170000
+DTEND;TZID=America/Sao_Paulo:20260327T180000
+RRULE:FREQ=MONTHLY;BYDAY=-1FR
+SUMMARY:Happy hour
+DTSTAMP:20261201T120000Z
+CREATED:20260105T100000Z
+LAST-MODIFIED:20260205T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:yearly-birthday@google.com
+DTSTART;VALUE=DATE:20260417
+DTEND;VALUE=DATE:20260418
+RRULE:FREQ=YEARLY
+SUMMARY:Aniversário da Ana 🎂
+DTSTAMP:20261201T120000Z
+CREATED:20260106T100000Z
+LAST-MODIFIED:20260206T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-exdates@google.com
+DTSTART;TZID=America/Sao_Paulo:20260305T100000
+DTEND;TZID=America/Sao_Paulo:20260305T110000
+RRULE:FREQ=WEEKLY;BYDAY=TH
+EXDATE;TZID=America/Sao_Paulo:20260312T100000,20260326T100000
+EXDATE;TZID=America/Sao_Paulo:20260313T100000
+SUMMARY:Aula de inglês
+DTSTAMP:20261201T120000Z
+CREATED:20260107T100000Z
+LAST-MODIFIED:20260207T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:series-override@google.com
+RECURRENCE-ID;TZID=America/Sao_Paulo:20260309T090000
+DTSTART;TZID=America/Sao_Paulo:20260309T110000
+DTEND;TZID=America/Sao_Paulo:20260309T120000
+SUMMARY:Sync (adiada)
+DESCRIPTION:Adiada por conflito
+DTSTAMP:20261201T120000Z
+CREATED:20260108T100000Z
+LAST-MODIFIED:20260208T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:series-override@google.com
+DTSTART;TZID=America/Sao_Paulo:20260302T090000
+DTEND;TZID=America/Sao_Paulo:20260302T100000
+RRULE:FREQ=WEEKLY;COUNT=8;BYDAY=MO
+SUMMARY:Sync semanal
+DTSTAMP:20261201T120000Z
+CREATED:20260109T100000Z
+LAST-MODIFIED:20260209T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:series-override@google.com
+RECURRENCE-ID;TZID=America/Sao_Paulo:20260316T090000
+DTSTART;TZID=America/Sao_Paulo:20260316T090000
+DTEND;TZID=America/Sao_Paulo:20260316T100000
+SUMMARY:Sync semanal
+STATUS:CANCELLED
+DTSTAMP:20261201T120000Z
+CREATED:20260101T100000Z
+LAST-MODIFIED:20260201T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:lone-instance@google.com
+RECURRENCE-ID;TZID=America/Sao_Paulo:20260401T150000
+DTSTART;TZID=America/Sao_Paulo:20260401T160000
+DTEND;TZID=America/Sao_Paulo:20260401T170000
+SUMMARY:Instância de outra agenda
+DTSTAMP:20261201T120000Z
+CREATED:20260102T100000Z
+LAST-MODIFIED:20260202T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:unsupported-monthdays@google.com
+DTSTART;TZID=America/Sao_Paulo:20260401T090000
+DTEND;TZID=America/Sao_Paulo:20260401T100000
+RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15
+SUMMARY:Pagamentos
+DTSTAMP:20261201T120000Z
+CREATED:20260103T100000Z
+LAST-MODIFIED:20260203T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:unsupported-monthdays@google.com
+RECURRENCE-ID;TZID=America/Sao_Paulo:20260415T090000
+DTSTART;TZID=America/Sao_Paulo:20260415T140000
+DTEND;TZID=America/Sao_Paulo:20260415T150000
+SUMMARY:Pagamento (remarcado)
+DTSTAMP:20261201T120000Z
+CREATED:20260104T100000Z
+LAST-MODIFIED:20260204T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:unsupported-setpos@google.com
+DTSTART;TZID=America/Sao_Paulo:20260430T180000
+DTEND;TZID=America/Sao_Paulo:20260430T190000
+RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1
+SUMMARY:Último dia útil
+DTSTAMP:20261201T120000Z
+CREATED:20260105T100000Z
+LAST-MODIFIED:20260205T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:unsupported-hourly@google.com
+DTSTART;TZID=America/Sao_Paulo:20260501T080000
+DTEND;TZID=America/Sao_Paulo:20260501T080500
+RRULE:FREQ=HOURLY;COUNT=5
+SUMMARY:A cada hora
+DTSTAMP:20261201T120000Z
+CREATED:20260106T100000Z
+LAST-MODIFIED:20260206T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:dst-weekly@google.com
+DTSTART;TZID=America/New_York:20260302T090000
+DTEND;TZID=America/New_York:20260302T100000
+RRULE:FREQ=WEEKLY;COUNT=4;BYDAY=MO
+SUMMARY:Standup NY
+DTSTAMP:20261201T120000Z
+CREATED:20260107T100000Z
+LAST-MODIFIED:20260207T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:too-long@google.com
+DTSTART;VALUE=DATE:20260101
+DTEND;VALUE=DATE:20280101
+SUMMARY:Sabático
+DTSTAMP:20261201T120000Z
+CREATED:20260108T100000Z
+LAST-MODIFIED:20260208T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:long-title@google.com
+DTSTART;TZID=America/Sao_Paulo:20260502T100000
+DTEND;TZID=America/Sao_Paulo:20260502T110000
+SUMMARY:Título comprido ação Título comprido ação Título comprido a
+ ção Título comprido ação Título comprido ação Título comprido aç
+ ão Título comprido ação Título comprido ação Título comprido açã
+ o Título comprido ação Título comprido ação Título comprido açã
+DTSTAMP:20261201T120000Z
+CREATED:20260109T100000Z
+LAST-MODIFIED:20260209T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:long-description@google.com
+DTSTART;TZID=America/Sao_Paulo:20260503T100000
+DTEND;TZID=America/Sao_Paulo:20260503T110000
+SUMMARY:Descrição enorme
+DESCRIPTION:Parágrafo 1: descrição detalhada com acentuação descriçã
+ o detalhada com acentuação descrição detalhada com acentuação \nPar
+ ágrafo 2: descrição detalhada com acentuação descrição detalhada co
+ m acentuação descrição detalhada com acentuação \nParágrafo 3: desc
+ rição detalhada com acentuação descrição detalhada com acentuação 
+ descrição detalhada com acentuação \nParágrafo 4: descrição detalha
+ da com acentuação descrição detalhada com acentuação descrição det
+ alhada com acentuação \nParágrafo 5: descrição detalhada com acentua
+ ção descrição detalhada com acentuação descrição detalhada com ace
+ ntuação \nParágrafo 6: descrição detalhada com acentuação descriç
+ ão detalhada com acentuação descrição detalhada com acentuação \nPa
+ rágrafo 7: descrição detalhada com acentuação descrição detalhada c
+ om acentuação descrição detalhada com acentuação \nParágrafo 8: des
+ crição detalhada com acentuação descrição detalhada com acentuação
+  descrição detalhada com acentuação \nParágrafo 9: descrição detalh
+ ada com acentuação descrição detalhada com acentuação descrição de
+ talhada com acentuação \nParágrafo 10: descrição detalhada com acentu
+ ação descrição detalhada com acentuação descrição detalhada com ac
+ entuação \nParágrafo 11: descrição detalhada com acentuação descri
+ ção detalhada com acentuação descrição detalhada com acentuação \n
+ Parágrafo 12: descrição detalhada com acentuação descrição detalhad
+ a com acentuação descrição detalhada com acentuação \nParágrafo 13:
+  descrição detalhada com acentuação descrição detalhada com acentua
+ ção descrição detalhada com acentuação \nParágrafo 14: descrição 
+ detalhada com acentuação descrição detalhada com acentuação descriç
+ ão detalhada com acentuação \nParágrafo 15: descrição detalhada com 
+ acentuação descrição detalhada com acentuação descrição detalhada 
+ com acentuação \nParágrafo 16: descrição detalhada com acentuação d
+ escrição detalhada com acentuação descrição detalhada com acentuaç
+ ão \nParágrafo 17: descrição detalhada com acentuação descrição de
+ talhada com acentuação descrição detalhada com acentuação \nParágra
+ fo 18: descrição detalhada com acentuação descrição detalhada com ac
+ entuação descrição detalhada com acentuação \nParágrafo 19: descri
+ ção detalhada com acentuação descrição detalhada com acentuação de
+ scrição detalhada com acentuação \nParágrafo 20: descrição detalhad
+ a com acentuação descrição detalhada com acentuação descrição deta
+ lhada com acentuação \nParágrafo 21: descrição detalhada com acentua
+ ção descrição detalhada com acentuação descrição detalhada com ace
+ ntuação \nParágrafo 22: descrição detalhada com acentuação descriç
+ ão detalhada com acentuação descrição detalhada com acentuação \nPa
+ rágrafo 23: descrição detalhada com acentuação descrição detalhada 
+ com acentuação descrição detalhada com acentuação \nParágrafo 24: d
+ escrição detalhada com acentuação descrição detalhada com acentuaç
+ ão descrição detalhada com acentuação \nParágrafo 25: descrição de
+ talhada com acentuação descrição detalhada com acentuação descriçã
+ o detalhada com acentuação \nParágrafo 26: descrição detalhada com ac
+ entuação descrição detalhada com acentuação descrição detalhada co
+ m acentuação \nParágrafo 27: descrição detalhada com acentuação des
+ crição detalhada com acentuação descrição detalhada com acentuação
+  \nParágrafo 28: descrição detalhada com acentuação descrição detal
+ hada com acentuação descrição detalhada com acentuação \nParágrafo 
+ 29: descrição detalhada com acentuação descrição detalhada com acent
+ uação descrição detalhada com acentuação \nParágrafo 30: descriçã
+ o detalhada com acentuação descrição detalhada com acentuação descri
+ ção detalhada com acentuação \nParágrafo 31: descrição detalhada co
+ m acentuação descrição detalhada com acentuação descrição detalhad
+ a com acentuação \nParágrafo 32: descrição detalhada com acentuação
+  descrição detalhada com acentuação descrição detalhada com acentua
+ ção \nParágrafo 33: descrição detalhada com acentuação descrição 
+ detalhada com acentuação descrição detalhada com acentuação \nParág
+ rafo 34: descrição detalhada com acentuação descrição detalhada com 
+ acentuação descrição detalhada com acentuação \nParágrafo 35: descr
+ ição detalhada com acentuação descrição detalhada com acentuação d
+ escrição detalhada com acentuação \nParágrafo 36: descrição detalha
+ da com acentuação descrição detalhada com acentuação descrição det
+ alhada com acentuação \nParágrafo 37: descrição detalhada com acentua
+ ção descrição detalhada com acentuação descrição detalhada com ace
+ ntuação \nParágrafo 38: descrição detalhada com acentuação descriç
+ ão detalhada com acentuação descrição detalhada com acentuação \nPa
+ rágrafo 39: descrição detalhada com acentuação descrição detalhada 
+ com acentuação descrição detalhada com acentuação \nParágrafo 40: d
+ escrição detalhada com acentuação descrição detalhada com acentuaç
+ ão descrição detalhada com acentuação \nParágrafo 41: descrição de
+ talhada com acentuação descrição detalhada com acentuação descriçã
+ o detalhada com acentuação \nParágrafo 42: descrição detalhada com ac
+ entuação descrição detalhada com acentuação descrição detalhada co
+ m acentuação \nParágrafo 43: descrição detalhada com acentuação des
+ crição detalhada com acentuação descrição detalhada com acentuação
+  \nParágrafo 44: descrição detalhada com acentuação descrição detal
+ hada com acentuação descrição detalhada com acentuação \nParágrafo 
+ 45: descrição detalhada com acentuação descrição detalhada com acent
+ uação descrição detalhada com acentuação \nParágrafo
+DTSTAMP:20261201T120000Z
+CREATED:20260101T100000Z
+LAST-MODIFIED:20260201T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:no-summary@google.com
+DTSTART;TZID=America/Sao_Paulo:20260504T100000
+DTEND;TZID=America/Sao_Paulo:20260504T110000
+DTSTAMP:20261201T120000Z
+CREATED:20260102T100000Z
+LAST-MODIFIED:20260202T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:count-1000@google.com
+DTSTART;TZID=America/Sao_Paulo:20260601T100000
+DTEND;TZID=America/Sao_Paulo:20260601T103000
+RRULE:FREQ=DAILY;COUNT=1000
+SUMMARY:Diário sem fim
+DTSTAMP:20261201T120000Z
+CREATED:20260103T100000Z
+LAST-MODIFIED:20260203T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:allday-exdate@google.com
+DTSTART;VALUE=DATE:20260510
+DTEND;VALUE=DATE:20260511
+RRULE:FREQ=DAILY;COUNT=5
+EXDATE;VALUE=DATE:20260512
+SUMMARY:Retiro
+DTSTAMP:20261201T120000Z
+CREATED:20260104T100000Z
+LAST-MODIFIED:20260204T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:sunday-biweekly@google.com
+DTSTART;TZID=America/Sao_Paulo:20260301T100000
+DTEND;TZID=America/Sao_Paulo:20260301T110000
+RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,WE
+SUMMARY:Domingos alternados
+DTSTAMP:20261201T120000Z
+CREATED:20260105T100000Z
+LAST-MODIFIED:20260205T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-utc-start@google.com
+DTSTART:20260303T130000Z
+DTEND:20260303T140000Z
+RRULE:FREQ=WEEKLY;COUNT=3;BYDAY=TU
+SUMMARY:Série em UTC
+DTSTAMP:20261201T120000Z
+CREATED:20260106T100000Z
+LAST-MODIFIED:20260206T100000Z
+SEQUENCE:0
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+END:VCALENDAR
