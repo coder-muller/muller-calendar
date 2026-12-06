@@ -39,7 +39,13 @@ import {
   type SpaceEnv,
 } from "./context"
 import { OWNER_ROLE_LABEL } from "./shared"
-import { sanitizePermissions, roleParts } from "./permissions"
+import {
+  hasOwnerRole,
+  resolvePermissions,
+  roleParts,
+  sanitizePermissions,
+} from "./permissions"
+import type { Executor } from "./db"
 import { snapshotCalendars } from "./role-audit"
 import { generateRoleKey, normalizeRoleLabel } from "./role-key"
 import {
@@ -126,9 +132,9 @@ type CalendarContext = {
 }
 
 async function loadCalendarContext(
-  space: SpaceContext
+  space: SpaceContext,
+  db: Executor = getDb()
 ): Promise<CalendarContext> {
-  const db = getDb()
   const [actor, rows, data] = await Promise.all([
     loadCalendarAccess(db, space),
     db
@@ -290,6 +296,38 @@ function assertLabelFree(roles: RoleSet, label: string, ignoreKey?: string) {
   if (taken) {
     throw new ApiError(409, "ROLE_LABEL_TAKEN", "A role with this name exists")
   }
+}
+
+/**
+ * Locks the caller's membership row and judges them from what is stored now,
+ * with the roles as they are now. The route's earlier read may be stale: a
+ * role change or ownership transfer that committed since must not let this
+ * write go through on old privileges.
+ */
+async function lockCaller(tx: Executor, space: SpaceContext) {
+  const [caller] = await tx
+    .select({ role: members.role })
+    .from(members)
+    .where(
+      and(
+        eq(members.id, space.memberId),
+        eq(members.organizationId, space.organizationId)
+      )
+    )
+    .for("update")
+  if (!caller) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
+
+  const roles = await loadRoles(tx, space.organizationId)
+  const fresh: SpaceContext = {
+    ...space,
+    role: caller.role,
+    isOwner: hasOwnerRole(caller.role),
+    permissions: resolvePermissions(
+      caller.role,
+      new Map([...roles].map(([key, stored]) => [key, stored.permissions]))
+    ),
+  }
+  return { fresh, roles }
 }
 
 function ownerEntry(label: string, memberCount: number) {
@@ -485,107 +523,122 @@ export const rolesRoutes = new Hono<SpaceEnv>()
     requirePermission(space, { ac: ["update"] })
 
     const body = c.req.valid("json")
-    const roles = await loadRoles(getDb(), space.organizationId)
-    const role = [...roles.values()].find(
-      (item) => item.id === c.req.param("id")
-    )
-    if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
-
+    const roleId = c.req.param("id")
     const nextPermissions =
       body.permissions === undefined
         ? undefined
         : sanitizePermissions(body.permissions)
 
-    if (!space.isOwner) {
-      // Editing a role above you, or raising one past your own level, would
-      // be a way around the privilege rule.
-      assertCanGrant(space, role.permissions)
-      if (nextPermissions) assertCanGrant(space, nextPermissions)
-      // A role reaching calendars you cannot is above you too.
-      await assertCanGrantCalendarAccess(getDb(), space, role.key)
-    }
-    if (body.label !== undefined) assertLabelFree(roles, body.label, role.key)
+    // One transaction: the privilege checks, the access rows, the role row and
+    // the audit entry commit together or not at all, judged under a lock on
+    // the caller's membership and the role row.
+    const saved = await getDb().transaction(async (tx) => {
+      const { fresh, roles } = await lockCaller(tx, space)
+      requirePermission(fresh, { ac: ["update"] })
 
-    const before = await loadCalendarContext(space)
-    const plan = body.calendarAccess
-      ? planCalendarAccess({
-          actor: before.actor,
-          visible: before.visible,
-          next: body.calendarAccess,
-          currentlyRestricted: before.data.restrictedRoleIds.has(role.id),
-        })
-      : undefined
+      const [locked] = await tx
+        .select({ id: organizationRoles.id })
+        .from(organizationRoles)
+        .where(
+          and(
+            eq(organizationRoles.id, roleId),
+            eq(organizationRoles.organizationId, space.organizationId)
+          )
+        )
+        .for("update")
+      const role = locked
+        ? [...roles.values()].find((item) => item.id === roleId)
+        : undefined
+      if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
 
-    // Applied first: if it fails, permissions have not changed yet, so a
-    // restriction is never left un-applied next to new permissions.
-    if (plan) {
-      await getDb().transaction((tx) =>
-        applyCalendarAccess(tx, space.organizationId, role.id, plan)
-      )
-    }
+      if (!fresh.isOwner) {
+        // Editing a role above you, or raising one past your own level, would
+        // be a way around the privilege rule.
+        assertCanGrant(fresh, role.permissions)
+        if (nextPermissions) assertCanGrant(fresh, nextPermissions)
+        // A role reaching calendars you cannot is above you too.
+        await assertCanGrantCalendarAccess(tx, fresh, role.key)
+      }
+      if (body.label !== undefined) {
+        assertLabelFree(roles, body.label, role.key)
+      }
 
-    // The key is never sent: renaming it would orphan the members using it.
-    if (nextPermissions || body.label !== undefined) {
-      await auth.api.updateOrgRole({
-        headers: c.req.raw.headers,
-        body: {
-          roleId: role.id,
-          organizationId: space.organizationId,
-          data: {
-            ...(nextPermissions ? { permission: nextPermissions } : {}),
+      const before = await loadCalendarContext(fresh, tx)
+      const plan = body.calendarAccess
+        ? planCalendarAccess({
+            actor: before.actor,
+            visible: before.visible,
+            next: body.calendarAccess,
+            currentlyRestricted: before.data.restrictedRoleIds.has(role.id),
+          })
+        : undefined
+      if (plan) {
+        await applyCalendarAccess(tx, space.organizationId, role.id, plan)
+      }
+
+      // The key is never sent: renaming it would orphan the members using it.
+      // This is the row better-auth's update-role writes, kept in the
+      // transaction instead of a separate call.
+      if (nextPermissions || body.label !== undefined) {
+        await tx
+          .update(organizationRoles)
+          .set({
+            ...(nextPermissions
+              ? { permission: JSON.stringify(nextPermissions) }
+              : {}),
             ...(body.label === undefined ? {} : { label: body.label }),
-          },
-        },
-      })
-    }
+            updatedAt: new Date(),
+          })
+          .where(eq(organizationRoles.id, role.id))
+      }
 
-    const updated = (await loadRoles(getDb(), space.organizationId)).get(
-      role.key
-    )
-    if (!updated) throw new Error("Role disappeared after update")
+      const updated = (await loadRoles(tx, space.organizationId)).get(role.key)
+      if (!updated) throw new Error("Role disappeared after update")
 
-    const changes: AuditChange[] = []
-    if (updated.label !== role.label) {
-      changes.push({ field: "label", from: role.label, to: updated.label })
-    }
-    const wasGranted = permissionEntries(role.permissions)
-    const nowGranted = permissionEntries(updated.permissions)
-    const added = nowGranted.filter((entry) => !wasGranted.includes(entry))
-    const removed = wasGranted.filter((entry) => !nowGranted.includes(entry))
-    if (added.length > 0 || removed.length > 0) {
-      changes.push({ field: "permissions", added, removed })
-    }
-    // Read once, whole (not only what the caller sees): the snapshot must
-    // hold every grant to recreate the role.
-    const afterData = plan
-      ? await loadRoleCalendarData(getDb(), space.organizationId, [role.id])
-      : before.data
-    if (plan) {
-      const access = calendarAccessChange(
-        before.visible,
-        roleCalendarAccessOf(role, before.data, before.visibleIds),
-        roleCalendarAccessOf(role, afterData, before.visibleIds)
-      )
-      if (access) changes.push(access)
-    }
-    if (changes.length > 0) {
-      await recordAudit(getDb(), {
-        organizationId: space.organizationId,
-        actor: actorOf(c),
-        action: "role.update",
-        target: { id: role.id, label: updated.label },
-        // The snapshot holds every grant, so every one gates the entry.
-        calendars: [
-          ...accessCalendars(changes),
-          ...snapshotCalendars(role.id, before.data, afterData),
-        ],
-        details: { changes },
-        snapshot: snapshotDelta(
-          roleSnapshotFrom(role, before.data),
-          roleSnapshotFrom(updated, afterData)
-        ),
-      })
-    }
+      const changes: AuditChange[] = []
+      if (updated.label !== role.label) {
+        changes.push({ field: "label", from: role.label, to: updated.label })
+      }
+      const wasGranted = permissionEntries(role.permissions)
+      const nowGranted = permissionEntries(updated.permissions)
+      const added = nowGranted.filter((entry) => !wasGranted.includes(entry))
+      const removed = wasGranted.filter((entry) => !nowGranted.includes(entry))
+      if (added.length > 0 || removed.length > 0) {
+        changes.push({ field: "permissions", added, removed })
+      }
+      // Read once, whole (not only what the caller sees): the snapshot must
+      // hold every grant to recreate the role.
+      const afterData = plan
+        ? await loadRoleCalendarData(tx, space.organizationId, [role.id])
+        : before.data
+      if (plan) {
+        const access = calendarAccessChange(
+          before.visible,
+          roleCalendarAccessOf(role, before.data, before.visibleIds),
+          roleCalendarAccessOf(role, afterData, before.visibleIds)
+        )
+        if (access) changes.push(access)
+      }
+      if (changes.length > 0) {
+        await recordAudit(tx, {
+          organizationId: space.organizationId,
+          actor: actorOf(c),
+          action: "role.update",
+          target: { id: role.id, label: updated.label },
+          // The snapshot holds every grant, so every one gates the entry.
+          calendars: [
+            ...accessCalendars(changes),
+            ...snapshotCalendars(role.id, before.data, afterData),
+          ],
+          details: { changes },
+          snapshot: snapshotDelta(
+            roleSnapshotFrom(role, before.data),
+            roleSnapshotFrom(updated, afterData)
+          ),
+        })
+      }
+      return updated
+    })
 
     // Permissions decide canEdit/canDelete in calendars and events too.
     void publishFromRequest(c, space.organizationId, [
@@ -597,40 +650,41 @@ export const rolesRoutes = new Hono<SpaceEnv>()
       countMembersByRole(space.organizationId),
       loadCalendarContext(space),
     ])
-    return c.json({ role: summarize(updated, space, counts, calendarContext) })
+    return c.json({ role: summarize(saved, space, counts, calendarContext) })
   })
 
   .delete("/:id", async (c) => {
     const space = c.var.space
     requirePermission(space, { ac: ["delete"] })
 
-    const roles = await loadRoles(getDb(), space.organizationId)
-    const role = [...roles.values()].find(
-      (item) => item.id === c.req.param("id")
-    )
-    if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
+    // One transaction under row locks (the caller's membership, then the
+    // role): privileges are judged from stored state, the in-use count and the
+    // delete see the same state, and a member being moved to this role (which
+    // takes a shared lock on the role row) either commits first or waits.
+    const roleId = c.req.param("id")
+    await getDb().transaction(async (tx) => {
+      const { fresh, roles } = await lockCaller(tx, space)
+      requirePermission(fresh, { ac: ["delete"] })
 
-    if (!space.isOwner) {
-      assertCanGrant(space, role.permissions)
-      await assertCanGrantCalendarAccess(getDb(), space, role.key)
-    }
-
-    // One transaction under a row lock: the in-use count and the delete see
-    // the same state, and a member being moved to this role (which takes a
-    // shared lock on the role row) either commits first or waits.
-    const db = getDb()
-    await db.transaction(async (tx) => {
       const [locked] = await tx
         .select({ id: organizationRoles.id })
         .from(organizationRoles)
         .where(
           and(
-            eq(organizationRoles.id, role.id),
+            eq(organizationRoles.id, roleId),
             eq(organizationRoles.organizationId, space.organizationId)
           )
         )
         .for("update")
-      if (!locked) throw new ApiError(404, "NOT_FOUND", "Role not found")
+      const role = locked
+        ? [...roles.values()].find((item) => item.id === roleId)
+        : undefined
+      if (!role) throw new ApiError(404, "NOT_FOUND", "Role not found")
+
+      if (!fresh.isOwner) {
+        assertCanGrant(fresh, role.permissions)
+        await assertCanGrantCalendarAccess(tx, fresh, role.key)
+      }
 
       const [memberRows, pending] = await Promise.all([
         tx
