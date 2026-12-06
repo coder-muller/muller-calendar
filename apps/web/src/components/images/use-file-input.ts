@@ -50,10 +50,11 @@ export function useFileDrop(onFile: (file: File) => void, disabled = false) {
       setOver(true)
     },
     onDragOver: (event: React.DragEvent) => {
-      if (disabled || !hasFiles(event)) return
-      // Without this the browser refuses the drop and opens the file.
+      if (!hasFiles(event)) return
+      // Without this the browser refuses the drop and opens the file, even
+      // while busy: then it shows "not allowed" and the drop is ignored.
       event.preventDefault()
-      event.dataTransfer.dropEffect = "copy"
+      event.dataTransfer.dropEffect = disabled ? "none" : "copy"
     },
     onDragLeave: (event: React.DragEvent) => {
       if (disabled || !hasFiles(event)) return
@@ -61,10 +62,11 @@ export function useFileDrop(onFile: (file: File) => void, disabled = false) {
       if (depth.current === 0) setOver(false)
     },
     onDrop: (event: React.DragEvent) => {
-      if (disabled || !hasFiles(event)) return
+      if (!hasFiles(event)) return
       event.preventDefault()
       depth.current = 0
       setOver(false)
+      if (disabled) return
       const file = event.dataTransfer.files[0]
       if (file) onFile(file)
     },
