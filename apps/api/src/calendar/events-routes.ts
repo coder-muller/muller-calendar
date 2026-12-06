@@ -86,6 +86,8 @@ import {
   occurrenceKey,
   resolveSeriesColumns,
   SERIES_SCOPES,
+  SERIES_COLUMNS_MESSAGES,
+  type SeriesColumnsError,
   seriesDto,
   seriesInputOf,
   type SeriesDto,
@@ -461,12 +463,8 @@ async function recordEventUpdateAudit(
   })
 }
 
-function invalidTimeZone(): never {
-  throw new ApiError(
-    400,
-    "INVALID_TIME_ZONE",
-    "A timed series needs a time zone"
-  )
+function invalidSeries(reason: SeriesColumnsError): never {
+  throw new ApiError(400, reason, SERIES_COLUMNS_MESSAGES[reason])
 }
 
 export const eventsRoutes = new Hono<SpaceEnv>()
@@ -819,7 +817,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       body.recurrence ?? null,
       body.timeZone
     )
-    if (!columns.ok) return invalidTimeZone()
+    if (!columns.ok) return invalidSeries(columns.reason)
 
     // A calendar they cannot see is a 404; seeing it is not enough, adding
     // needs "write" there (a private one is only theirs).
@@ -967,7 +965,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         body.recurrence ?? null,
         body.timeZone
       )
-      if (!columns.ok) return invalidTimeZone()
+      if (!columns.ok) return invalidSeries(columns.reason)
       const [row] = await tx
         .update(events)
         .set({

@@ -153,3 +153,45 @@ export function searchTerms(query: string) {
 export const SEARCH_MAX_SERIES = 200
 /** How far from now a series' occurrences are searched, both ways. */
 export const SEARCH_SERIES_HORIZON_DAYS = 730
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/** The part of a recurrence rule that decides how often it repeats. */
+type RepeatShape = {
+  freq: "daily" | "weekly" | "monthly" | "yearly"
+  interval: number
+  byWeekday?: readonly number[]
+}
+
+/**
+ * The fewest days between two occurrences of a rule, whatever the start:
+ * months count as 28 days and years as 365. A weekly rule on several weekdays
+ * is as frequent as its closest pair (wrapping into the next period). The
+ * first occurrence is always kept even off the chosen weekdays, so its gap to
+ * the next one is not considered.
+ */
+export function minimumRepeatDays(rule: RepeatShape) {
+  if (rule.freq === "daily") return rule.interval
+  if (rule.freq === "monthly") return 28 * rule.interval
+  if (rule.freq === "yearly") return 365 * rule.interval
+  const days = [...new Set(rule.byWeekday ?? [])].toSorted((a, b) => a - b)
+  const first = days[0]
+  const last = days.at(-1)
+  if (first === undefined || last === undefined) return 7 * rule.interval
+  let smallest = 7 * rule.interval - (last - first)
+  for (let index = 1; index < days.length; index++) {
+    const gap = (days[index] ?? 0) - (days[index - 1] ?? 0)
+    if (gap < smallest) smallest = gap
+  }
+  return smallest
+}
+
+/**
+ * Whether one occurrence lasts longer than the gap to the next (Google
+ * Calendar's "duration must be shorter than how frequently it occurs"). Such
+ * a series would stack occurrences on top of each other, and with a duration
+ * of up to a year it would expand into hundreds of thousands of them.
+ */
+export function outlastsRepeat(rule: RepeatShape, durationMs: number) {
+  return durationMs > minimumRepeatDays(rule) * MS_PER_DAY
+}

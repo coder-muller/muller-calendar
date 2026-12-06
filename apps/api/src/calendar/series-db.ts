@@ -29,6 +29,7 @@ import {
   planScope,
   remainingRule,
   resolveSeriesColumns,
+  SERIES_COLUMNS_MESSAGES,
   sameSchedule,
   seriesDto,
   seriesInputOf,
@@ -469,7 +470,11 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
   const times = { allDay: values.allDay, ...moved }
   const columns = resolveSeriesColumns(times, rule, zone)
   if (!columns.ok) {
-    throw new ApiError(400, columns.reason, "A timed series needs a time zone")
+    throw new ApiError(
+      400,
+      columns.reason,
+      SERIES_COLUMNS_MESSAGES[columns.reason]
+    )
   }
 
   const keep =
@@ -541,7 +546,7 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
     throw new ApiError(
       400,
       newColumns.reason,
-      "A timed series needs a time zone"
+      SERIES_COLUMNS_MESSAGES[newColumns.reason]
     )
   }
 

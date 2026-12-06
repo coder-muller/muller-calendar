@@ -1,3 +1,4 @@
+import { outlastsRepeat } from "./shared"
 import {
   countBefore,
   dayBefore,
@@ -94,15 +95,24 @@ export type SeriesColumns = {
   recurrenceEndsAt: Date | null
 }
 
+export type SeriesColumnsError = "INVALID_TIME_ZONE" | "DURATION_TOO_LONG"
+
+/** Message of each way a series can be refused. */
+export const SERIES_COLUMNS_MESSAGES: Record<SeriesColumnsError, string> = {
+  INVALID_TIME_ZONE: "A timed series needs a time zone",
+  DURATION_TOO_LONG: "An event must be shorter than how often it repeats",
+}
+
 /**
  * The recurrence columns to store for an event: only timed series keep a
- * zone (all-day dates are floating), and it must name a real IANA zone.
+ * zone (all-day dates are floating), it must name a real IANA zone, and one
+ * occurrence must be no longer than the gap to the next.
  */
 export function resolveSeriesColumns(
   event: { allDay: boolean; startsAt: Date; endsAt: Date },
   rule: RecurrenceRule | null,
   timeZone: string | null | undefined
-): ({ ok: true } & SeriesColumns) | { ok: false; reason: "INVALID_TIME_ZONE" } {
+): ({ ok: true } & SeriesColumns) | { ok: false; reason: SeriesColumnsError } {
   if (rule === null) {
     return {
       ok: true,
@@ -110,6 +120,9 @@ export function resolveSeriesColumns(
       timeZone: null,
       recurrenceEndsAt: null,
     }
+  }
+  if (outlastsRepeat(rule, event.endsAt.getTime() - event.startsAt.getTime())) {
+    return { ok: false, reason: "DURATION_TOO_LONG" }
   }
   let zone: string | null = null
   if (!event.allDay) {
