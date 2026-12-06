@@ -53,6 +53,9 @@ export const queryKeys = {
   /** The audit log under one set of filters (an infinite list of pages). */
   auditLog: (spaceId: string | null, filters: AuditSearch) =>
     ["space", spaceId, "audit", filters] as const,
+  /** The data snapshot of one audit entry (immutable once written). */
+  auditSnapshot: (spaceId: string | null, entryId: string) =>
+    ["space", spaceId, "audit", "snapshot", entryId] as const,
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,
