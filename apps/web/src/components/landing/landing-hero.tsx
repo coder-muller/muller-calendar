@@ -12,7 +12,7 @@
  *                               grid, so nothing inside rises with it.
  *   670  events + now line .... as the window settles (~450ms after it starts):
  *                               events land as a wave in reading order, gaps
- *                               shrinking 52ms -> ~26ms (8px rise, scale .96);
+ *                               shrinking 52ms -> ~16ms (8px rise, scale .96);
  *                               the now line draws in (scaleX, from the left)
  *                               together with the first event.
  *
@@ -78,11 +78,7 @@ export function LandingHero() {
           {...enter(reduce, 0.15, 6)}
           className="mt-9 flex flex-wrap items-center justify-center gap-2"
         >
-          <StartButton
-            className="min-h-11"
-            nativeButton={false}
-            render={<Link to="/sign-in" />}
-          />
+          <StartButton className="min-h-11" />
           <Link
             to="/sign-in"
             className={cn(

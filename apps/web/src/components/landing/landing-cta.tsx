@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router"
 import { m, useReducedMotion } from "motion/react"
 
 import { StartButton } from "@/components/start-button"
@@ -29,11 +28,7 @@ export function LandingCta() {
         <p className="mt-4 max-w-[28rem] text-base text-pretty text-muted-foreground">
           Crie o espaço da sua equipe e convide quem faz parte dele.
         </p>
-        <StartButton
-          className="mt-8 min-h-11"
-          nativeButton={false}
-          render={<Link to="/sign-in" />}
-        />
+        <StartButton className="mt-8 min-h-11" />
       </m.div>
     </section>
   )
