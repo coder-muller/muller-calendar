@@ -7,7 +7,7 @@ import { siteName } from "@/lib/site"
 
 /** Min 44px tap area on touch; hover colour only where hover exists. */
 const footerLink = cn(
-  "-mx-2 inline-flex min-h-11 items-center rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9",
+  "-mx-2 inline-flex min-h-11 items-center rounded-md px-2 outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:text-foreground sm:min-h-9",
   "[@media(hover:hover)]:hover:text-foreground"
 )
 
@@ -22,7 +22,10 @@ export function LandingFooter() {
           </span>
           <span>© 2026 · Código aberto (MIT)</span>
         </div>
-        <nav aria-label="Rodapé" className="flex items-center gap-4">
+        <nav
+          aria-label="Rodapé"
+          className="flex flex-wrap items-center gap-x-4"
+        >
           <Link to="/sign-in" className={footerLink}>
             Entrar
           </Link>
