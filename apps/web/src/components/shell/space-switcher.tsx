@@ -19,6 +19,7 @@ import {
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { CreateSpaceDialog } from "@/components/shell/create-space-dialog"
+import { useCommandIntent } from "@/components/search/search-provider"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { useCurrentSpace, useMySpaces } from "@/lib/spaces/queries"
@@ -38,6 +39,7 @@ const ROW = "h-10 gap-2.5 rounded-lg px-2 text-sm max-md:min-h-11"
 export function SpaceSwitcher() {
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  useCommandIntent("create-space", () => setCreating(true))
   const navigate = useNavigate()
   const activeId = useActiveSpaceId()
   const current = useCurrentSpace()

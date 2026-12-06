@@ -20,6 +20,7 @@ import {
   memberCountLabel,
   summarizePermissions,
 } from "@/components/settings/roles/role-summary"
+import { useCommandIntent } from "@/components/search/search-provider"
 import { EmptyState } from "@/components/spaces/empty-state"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
@@ -63,6 +64,7 @@ export function RolesPage() {
     setOpened((count) => count + 1)
     setOpen(true)
   }
+  useCommandIntent("new-role", openCreate, canCreate)
 
   let target: EditorTarget | null = null
   if (selection?.kind === "create") target = { kind: "create" }

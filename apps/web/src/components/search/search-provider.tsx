@@ -12,17 +12,27 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
+import { toast } from "@/lib/toast"
+
 import {
   isDragActive,
   isOverlayOpen,
   isTyping,
 } from "@/components/calendar/use-calendar-shortcuts"
 import { rememberRecent, toRecent } from "@/components/search/recent-events"
+import type {
+  CommandAction,
+  CommandIntent,
+} from "@/components/search/command-types"
 import { SearchPalette } from "@/components/search/search-palette"
+import { useTheme } from "@/components/theme-provider"
+import { useSignOut } from "@/lib/account/mutations"
+import { apiErrorMessage } from "@/lib/api"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import { toDateKey } from "@/lib/calendar/dates"
 import { parseCalendarSearch } from "@/lib/calendar/search"
 import type { CalendarEvent } from "@/lib/calendar/types"
+import { useSetActiveSpace } from "@/lib/spaces/space-mutations"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** A result that was opened and is waiting to be shown on the calendar. */
@@ -30,6 +40,14 @@ export type RevealRequest = {
   seq: number
   event: CalendarEvent
   /** When it was made: one that nobody picked up for a while is dropped. */
+  at: number
+}
+
+/** A command that asked a page to do something, waiting for that page. */
+export type IntentRequest = {
+  seq: number
+  intent: CommandIntent
+  /** When it was made: one nobody picked up for a while is dropped. */
   at: number
 }
 
@@ -47,6 +65,17 @@ type RevealControls = {
   settle: (seq: number) => void
 }
 
+type IntentControls = {
+  request: IntentRequest | null
+  settle: (seq: number) => void
+}
+
+/** How long a page has to pick an intent up (it may have to load first). */
+const INTENT_STALE_MS = 5_000
+/** How long a section may take to show before the jump gives up. */
+const SECTION_WAIT_MS = 2_000
+
+const IntentContext = createContext<IntentControls | null>(null)
 const ControlsContext = createContext<SearchControls | null>(null)
 const RevealContext = createContext<RevealControls | null>(null)
 
@@ -61,6 +90,63 @@ export function useSearchPalette(): SearchControls {
 /** For the calendar page; `null` outside the signed-in shell. */
 export function useRevealRequest(): RevealControls | null {
   return useContext(RevealContext)
+}
+
+/**
+ * Runs `handler` once when the palette asks for `intent` (and `enabled`):
+ * the page that owns the dialog or panel calls this, so nothing is lifted out
+ * of it. Needs no memoized handler. A no-op outside the provider. With
+ * `settle` false the request stays for whoever mounts later (a drawer's
+ * content, say) and is dropped only when it goes stale.
+ */
+export function useCommandIntent(
+  intent: CommandIntent,
+  handler: () => void,
+  enabled = true,
+  settleRequest = true
+) {
+  const controls = useContext(IntentContext)
+  const latest = useRef(handler)
+  useEffect(() => {
+    latest.current = handler
+  })
+
+  const request = controls?.request ?? null
+  const settle = controls?.settle
+
+  useEffect(() => {
+    if (!request || !settle || request.intent !== intent) return undefined
+    const { seq, at } = request
+    if (Date.now() - at > INTENT_STALE_MS) {
+      settle(seq)
+      return undefined
+    }
+    if (!enabled) return undefined
+    // Next frame: the palette is gone and its focus handover has finished.
+    const frame = requestAnimationFrame(() => {
+      if (settleRequest) settle(seq)
+      latest.current()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [request, settle, intent, enabled, settleRequest])
+}
+
+/** Brings a section of the page it just went to into view, once it exists. */
+function scrollToSection(id: string) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const deadline = performance.now() + SECTION_WAIT_MS
+  function tick() {
+    const element = document.getElementById(id)
+    if (element) {
+      element.scrollIntoView({
+        block: "start",
+        behavior: reduce ? "auto" : "smooth",
+      })
+      return
+    }
+    if (performance.now() < deadline) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
 }
 
 /**
@@ -87,6 +173,10 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const spaceId = useActiveSpaceId()
   const [isOpen, setIsOpen] = useState(false)
   const [request, setRequest] = useState<RevealRequest | null>(null)
+  const [intentRequest, setIntentRequest] = useState<IntentRequest | null>(null)
+  const { setTheme } = useTheme()
+  const setActive = useSetActiveSpace()
+  const signOut = useSignOut()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(true)
   const wasOpen = useRef(false)
@@ -170,6 +260,130 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setRequest((current) => (current?.seq === value ? null : current))
   }, [])
 
+  const runCommand = useCallback(
+    (action: CommandAction) => {
+      // The palette drills into a sub-list itself and stays open.
+      if (action.type === "page") return
+      // Only a theme change leaves you where you were; everything else goes
+      // somewhere, so focus is not given back to the header button.
+      restoreFocus.current = action.type === "theme"
+      setIsOpen(false)
+
+      const location = router.state.location
+      const onCalendar = location.pathname.replace(/\/+$/, "") === "/calendar"
+      const current = onCalendar ? parseCalendarSearch(location.search) : {}
+
+      switch (action.type) {
+        case "navigate": {
+          void router
+            .navigate({ to: action.to, hash: action.hash })
+            .then(() => {
+              if (action.hash) scrollToSection(action.hash)
+            })
+          return
+        }
+        case "view": {
+          void router.navigate({
+            to: "/calendar",
+            search: { view: action.view, date: current.date },
+          })
+          return
+        }
+        case "today": {
+          void router.navigate({
+            to: "/calendar",
+            search: { view: current.view, count: current.count },
+          })
+          return
+        }
+        case "theme": {
+          setTheme(action.theme)
+          return
+        }
+        case "space": {
+          if (action.spaceId === spaceId) return
+          void (async () => {
+            try {
+              await setActive.mutateAsync({ spaceId: action.spaceId })
+              await router.navigate({ to: "/calendar" })
+            } catch (error) {
+              toast.error(
+                apiErrorMessage(
+                  error,
+                  "Não foi possível trocar de espaço. Tente novamente."
+                )
+              )
+            }
+          })()
+          return
+        }
+        case "sign-out": {
+          signOut.mutate(undefined, {
+            onError: (error) =>
+              toast.error(
+                apiErrorMessage(
+                  error,
+                  "Não foi possível sair. Tente novamente."
+                )
+              ),
+          })
+          return
+        }
+        case "intent": {
+          seq.current += 1
+          setIntentRequest({
+            seq: seq.current,
+            intent: action.intent,
+            at: Date.now(),
+          })
+          switch (action.intent) {
+            case "new-event":
+            case "new-calendar":
+            case "export":
+            case "toggle-sidebar":
+              if (!onCalendar) {
+                void router.navigate({ to: "/calendar", search: {} })
+              }
+              return
+            case "invite-member":
+              void router.navigate({ to: "/settings/members" })
+              return
+            case "new-role":
+              void router.navigate({ to: "/settings/roles" })
+              return
+            case "add-passkey":
+              void router
+                .navigate({ to: "/settings/account", hash: "passkeys" })
+                .then(() => scrollToSection("passkeys"))
+              return
+            case "create-space":
+              return
+          }
+        }
+      }
+    },
+    [router, setTheme, setActive, signOut, spaceId]
+  )
+
+  const settleIntent = useCallback((value: number) => {
+    setIntentRequest((current) => (current?.seq === value ? null : current))
+  }, [])
+
+  // An intent nobody picked up is dropped, so it never fires much later.
+  useEffect(() => {
+    if (!intentRequest) return undefined
+    const timer = window.setTimeout(
+      () => settleIntent(intentRequest.seq),
+      INTENT_STALE_MS
+    )
+    return () => window.clearTimeout(timer)
+  }, [intentRequest, settleIntent])
+
+  const intents = useMemo<IntentControls>(
+    () => ({ request: intentRequest, settle: settleIntent }),
+    [intentRequest, settleIntent]
+  )
+
   const controls = useMemo<SearchControls>(
     () => ({ isOpen, open, close, triggerRef }),
     [isOpen, open, close]
@@ -182,13 +396,19 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   return (
     <ControlsContext.Provider value={controls}>
       <RevealContext.Provider value={reveal}>
-        {children}
-        {isOpen
-          ? createPortal(
-              <SearchPalette onClose={close} onSelect={openResult} />,
-              document.body
-            )
-          : null}
+        <IntentContext.Provider value={intents}>
+          {children}
+          {isOpen
+            ? createPortal(
+                <SearchPalette
+                  onClose={close}
+                  onSelect={openResult}
+                  onCommand={runCommand}
+                />,
+                document.body
+              )
+            : null}
+        </IntentContext.Provider>
       </RevealContext.Provider>
     </ControlsContext.Provider>
   )
