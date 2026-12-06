@@ -1,47 +1,52 @@
+import type { ImageSlotKind } from "@/lib/images/undo"
+
 export type ImageKind = "user" | "space"
 
 /** The two places an image is edited, with their shape and their words. */
 export const KINDS = {
   user: {
+    slot: "photo",
     shape: "circle",
     /** Edge of the avatar in settings rows, in px (fixed: no layout shift). */
     size: 64,
-    sample: { name: "Marina Costa", email: "marina@aurora.com.br" },
     label: "Foto",
     description: "Aparece no seu menu e para as pessoas dos seus espaços.",
-    noun: "foto",
     pick: "Enviar foto",
     replace: "Trocar foto",
     remove: "Remover foto",
     removed: "Foto removida",
+    updated: "Foto atualizada",
     cropTitle: "Ajustar foto",
-    cropHint: "Arraste para enquadrar e use o zoom para aproximar.",
+    cropHint: "Arraste e use o zoom para enquadrar.",
     stage: "Enquadramento da foto",
     save: "Salvar foto",
     uploading: "Enviando foto",
     uploadFailed: "Não foi possível enviar a foto.",
-    drop: "Solte para enviar",
+    removeFailed: "Não foi possível remover a foto. Tente novamente.",
   },
   space: {
+    slot: "logo",
     shape: "square",
     size: 64,
-    sample: { name: "Ateliê Aurora", email: "" },
     label: "Logo",
     description: "Aparece no seletor de espaços e nos convites.",
-    noun: "logo",
     pick: "Enviar logo",
     replace: "Trocar logo",
     remove: "Remover logo",
     removed: "Logo removido",
+    updated: "Logo atualizado",
     cropTitle: "Ajustar logo",
-    cropHint: "Arraste para enquadrar e use o zoom para aproximar.",
+    cropHint: "Arraste e use o zoom para enquadrar.",
     stage: "Enquadramento do logo",
     save: "Salvar logo",
     uploading: "Enviando logo",
     uploadFailed: "Não foi possível enviar o logo.",
-    drop: "Solte para enviar",
+    removeFailed: "Não foi possível remover o logo. Tente novamente.",
   },
-} as const satisfies Record<ImageKind, unknown>
+} as const satisfies Record<
+  ImageKind,
+  { slot: ImageSlotKind; shape: string } & Record<string, unknown>
+>
 
 export type CropShape = (typeof KINDS)[ImageKind]["shape"]
 

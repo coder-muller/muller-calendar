@@ -1,10 +1,11 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AnimatePresence, m, useReducedMotion } from "motion/react"
 import { IconCamera, IconX } from "@tabler/icons-react"
 
 import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { preloadImage } from "@/lib/images/preload"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 import { monogram } from "@/lib/spaces/logo"
 
@@ -107,6 +108,42 @@ function ProgressRing({
 }
 
 /**
+ * What the slot actually shows: `src`, but a new image is only swapped in
+ * once it is loaded, so the crossfade never lands on a half-drawn picture.
+ * Going to no image is immediate.
+ */
+function useLoadedSrc(src: string | null) {
+  const [loaded, setLoaded] = useState(src)
+
+  // No image: forget the last one, so a later pick never flashes it.
+  if (src === null && loaded !== null) setLoaded(null)
+
+  useEffect(() => {
+    if (src === null) return undefined
+    let current = true
+    void preloadImage(src).then(() => {
+      if (current) setLoaded(src)
+    })
+    return () => {
+      current = false
+    }
+  }, [src])
+
+  return src === null ? null : loaded
+}
+
+/** Old and new image swap by `custom`: true when another image follows. */
+const IMAGE_FADE = {
+  in: { opacity: 1 },
+  out: (replaced: boolean) =>
+    replaced
+      ? // Held opaque until the new one has faded in over it: no dip to the
+        // monogram halfway through the crossfade.
+        { opacity: 0, transition: { duration: 0, delay: 0.22 } }
+      : { opacity: 0, transition: { duration: 0.22, ease: EASE_OUT_STRONG } },
+}
+
+/**
  * The image of a field: a photo or a logo at a fixed size (so nothing moves
  * when it loads), with the monogram underneath as the fallback. A new image
  * fades in over the old one. While it uploads, a ring tracks the progress and
@@ -142,6 +179,7 @@ export function ImageSlot({
 }) {
   const reduce = useReducedMotion() ?? false
   const [failed, setFailed] = useState<string | null>(null)
+  const shown = useLoadedSrc(src)
   // A sent image can no longer be stopped; only the bytes in flight can.
   const cancellable = uploading && progress < 100 && onCancelUpload
 
@@ -169,19 +207,20 @@ export function ImageSlot({
         >
           {monogram(name)}
         </span>
-        <AnimatePresence initial={false}>
-          {src && failed !== src ? (
+        <AnimatePresence initial={false} custom={shown !== null}>
+          {shown && failed !== shown ? (
             <m.img
-              key={src}
-              src={src}
+              key={shown}
+              src={shown}
               alt=""
               draggable={false}
               referrerPolicy="no-referrer"
-              onError={() => setFailed(src)}
+              onError={() => setFailed(shown)}
               className="absolute inset-0 size-full object-cover"
+              variants={IMAGE_FADE}
               initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              animate="in"
+              exit="out"
               transition={{
                 duration: reduce ? 0.12 : 0.22,
                 ease: EASE_OUT_STRONG,

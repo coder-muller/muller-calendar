@@ -1,90 +1,100 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { randomLogoSeed, spaceLogoUrl } from "api/spaces-shared"
 
+import { apiErrorMessage } from "@/lib/api"
 import {
+  clampImageCrop,
   disposeImageSource,
   exportImageBlob,
-  clampImageCrop,
   ImageError,
   INITIAL_IMAGE_CROP,
   loadImageSource,
   type ImageCrop,
   type ImageSource,
 } from "@/lib/images/crop-image"
+import type { ImageOps } from "@/lib/images/image-ops"
+import { preloadImage } from "@/lib/images/preload"
 import { isAbortError } from "@/lib/images/put-file"
-import { randomSpaceLogo } from "@/lib/spaces/logo"
+import { resolveUndo, type UndoTarget } from "@/lib/images/undo"
+import { isRetryableUpload } from "@/lib/images/upload-retry"
 import { toast } from "@/lib/toast"
 
 import { KINDS, type ImageKind } from "./kinds"
-import { mockUpload, wait } from "./mock-upload"
 
 export type EditorPhase = "idle" | "loading" | "cropping" | "uploading"
 
-/** Loads an image ahead of showing it, so a drawn logo never flashes initials. */
-function preload(url: string) {
-  return new Promise<void>((resolve) => {
-    const image = new Image()
-    image.referrerPolicy = "no-referrer"
-    image.addEventListener("load", () => resolve())
-    image.addEventListener("error", () => resolve())
-    image.src = url
-    setTimeout(resolve, 1500)
-  })
-}
+/** Object URLs of a closing crop or a finished upload may still be on screen. */
+const RELEASE_DELAY_MS = 600
 
-function revoke(url: string | null) {
-  if (url?.startsWith("blob:")) URL.revokeObjectURL(url)
+function release(url: string) {
+  window.setTimeout(() => URL.revokeObjectURL(url), RELEASE_DELAY_MS)
 }
 
 /**
- * The whole life of one image field, shared by every direction so only the
- * surface differs: pick a file, crop it, save (optimistic, with progress and
- * a way to cancel), remove, draw. The upload is mocked.
+ * The whole life of one image field: pick a file, crop it, save (optimistic,
+ * with real progress and a way to cancel), remove, draw. The surface only
+ * renders what this returns.
+ *
+ * `quiet` is for an image that is not stored yet (a space being created):
+ * saving just hands the cropped blob to `ops.upload`, with no progress ring
+ * and no toast.
  */
 export function useImageEditor({
   kind,
-  initialImage,
-  simulateFailure,
+  value,
+  ops,
+  quiet = false,
 }: {
   kind: ImageKind
-  initialImage: string | null
-  simulateFailure: boolean
+  /** What is stored now: a path, a drawn logo, a legacy address or null. */
+  value: string | null
+  ops: ImageOps
+  quiet?: boolean
 }) {
   const copy = KINDS[kind]
-  const [image, setImage] = useState<string | null>(initialImage)
   /** The cropped result while it uploads: shown at once (optimistic). */
   const [preview, setPreview] = useState<string | null>(null)
   const [source, setSource] = useState<ImageSource | null>(null)
   const [crop, setCropState] = useState<ImageCrop>(INITIAL_IMAGE_CROP)
-  const [phase, setPhase] = useState<EditorPhase>("idle")
+  const [phase, setPhaseState] = useState<EditorPhase>("idle")
   const [progress, setProgress] = useState(0)
   const [busy, setBusy] = useState(false)
   /** The crop is being rendered to a blob, just before the upload starts. */
   const [exporting, setExporting] = useState(false)
 
-  const failRef = useRef(simulateFailure)
+  // Refs mirror what handlers must read synchronously: a double click, or a
+  // callback in a toast, never sees a stale render.
+  const latest = useRef({ ops, value, quiet })
+  const phaseRef = useRef<EditorPhase>("idle")
+  const sourceRef = useRef<ImageSource | null>(null)
+  const previewRef = useRef<string | null>(null)
+  const cropRef = useRef(crop)
   const controllerRef = useRef<AbortController | null>(null)
-  const imageRef = useRef(image)
-  const sourceRef = useRef(source)
-  const previewRef = useRef(preview)
+  const savingRef = useRef(false)
+  const busyRef = useRef(false)
+  const mountedRef = useRef(false)
   const retryRef = useRef<(blob: Blob) => void>(() => undefined)
 
   useEffect(() => {
-    failRef.current = simulateFailure
-    imageRef.current = image
-    sourceRef.current = source
-    previewRef.current = preview
+    latest.current = { ops, value, quiet }
+    cropRef.current = crop
   })
 
-  // Leaving the page mid-way stops the upload and frees every object URL.
-  useEffect(
-    () => () => {
+  const setPhase = useCallback((next: EditorPhase) => {
+    phaseRef.current = next
+    setPhaseState(next)
+  }, [])
+
+  // Leaving the page mid-way stops the bytes in flight and frees every URL.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
       controllerRef.current?.abort()
       if (sourceRef.current) disposeImageSource(sourceRef.current)
-      revoke(previewRef.current)
-      revoke(imageRef.current)
-    },
-    []
-  )
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current)
+    }
+  }, [])
 
   const setCrop = useCallback(
     (change: (current: ImageCrop) => ImageCrop) => {
@@ -95,13 +105,25 @@ export function useImageEditor({
     [source]
   )
 
+  const closeSource = useCallback(() => {
+    const current = sourceRef.current
+    sourceRef.current = null
+    setSource(null)
+    // The folding stage still shows it for a moment.
+    if (current) window.setTimeout(() => disposeImageSource(current), 400)
+  }, [])
+
   const pick = useCallback(
     async (file: File) => {
-      if (phase === "uploading" || phase === "loading") return
+      if (phaseRef.current !== "idle") return
       setPhase("loading")
       try {
         const next = await loadImageSource(file)
-        if (sourceRef.current) disposeImageSource(sourceRef.current)
+        if (!mountedRef.current) {
+          disposeImageSource(next)
+          return
+        }
+        sourceRef.current = next
         setSource(next)
         setCropState(INITIAL_IMAGE_CROP)
         setPhase("cropping")
@@ -114,65 +136,114 @@ export function useImageEditor({
         )
       }
     },
-    [phase]
+    [setPhase]
   )
 
   const cancelCrop = useCallback(() => {
-    if (sourceRef.current) disposeImageSource(sourceRef.current)
-    setSource(null)
+    if (savingRef.current || phaseRef.current !== "cropping") return
+    closeSource()
     setPhase("idle")
+  }, [closeSource, setPhase])
+
+  const undo = useCallback(async (target: UndoTarget) => {
+    try {
+      await latest.current.ops.restore?.(target)
+    } catch (failure) {
+      toast.error(
+        apiErrorMessage(failure, "Não foi possível desfazer. Tente novamente.")
+      )
+    }
   }, [])
+
+  /** The success toast, with the way back when there is one. */
+  const announce = useCallback(
+    (message: string, previousValue: string | null, key: string | null) => {
+      const target = resolveUndo(copy.slot, previousValue, key)
+      const canUndo =
+        latest.current.ops.restore !== undefined && target.type !== "none"
+      toast.success(
+        message,
+        canUndo
+          ? {
+              action: { label: "Desfazer", onClick: () => void undo(target) },
+            }
+          : undefined
+      )
+    },
+    [copy.slot, undo]
+  )
 
   const send = useCallback(
     async (blob: Blob) => {
-      const url = URL.createObjectURL(blob)
+      if (phaseRef.current === "uploading") return
+      const { ops: current, value: previous, quiet: silent } = latest.current
       const controller = new AbortController()
       controllerRef.current = controller
-      setPreview(url)
-      setProgress(0)
-      setPhase("uploading")
+
+      let url: string | null = null
+      if (silent) {
+        setPhase("idle")
+      } else {
+        url = URL.createObjectURL(blob)
+        previewRef.current = url
+        setPreview(url)
+        setProgress(0)
+        setPhase("uploading")
+      }
 
       try {
-        await mockUpload(blob, {
+        const change = await current.upload(blob, {
           onProgress: setProgress,
           signal: controller.signal,
-          fail: failRef.current,
         })
-        revoke(imageRef.current)
-        setImage(url)
-        setPreview(null)
+        if (!silent) announce(copy.updated, previous, change.previousKey)
       } catch (failure) {
-        revoke(url)
-        setPreview(null)
+        // A cancel is not a failure: nothing to say.
         if (!isAbortError(failure)) {
           toast.error(copy.uploadFailed, {
-            description: "Confira a conexão e tente de novo.",
-            action: {
-              label: "Tentar de novo",
-              onClick: () => retryRef.current(blob),
-            },
+            description: apiErrorMessage(
+              failure,
+              "Confira a conexão e tente de novo."
+            ),
+            ...(isRetryableUpload(failure)
+              ? {
+                  action: {
+                    label: "Tentar de novo",
+                    onClick: () => retryRef.current(blob),
+                  },
+                }
+              : {}),
           })
         }
       } finally {
         controllerRef.current = null
+        if (url) {
+          previewRef.current = null
+          release(url)
+        }
+        setPreview(null)
         setPhase("idle")
       }
     },
-    [copy.uploadFailed]
+    [announce, copy.updated, copy.uploadFailed, setPhase]
   )
 
   useEffect(() => {
+    // Same cropped blob, no second export.
     retryRef.current = (blob) => void send(blob)
   }, [send])
 
   const save = useCallback(async () => {
     const current = sourceRef.current
-    if (!current || exporting) return
-    let blob: Blob
+    if (!current || savingRef.current) return
+    savingRef.current = true
     setExporting(true)
+
+    let blob: Blob
     try {
-      blob = await exportImageBlob(current, crop)
+      blob = await exportImageBlob(current, cropRef.current)
     } catch (failure) {
+      savingRef.current = false
       setExporting(false)
       toast.error(
         failure instanceof Error
@@ -181,57 +252,63 @@ export function useImageEditor({
       )
       return
     }
-    // The crop closes now: the field shows the result while it uploads.
-    disposeImageSource(current)
-    setSource(null)
+
+    // The crop folds away now: the field shows the result while it uploads.
+    closeSource()
     setExporting(false)
+    savingRef.current = false
     void send(blob)
-  }, [crop, exporting, send])
+  }, [closeSource, send])
 
   const cancelUpload = useCallback(() => {
     controllerRef.current?.abort()
   }, [])
 
   const remove = useCallback(async () => {
-    const previous = imageRef.current
+    const { ops: current, value: previous } = latest.current
+    if (!current.remove || busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
-      await wait(400)
-      if (failRef.current) throw new Error("falhou")
-      setImage(null)
-      toast.success(copy.removed, {
-        action: { label: "Desfazer", onClick: () => setImage(previous) },
-      })
-    } catch {
-      toast.error("Não foi possível remover. Tente novamente.")
+      const change = await current.remove()
+      announce(copy.removed, previous, change.previousKey)
+    } catch (failure) {
+      toast.error(apiErrorMessage(failure, copy.removeFailed))
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
-  }, [copy.removed])
+  }, [announce, copy.removeFailed, copy.removed])
 
   const draw = useCallback(async () => {
-    const previous = imageRef.current
+    const { ops: current, value: previous, quiet: silent } = latest.current
+    if (!current.draw || busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     try {
-      const next = randomSpaceLogo()
-      await preload(next)
-      await wait(250)
-      if (failRef.current) throw new Error("falhou")
-      setImage(next)
-      toast.success("Logo atualizado", {
-        action: { label: "Desfazer", onClick: () => setImage(previous) },
-      })
-    } catch {
-      toast.error("Não foi possível salvar. Tente novamente.")
+      const seed = randomLogoSeed()
+      // The new logo is cached before it replaces the old one: no monogram flash.
+      await preloadImage(spaceLogoUrl(seed))
+      const change = await current.draw(seed)
+      if (!silent) announce(copy.updated, previous, change.previousKey)
+    } catch (failure) {
+      toast.error(
+        apiErrorMessage(failure, "Não foi possível salvar. Tente novamente.")
+      )
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
-  }, [])
+  }, [announce, copy.updated])
+
+  const shown = preview ?? value
 
   return {
     /** What the field shows: the optimistic crop while uploading. */
-    shown: preview ?? image,
-    hasImage: (preview ?? image) !== null,
+    shown,
+    hasImage: shown !== null,
+    canRemove: ops.remove !== undefined,
+    canDraw: ops.draw !== undefined,
     phase,
     progress,
     busy,

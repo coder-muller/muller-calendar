@@ -213,7 +213,8 @@ const API_MESSAGES: Record<string, string> = {
   IMAGE_NOT_FOUND: "O envio não chegou. Tente de novo.",
   IMAGE_STORAGE_FAILED:
     "Não foi possível guardar a imagem agora. Tente de novo.",
-  IMAGE_RATE_LIMITED: "Muitos envios seguidos. Tente de novo em alguns minutos.",
+  IMAGE_RATE_LIMITED:
+    "Muitos envios seguidos. Tente de novo em alguns minutos.",
   IMAGE_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
   LOGO_UPLOAD_ONLY: "Envie a imagem pelo botão de envio.",
   INVALID_IMAGE: "Não foi possível usar esta imagem. Tente outra.",

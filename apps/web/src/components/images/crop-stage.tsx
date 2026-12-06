@@ -283,13 +283,18 @@ export const CropStage = memo(function CropStage({
             </div>
           </div>
         </div>
-        <p
+        {/* The hint lives in the band under the mask (as tall as the stage's
+            margin), centered in it: it never touches the mask edge. */}
+        <div
           aria-hidden
           data-touched={touched}
-          className="pointer-events-none absolute inset-x-0 bottom-2.5 mx-auto w-fit rounded-full bg-black/55 px-2.5 py-1 text-xs text-white/85 opacity-100 transition-opacity duration-200 ease-out data-[touched=true]:opacity-0"
+          className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center transition-opacity duration-200 ease-out data-[touched=true]:opacity-0"
+          style={{ height: inset }}
         >
-          Arraste para mover
-        </p>
+          <p className="rounded-full bg-black/55 px-2 text-[11px] leading-5 whitespace-nowrap text-white/85">
+            Arraste para mover
+          </p>
+        </div>
       </div>
       <p id={hintId} className="sr-only">
         Use as setas para mover, Shift para mover mais rápido, mais e menos para
@@ -339,6 +344,7 @@ export function ZoomControl({
         step={0.01}
         value={crop.zoom}
         disabled={disabled}
+        className="min-w-0 flex-1"
         onValueChange={(value) =>
           onCropChange((current) => ({ ...current, zoom: value }))
         }
