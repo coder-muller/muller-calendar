@@ -295,6 +295,9 @@ export function spaceLogoUrl(seed: string): string {
   return `${SPACE_LOGO_BASE}&seed=${encodeURIComponent(seed)}`
 }
 
+/** What `randomLogoSeed` produces; the only seeds the server accepts. */
+export const SPACE_LOGO_SEED_PATTERN = /^[0-9a-z]{8}$/
+
 /** A short random seed, like DiceBear's own examples (e.g. "fulvs24d"). */
 export function randomLogoSeed(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8))

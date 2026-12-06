@@ -13,7 +13,7 @@ export class ApiError extends Error {
   readonly extra: Record<string, unknown>
 
   constructor(
-    status: 400 | 401 | 403 | 404 | 409 | 429,
+    status: 400 | 401 | 403 | 404 | 409 | 429 | 502,
     code: string,
     message: string,
     extra: Record<string, unknown> = {}

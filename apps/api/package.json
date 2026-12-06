@@ -6,6 +6,7 @@
   "exports": {
     "./client": "./src/app.ts",
     "./auth-constants": "./src/auth/constants.ts",
+    "./images-shared": "./src/images/shared.ts",
     "./spaces-shared": "./src/spaces/shared.ts",
     "./audit-shared": "./src/audit/shared.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
