@@ -206,6 +206,11 @@ const API_MESSAGES: Record<string, string> = {
     "Para mudar o calendário ou a repetição, edite este e os seguintes ou todos os eventos.",
   TOO_MANY_EXCEPTIONS:
     "Esta série já tem exceções demais. Exclua os eventos seguintes ou a série toda.",
+  INVALID_ICS: "Este arquivo não parece um calendário (.ics) válido.",
+  TOO_MANY_EVENTS:
+    "Este arquivo tem eventos demais para importar de uma vez (o limite é 20.000).",
+  PAYLOAD_TOO_LARGE: "Este arquivo é grande demais para importar.",
+  CALENDAR_READ_ONLY: "Este calendário não aceita eventos.",
   INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
   NETWORK: NETWORK_ERROR,
 }

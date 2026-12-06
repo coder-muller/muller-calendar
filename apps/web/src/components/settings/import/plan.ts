@@ -1,0 +1,155 @@
+import type { ImportReport } from "api/calendar-import"
+import {
+  CALENDAR_COLORS,
+  CALENDAR_NAME_MAX,
+  type CalendarColor,
+} from "api/calendar-shared"
+
+import type { ImportDestinationBody } from "@/components/settings/import/import-request"
+import type { Destination, ImportRow } from "@/components/settings/import/types"
+
+export const BASE_CHECK = "base"
+
+/** Which dry run answers for a destination: new and skipped use the plain one. */
+export function checkKey(destination: Destination): string {
+  return destination.kind === "existing"
+    ? `existing:${destination.calendarId}`
+    : BASE_CHECK
+}
+
+/** The calendar a file most likely belongs to (it already holds its events). */
+export function defaultDestination(
+  report: ImportReport,
+  writableIds: ReadonlySet<string>
+): Destination {
+  const known = report.existingCalendars.find((entry) =>
+    writableIds.has(entry.calendarId)
+  )
+  return known
+    ? { kind: "existing", calendarId: known.calendarId }
+    : { kind: "new", visibility: "private" }
+}
+
+/** The least used colour, first in palette order on a tie. */
+export function pickColor(
+  used: ReadonlyMap<CalendarColor, number>
+): CalendarColor {
+  let best: CalendarColor = CALENDAR_COLORS[0]
+  let bestCount = Number.POSITIVE_INFINITY
+  for (const color of CALENDAR_COLORS) {
+    const count = used.get(color) ?? 0
+    if (count < bestCount) {
+      best = color
+      bestCount = count
+    }
+  }
+  return best
+}
+
+export function clampName(name: string): string {
+  return name.trim().slice(0, CALENDAR_NAME_MAX)
+}
+
+export function isValidName(name: string): boolean {
+  const length = name.trim().length
+  return length >= 1 && length <= CALENDAR_NAME_MAX
+}
+
+export type Plan =
+  | { state: "checking" }
+  | { state: "failed"; message: string }
+  | {
+      state: "ready"
+      /** What a commit would create. */
+      create: number
+      /** What the destination already holds. */
+      already: number
+      report: ImportReport
+    }
+
+/** What the row would do with its current destination. */
+export function planOf(row: ImportRow): Plan {
+  const base = row.checks[BASE_CHECK]
+  // A file the server could not read has no destination worth measuring.
+  if (!base || base.state === "pending") return { state: "checking" }
+  if (base.state === "failed") return { state: "failed", message: base.message }
+
+  const check = row.checks[checkKey(row.destination)]
+  if (!check || check.state === "pending") return { state: "checking" }
+  if (check.state === "failed")
+    return { state: "failed", message: check.message }
+  return {
+    state: "ready",
+    create: check.report.created,
+    already: check.report.alreadyImported,
+    report: check.report,
+  }
+}
+
+/** The name of the Google calendar: the file's own, else its file name. */
+export function rowName(row: ImportRow): string {
+  const base = row.checks[BASE_CHECK]
+  const named = base?.state === "ready" ? base.report.calendarName : null
+  return named?.trim() || row.fallbackName
+}
+
+/** Whether a commit of this row may start. */
+export function isImportable(row: ImportRow): boolean {
+  if (row.destination.kind === "skip" || row.ics === null) return false
+  if (row.destination.kind === "new" && !isValidName(row.newName)) return false
+  const plan = planOf(row)
+  return plan.state === "ready" && plan.create > 0
+}
+
+export function destinationBody(row: ImportRow): ImportDestinationBody | null {
+  const { destination } = row
+  if (destination.kind === "existing") {
+    return { kind: "existing", calendarId: destination.calendarId }
+  }
+  if (destination.kind === "new") {
+    return {
+      kind: "new",
+      name: row.newName.trim(),
+      color: row.color,
+      visibility: destination.visibility,
+    }
+  }
+  return null
+}
+
+export type Totals = {
+  /** Events the next import would create. */
+  create: number
+  already: number
+  /** Calendars that take part. */
+  calendars: number
+  /** Some included row is still being measured. */
+  checking: boolean
+  /** Some included row cannot go yet (a bad name, a failed check). */
+  blocked: boolean
+}
+
+export function totalsOf(rows: readonly ImportRow[]): Totals {
+  const totals: Totals = {
+    create: 0,
+    already: 0,
+    calendars: 0,
+    checking: false,
+    blocked: false,
+  }
+  for (const row of rows) {
+    if (row.destination.kind === "skip" || row.ics === null) continue
+    const plan = planOf(row)
+    if (plan.state === "checking") totals.checking = true
+    if (row.destination.kind === "new" && !isValidName(row.newName)) {
+      totals.blocked = true
+    }
+    if (plan.state !== "ready") continue
+    totals.already += plan.already
+    if (plan.create > 0) {
+      totals.create += plan.create
+      totals.calendars += 1
+    }
+  }
+  return totals
+}
