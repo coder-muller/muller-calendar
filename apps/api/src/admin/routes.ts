@@ -6,7 +6,7 @@ import { z } from "zod"
 import { consumeConfirmation } from "../account/passkey-store"
 import { proofOf, withProof } from "../account/passkey-confirmation"
 import { ownedMemberships, purgeUser } from "../account/user-removal"
-import { recordAudit } from "../audit/record"
+import { recordAudit, snapshotOf } from "../audit/record"
 import { getDb } from "../db"
 import { adminAuditLog, members, sessions, users } from "../db/schema"
 import { ApiError } from "../http/errors"
@@ -16,6 +16,7 @@ import { publishChange, publishRevoke } from "../realtime/publish"
 import type { Executor } from "../spaces/db"
 import { deleteSpace } from "../spaces/ownership"
 import { hasOwnerRole } from "../spaces/permissions"
+import { loadRoles, roleRefOf } from "../spaces/roles"
 import {
   ADMIN_PAGE_SIZE,
   ADMIN_ROLE,
@@ -384,14 +385,37 @@ export const adminRoutes = new Hono<SessionEnv>()
 
       // The spaces that outlive the account say who left them; the platform
       // admin stays out of their log (no actor), like a system action.
-      const kept = spaceIds.filter((id) => !ownedIds.has(id))
-      for (const organizationId of kept) {
+      // Same entry as a member removed by the space, role and snapshot
+      // included, so the space can invite them again with that role.
+      const remaining = await tx
+        .select({
+          id: members.id,
+          organizationId: members.organizationId,
+          role: members.role,
+          createdAt: members.createdAt,
+        })
+        .from(members)
+        .where(eq(members.userId, userId))
+      const kept = remaining.filter((row) => !ownedIds.has(row.organizationId))
+      for (const membership of kept) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
+        const roles = await loadRoles(tx, membership.organizationId)
         // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
         await recordAudit(tx, {
-          organizationId,
+          organizationId: membership.organizationId,
           actor: null,
           action: "member.remove",
           target: { id: locked.id, label: locked.name },
+          details: { role: roleRefOf(membership.role, roles) },
+          snapshot: {
+            before: snapshotOf({
+              id: membership.id,
+              userId: locked.id,
+              role: membership.role,
+              createdAt: membership.createdAt,
+              user: { name: locked.name, email: locked.email },
+            }),
+          },
         })
       }
 
@@ -403,7 +427,7 @@ export const adminRoutes = new Hono<SessionEnv>()
         details: { sessions: ended },
       })
       await purgeUser(tx, userId)
-      return kept
+      return kept.map((row) => row.organizationId)
     })
 
     await closeStreams(spaceIds, userId)
