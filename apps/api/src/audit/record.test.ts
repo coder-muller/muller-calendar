@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
 import type { StoredChange } from "../calendar/activity"
-import { auditEventChanges, spaceUpdateChanges } from "./record"
+import {
+  auditEventChanges,
+  snapshotDelta,
+  snapshotOf,
+  spaceUpdateChanges,
+} from "./record"
 
 const blue = { id: "c1", name: "Geral", color: "blue" }
 
@@ -94,5 +99,66 @@ describe("spaceUpdateChanges", () => {
     expect(
       spaceUpdateChanges({ name: "Casa", logo: null }, { logo: "" })
     ).toEqual([])
+  })
+})
+
+describe("snapshotOf", () => {
+  test("drops nulls, undefined and organizationId, and serializes dates", () => {
+    const at = new Date("2026-01-02T03:04:05.000Z")
+    expect(
+      snapshotOf({
+        id: "e1",
+        organizationId: "o1",
+        title: "A",
+        description: null,
+        extra: undefined,
+        startsAt: at,
+        nested: { at, list: [at, 1] },
+      })
+    ).toEqual({
+      id: "e1",
+      title: "A",
+      startsAt: "2026-01-02T03:04:05.000Z",
+      nested: {
+        at: "2026-01-02T03:04:05.000Z",
+        list: ["2026-01-02T03:04:05.000Z", 1],
+      },
+    })
+  })
+
+  test("omits the given keys", () => {
+    expect(snapshotOf({ id: "e1", secret: "x" }, ["secret"])).toEqual({
+      id: "e1",
+    })
+  })
+})
+
+describe("snapshotDelta", () => {
+  test("keeps only changed fields on both sides, nulls included", () => {
+    const at = new Date("2026-01-02T00:00:00.000Z")
+    expect(
+      snapshotDelta(
+        { title: "A", note: "n", startsAt: at, updatedAt: 1 },
+        { title: "B", note: null, startsAt: new Date(at), updatedAt: 2 }
+      )
+    ).toEqual({
+      before: { title: "A", note: "n" },
+      after: { title: "B", note: null },
+    })
+  })
+
+  test("ignores bookkeeping and given fields, and is null when unchanged", () => {
+    expect(
+      snapshotDelta(
+        { a: 1, updatedAt: 1, createdAt: 1, organizationId: "o1", skip: 1 },
+        { a: 1, updatedAt: 2, createdAt: 2, organizationId: "o2", skip: 2 },
+        ["skip"]
+      )
+    ).toBeNull()
+  })
+
+  test("compares nested values by content", () => {
+    expect(snapshotDelta({ r: { a: [1] } }, { r: { a: [1] } })).toBeNull()
+    expect(snapshotDelta({ r: { a: [1] } }, { r: { a: [2] } })).not.toBeNull()
   })
 })

@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm"
+
 import { auditLog } from "../db/schema"
 import type { StoredChange } from "../calendar/activity"
 import { serializeEventTimes } from "../calendar/time"
@@ -11,6 +13,11 @@ type AuditCalendar = {
   ownerId: string | null
 }
 
+export type AuditSnapshotInput = {
+  before?: Record<string, unknown> | null
+  after?: Record<string, unknown> | null
+}
+
 export type AuditInput = {
   organizationId: string
   /** Null for system actions with no person behind them. */
@@ -20,12 +27,19 @@ export type AuditInput = {
   /** The calendars the action touched; they decide who may read the entry. */
   calendars?: AuditCalendar[]
   details?: AuditDetails
+  /** The data to keep: see `snapshotOf` and `snapshotDelta`. */
+  snapshot?: AuditSnapshotInput | null
 }
 
 /** The signed-in person behind a request. */
 export function actorOf(c: { var: SessionEnv["Variables"] }) {
   return { id: c.var.user.id, name: c.var.user.name }
 }
+
+const texts = (values: string[]) =>
+  sql`array(select jsonb_array_elements_text(${JSON.stringify(values)}::jsonb))`
+const json = (value: unknown) =>
+  value === null ? sql`null::jsonb` : sql`${JSON.stringify(value)}::jsonb`
 
 /**
  * Appends one entry. Run it in the transaction of the change it describes so
@@ -43,8 +57,9 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     }
   }
 
-  await executor.insert(auditLog).values({
-    id: crypto.randomUUID(),
+  const id = crypto.randomUUID()
+  const row = {
+    id,
     organizationId: input.organizationId,
     actorId: input.actor?.id ?? null,
     actorName: input.actor?.name ?? null,
@@ -57,7 +72,95 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     // Set here, not by `now()`: Postgres keeps microseconds, a JS Date only
     // milliseconds, so a cursor built from a row would skip its neighbours.
     createdAt: new Date(),
-  })
+  }
+
+  const before = input.snapshot?.before ?? null
+  const after = input.snapshot?.after ?? null
+  if (before === null && after === null) {
+    await executor.insert(auditLog).values(row)
+    return
+  }
+
+  // One statement, so an entry never exists without its snapshot even when
+  // the caller passed a plain connection instead of a transaction.
+  await executor.execute(sql`
+    with e as (
+      insert into audit_log (
+        id, organization_id, actor_id, actor_name, action, target_id,
+        target_label, calendar_ids, private_owner_ids, details, created_at
+      ) values (
+        ${row.id}, ${row.organizationId}, ${row.actorId}, ${row.actorName},
+        ${row.action}, ${row.targetId}, ${row.targetLabel},
+        ${texts(row.calendarIds)}, ${texts(row.privateOwnerIds)},
+        ${JSON.stringify(row.details)}::jsonb,
+        ${row.createdAt.toISOString()}::timestamptz
+      ) returning id
+    )
+    insert into audit_snapshot (audit_id, before, after)
+    select id, ${json(before)}, ${json(after)} from e
+  `)
+}
+
+/** Dates as ISO strings, recursively, so a snapshot is plain JSON. */
+function normalizeJson(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString()
+  if (Array.isArray(value)) return value.map(normalizeJson)
+  if (value !== null && typeof value === "object") {
+    const result: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value)) {
+      result[key] = normalizeJson(item)
+    }
+    return result
+  }
+  return value
+}
+
+/**
+ * A full record as a compact snapshot: dates as ISO strings, null and
+ * undefined keys dropped, `organizationId` (the entry already has it) and
+ * `omit` left out.
+ */
+export function snapshotOf(
+  row: Record<string, unknown>,
+  omit: readonly string[] = []
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    if (value === null || value === undefined) continue
+    if (key === "organizationId" || omit.includes(key)) continue
+    result[key] = normalizeJson(value)
+  }
+  return result
+}
+
+/**
+ * Only the top-level fields whose value differs, both sides. Nulls are kept
+ * (a change to null matters). `updatedAt`, `createdAt` and `organizationId`
+ * never count. Null when nothing changed.
+ */
+export function snapshotDelta(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  ignore: readonly string[] = []
+): AuditSnapshotInput | null {
+  const skipped = new Set([
+    "updatedAt",
+    "createdAt",
+    "organizationId",
+    ...ignore,
+  ])
+  const from: Record<string, unknown> = {}
+  const to: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (skipped.has(key)) continue
+    const a = normalizeJson(before[key]) ?? null
+    const b = normalizeJson(after[key]) ?? null
+    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    from[key] = a
+    to[key] = b
+  }
+  if (Object.keys(from).length === 0) return null
+  return { before: from, after: to }
 }
 
 function auditTimes(times: {

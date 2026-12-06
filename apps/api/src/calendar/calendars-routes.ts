@@ -3,13 +3,20 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
-import { actorOf, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf,
+  type AuditSnapshotInput,
+} from "../audit/record"
 import type { AuditAction, AuditChange, AuditRef } from "../audit/shared"
 import {
   calendarPreferences,
   calendars,
   events,
   organizations,
+  roleCalendarAccess,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
@@ -24,6 +31,7 @@ import {
   type Viewer,
 } from "./access"
 import { insertDefaultCalendar } from "./db"
+import { eventColumns } from "./series-db"
 import {
   audienceOf,
   calendarColumns,
@@ -95,6 +103,7 @@ function recordCalendarAudit(
     organizationId: string
     calendar: CalendarRow
     extra?: { changes?: AuditChange[]; count?: number }
+    snapshot?: AuditSnapshotInput | null
   }
 ) {
   return recordAudit(tx, {
@@ -104,6 +113,7 @@ function recordCalendarAudit(
     target: { id: input.calendar.id, label: input.calendar.name },
     calendars: [input.calendar],
     details: { calendar: calendarRef(input.calendar), ...input.extra },
+    snapshot: input.snapshot,
   })
 }
 
@@ -283,6 +293,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         action: "calendar.create",
         organizationId,
         calendar: row,
+        snapshot: { after: snapshotOf(row) },
       })
       return { row, sharedCount: await countShared(tx, organizationId) }
     })
@@ -347,6 +358,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           organizationId,
           calendar: updated,
           extra: { changes },
+          snapshot: snapshotDelta(before, updated),
         })
       }
       return updated
@@ -480,17 +492,33 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           )
         }
       }
-      // Counted before the cascade takes the events away.
-      const [removed] = await tx
-        .select({ count: sql<number>`count(*)::int` })
+      // Read before the cascade takes them away: the events (overrides of a
+      // series included) and what each restricted role reached here.
+      const removed = await tx
+        .select(eventColumns)
         .from(events)
         .where(eq(events.calendarId, calendar.id))
+        .orderBy(asc(events.startsAt), asc(events.id))
+      const access = await tx
+        .select({
+          roleId: roleCalendarAccess.roleId,
+          level: roleCalendarAccess.level,
+        })
+        .from(roleCalendarAccess)
+        .where(eq(roleCalendarAccess.calendarId, calendar.id))
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
       await recordCalendarAudit(tx, c, {
         action: "calendar.delete",
         organizationId,
         calendar,
-        extra: { count: removed?.count ?? 0 },
+        extra: { count: removed.length },
+        snapshot: {
+          before: {
+            ...snapshotOf(calendar),
+            ...(access.length > 0 && { access }),
+            events: removed.map((row) => snapshotOf(row)),
+          },
+        },
       })
       return calendar
     })

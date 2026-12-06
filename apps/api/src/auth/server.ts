@@ -8,6 +8,8 @@ import { organization } from "better-auth/plugins/organization"
 
 import {
   recordAudit,
+  snapshotDelta,
+  snapshotOf,
   spaceUpdateChanges,
   type AuditInput,
 } from "../audit/record"
@@ -446,6 +448,15 @@ function createAuth() {
               actor: { id: user.id, name: user.name },
               action: "space.create",
               target: { id: created.id, label: created.name },
+              snapshot: {
+                after: snapshotOf({
+                  id: created.id,
+                  name: created.name,
+                  slug: created.slug,
+                  logo: created.logo,
+                  createdAt: created.createdAt,
+                }),
+              },
             }))
           },
           /**
@@ -468,6 +479,7 @@ function createAuth() {
                 .select({
                   id: schema.organizations.id,
                   name: schema.organizations.name,
+                  slug: schema.organizations.slug,
                   logo: schema.organizations.logo,
                 })
                 .from(schema.organizations)
@@ -484,6 +496,15 @@ function createAuth() {
                 action: "space.update",
                 target: { id: current.id, label: next.name ?? current.name },
                 details: { changes },
+                // Only what was sent counts; an empty logo means "none".
+                snapshot: snapshotDelta(current, {
+                  ...current,
+                  ...(next.name == null ? {} : { name: next.name }),
+                  ...(next.slug == null ? {} : { slug: next.slug }),
+                  ...(next.logo === undefined
+                    ? {}
+                    : { logo: next.logo || null }),
+                }),
               })
             } catch (error) {
               console.error("[audit] could not record a space update", error)
@@ -531,6 +552,14 @@ function createAuth() {
                 ),
                 email: user.email,
               },
+              snapshot: {
+                after: snapshotOf({
+                  id: member.id,
+                  userId: member.userId,
+                  role: member.role,
+                  createdAt: member.createdAt,
+                }),
+              },
             }))
             await publishChange({ spaceId: space.id, topics: ["space"] })
           },
@@ -549,6 +578,18 @@ function createAuth() {
                   invitation.role,
                   await loadRoles(getDb(), space.id)
                 ),
+              },
+              // No token or link: only what recreates the invitation.
+              snapshot: {
+                before: snapshotOf({
+                  id: invitation.id,
+                  email: invitation.email,
+                  role: invitation.role,
+                  status: invitation.status,
+                  expiresAt: invitation.expiresAt,
+                  createdAt: invitation.createdAt,
+                  inviterId: invitation.inviterId,
+                }),
               },
             }))
           },
