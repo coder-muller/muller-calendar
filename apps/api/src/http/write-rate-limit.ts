@@ -87,7 +87,12 @@ export function createWriteRateLimiter(
 type UserIdResolver = (headers: Headers) => Promise<string | undefined>
 
 async function sessionUserId(headers: Headers) {
-  const result = await auth.api.getSession({ headers })
+  // No refresh: the Set-Cookie of a refresh would be dropped here, leaving
+  // the browser cookie to expire before the extended server session.
+  const result = await auth.api.getSession({
+    headers,
+    query: { disableRefresh: true },
+  })
   return result?.user.id
 }
 
