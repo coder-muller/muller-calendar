@@ -469,6 +469,7 @@ export const rolesRoutes = new Hono<SpaceEnv>()
           action: "role.update",
           target: { id: OWNER_ROLE, label },
           details: { changes: [{ field: "label", from: before, to: label }] },
+          snapshot: snapshotDelta({ label: before }, { label }),
         })
       }
     })
