@@ -45,12 +45,9 @@ export function RolesPage() {
   const me = current.data?.me
   const data = roles.data
 
-  const owner = data?.roles.filter((role) => role.isOwner) ?? []
-  // The API also marks the owner as default; it is listed once, above.
-  const defaults =
-    data?.roles.filter((role) => role.isDefault && !role.isOwner) ?? []
-  const custom =
-    data?.roles.filter((role) => !role.isOwner && !role.isDefault) ?? []
+  // The API lists the owner first, then the rest by name.
+  const list = data?.roles ?? []
+  const onlyOwner = list.every((role) => role.isOwner)
 
   function openRole(role: SpaceRole) {
     setSelection({ kind: "edit", key: role.role })
@@ -132,41 +129,34 @@ export function RolesPage() {
         <RolesSkeleton />
       ) : (
         <LazyMotion features={domAnimation} strict>
-          <div className="flex flex-col gap-8">
-            <RoleGroup
-              title="Padrão"
-              roles={[...owner, ...defaults]}
+          <div className="flex flex-col gap-4">
+            <RoleList
+              roles={list}
               catalog={data.catalog}
+              canRenameOwner={me.isOwner}
               selectedKey={open ? selectionKey(selection) : null}
               onSelect={openRole}
             />
 
-            <RoleGroup
-              title="Personalizados"
-              roles={custom}
-              catalog={data.catalog}
-              selectedKey={open ? selectionKey(selection) : null}
-              onSelect={openRole}
-              empty={
-                <EmptyState
-                  icon={IconShieldPlus}
-                  title="Nenhum cargo personalizado"
-                  description="Crie cargos para dar a cada pessoa só o acesso de que ela precisa."
-                  action={
-                    canCreate ? (
-                      <Button
-                        variant="outline"
-                        className="h-11 rounded-lg sm:h-8 sm:px-3"
-                        onClick={openCreate}
-                      >
-                        <IconPlus aria-hidden data-icon="inline-start" />
-                        Novo cargo
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              }
-            />
+            {onlyOwner ? (
+              <EmptyState
+                icon={IconShieldPlus}
+                title="Nenhum outro cargo"
+                description="Crie cargos para dar a cada pessoa só o acesso de que ela precisa."
+                action={
+                  canCreate ? (
+                    <Button
+                      variant="outline"
+                      className="h-11 rounded-lg sm:h-8 sm:px-3"
+                      onClick={openCreate}
+                    >
+                      <IconPlus aria-hidden data-icon="inline-start" />
+                      Novo cargo
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : null}
           </div>
         </LazyMotion>
       )}
@@ -196,98 +186,81 @@ function selectionKey(selection: Selection | null) {
   return selection?.kind === "edit" ? selection.key : null
 }
 
-function RoleGroup({
-  title,
+function RoleList({
   roles,
   catalog,
+  canRenameOwner,
   selectedKey,
   onSelect,
-  empty,
 }: {
-  title: string
   roles: SpaceRole[]
   catalog: Parameters<typeof summarizePermissions>[1]
+  canRenameOwner: boolean
   selectedKey: string | null
   onSelect: (role: SpaceRole) => void
-  empty?: React.ReactNode
 }) {
   const reduced = useReducedMotion()
   const enter = reduced ? { opacity: 0 } : { opacity: 0, y: 6 }
 
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="px-1 text-xs font-medium text-muted-foreground">
-        {title}
-      </h2>
-      {roles.length === 0 && empty ? (
-        empty
-      ) : (
-        <ul className="flex flex-col overflow-hidden rounded-xl border bg-card">
-          {/* The first paint is static; only roles that arrive later enter. */}
-          <AnimatePresence initial={false} mode="popLayout">
-            {roles.map((role) => (
-              <m.li
-                key={role.role}
-                layout="position"
-                initial={enter}
-                animate={{
-                  opacity: 1,
-                  y: 0,
-                  transition: { duration: 0.2, ease: EASE_OUT_STRONG },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: { duration: 0.12, ease: EASE_OUT_STRONG },
-                }}
-                className="border-b bg-card last:border-b-0"
-              >
-                <RoleRow
-                  role={role}
-                  catalog={catalog}
-                  selected={selectedKey === role.role}
-                  onSelect={onSelect}
-                />
-              </m.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      )}
-    </section>
+    <ul className="flex flex-col overflow-hidden rounded-xl border bg-card">
+      {/* The first paint is static; only roles that arrive later enter. */}
+      <AnimatePresence initial={false} mode="popLayout">
+        {roles.map((role) => (
+          <m.li
+            key={role.role}
+            layout="position"
+            initial={enter}
+            animate={{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 0.2, ease: EASE_OUT_STRONG },
+            }}
+            exit={{
+              opacity: 0,
+              transition: { duration: 0.12, ease: EASE_OUT_STRONG },
+            }}
+            className="border-b bg-card last:border-b-0"
+          >
+            <RoleRow
+              role={role}
+              catalog={catalog}
+              canRenameOwner={canRenameOwner}
+              selected={selectedKey === role.role}
+              onSelect={onSelect}
+            />
+          </m.li>
+        ))}
+      </AnimatePresence>
+    </ul>
   )
 }
 
 function RoleRow({
   role,
   catalog,
+  canRenameOwner,
   selected,
   onSelect,
 }: {
   role: SpaceRole
   catalog: Parameters<typeof summarizePermissions>[1]
+  canRenameOwner: boolean
   selected: boolean
   onSelect: (role: SpaceRole) => void
 }) {
   const summary = summarizePermissions(role, catalog)
-  const marker = role.isOwner
-    ? null
-    : role.isDefault
-      ? "Padrão"
-      : "Personalizado"
 
   const content = (
     <>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-medium">{role.label}</span>
-          {marker ? (
-            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
-              {marker}
-            </span>
-          ) : (
+          {role.isOwner ? (
             <span className="shrink-0 rounded-md bg-foreground px-1.5 py-0.5 text-[11px] leading-none text-background">
               Fixo
             </span>
-          )}
+          ) : null}
         </span>
         <span className="truncate text-xs text-muted-foreground">
           {summary}
@@ -304,8 +277,8 @@ function RoleRow({
     </>
   )
 
-  if (role.isOwner) {
-    // The owner holds everything and cannot be edited: not a button.
+  if (role.isOwner && !canRenameOwner) {
+    // Only the owner can rename this role: for everyone else, not a button.
     return (
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
         {content}
@@ -332,36 +305,26 @@ function RoleRow({
   )
 }
 
-const SKELETON_GROUPS = [
-  { name: "default", rows: ["a", "b", "c"] },
-  { name: "custom", rows: ["a", "b"] },
-]
+const SKELETON_ROWS = ["a", "b", "c", "d"]
 
 function RolesSkeleton() {
   return (
     <div
-      className="flex flex-col gap-8"
+      className="flex flex-col overflow-hidden rounded-xl border bg-card"
       aria-busy="true"
       aria-label="Carregando cargos"
     >
-      {SKELETON_GROUPS.map((group) => (
-        <div key={group.name} className="flex flex-col gap-2">
-          <Skeleton className="ml-1 h-3.5 w-24" />
-          <div className="flex flex-col overflow-hidden rounded-xl border bg-card">
-            {group.rows.map((row) => (
-              <div
-                key={row}
-                className="flex min-h-16 items-center gap-3 border-b px-4 py-3 last:border-b-0"
-              >
-                <div className="flex flex-1 flex-col gap-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-48 max-w-full" />
-                </div>
-                <Skeleton className="h-4 w-6" />
-                <Skeleton className="size-4" />
-              </div>
-            ))}
+      {SKELETON_ROWS.map((row) => (
+        <div
+          key={row}
+          className="flex min-h-16 items-center gap-3 border-b px-4 py-3 last:border-b-0"
+        >
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-48 max-w-full" />
           </div>
+          <Skeleton className="h-4 w-6" />
+          <Skeleton className="size-4" />
         </div>
       ))}
     </div>
