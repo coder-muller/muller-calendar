@@ -332,14 +332,14 @@ export const adminRoutes = new Hono<SessionEnv>()
 
     const ended = await db.transaction(async (tx) => {
       const target = await loadTarget(tx, userId)
-      const count = await endSessions(tx, userId)
+      const sessionsEnded = await endSessions(tx, userId)
       await recordAdminAudit(tx, {
         actor,
         action: "user.sessions_revoke",
         target,
-        details: { sessions: count },
+        details: { sessions: sessionsEnded },
       })
-      return count
+      return sessionsEnded
     })
 
     await closeStreams(await spacesOf(userId), userId)

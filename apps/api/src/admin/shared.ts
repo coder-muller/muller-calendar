@@ -33,10 +33,13 @@ export const BAN_DURATIONS = {
 
 export type BanDuration = keyof typeof BAN_DURATIONS
 
-export const BAN_DURATION_KEYS = Object.keys(BAN_DURATIONS) as [
-  BanDuration,
-  ...BanDuration[],
-]
+/** In the order they are offered; a tuple so `z.enum` accepts it. */
+export const BAN_DURATION_KEYS = [
+  "1d",
+  "7d",
+  "30d",
+  "permanent",
+] as const satisfies readonly BanDuration[]
 
 export const BAN_REASON_MAX_LENGTH = 200
 export const ADMIN_PAGE_SIZE = 30
