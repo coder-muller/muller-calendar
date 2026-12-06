@@ -3,14 +3,14 @@
  * the browser and the server agree on one size and one budget.
  */
 /** The exported square, in pixels. */
-export const IMAGE_SIZE_PX = 512
+const IMAGE_SIZE_PX = 512
 /** The most an exported image may weigh (1 MiB). */
-export const IMAGE_MAX_BYTES = 1024 * 1024
+const IMAGE_MAX_BYTES = 1024 * 1024
 /** What the crop is exported as; JPEG is the fallback where WebP cannot encode. */
-export type ImageExportType = "image/webp" | "image/jpeg"
+type ImageExportType = "image/webp" | "image/jpeg"
 
 /** Files bigger than this are refused before anything is decoded. */
-export const IMAGE_INPUT_MAX_BYTES = 20 * 1024 * 1024
+const IMAGE_INPUT_MAX_BYTES = 20 * 1024 * 1024
 export const CROP_ZOOM_MIN = 1
 export const CROP_ZOOM_MAX = 3
 /** What the file picker offers; HEIC only decodes where the browser can. */

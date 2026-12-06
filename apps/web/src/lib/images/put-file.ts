@@ -1,3 +1,5 @@
+const UPLOAD_ERROR = "Não foi possível enviar o arquivo. Tente novamente."
+
 /**
  * PUTs a blob to a signed URL with real upload progress (`fetch` has none)
  * and a way to cancel: abort the signal and the request stops, rejecting
@@ -23,34 +25,29 @@ export function putFile(
     const abort = () => {
       xhr.abort()
     }
-
     signal.addEventListener("abort", abort, { once: true })
 
-    const cleanup = () => {
+    function settle(finish: () => void) {
       signal.removeEventListener("abort", abort)
+      finish()
     }
 
-    xhr.upload.onprogress = (event) => {
+    xhr.upload.addEventListener("progress", (event) => {
       if (!event.lengthComputable) return
       onProgress(Math.round((event.loaded / event.total) * 100))
-    }
-    xhr.onload = () => {
-      cleanup()
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve()
-        return
-      }
-
-      reject(new Error("Não foi possível enviar o arquivo. Tente novamente."))
-    }
-    xhr.onerror = () => {
-      cleanup()
-      reject(new Error("Não foi possível enviar o arquivo. Tente novamente."))
-    }
-    xhr.onabort = () => {
-      cleanup()
-      reject(new DOMException("Aborted", "AbortError"))
-    }
+    })
+    xhr.addEventListener("load", () => {
+      settle(() => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve()
+        else reject(new Error(UPLOAD_ERROR))
+      })
+    })
+    xhr.addEventListener("error", () => {
+      settle(() => reject(new Error(UPLOAD_ERROR)))
+    })
+    xhr.addEventListener("abort", () => {
+      settle(() => reject(new DOMException("Aborted", "AbortError")))
+    })
     xhr.send(file)
   })
 }
