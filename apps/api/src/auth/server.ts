@@ -75,6 +75,7 @@ import {
   restoreActiveSpace,
 } from "./keep-active-space"
 import { checkUserImage } from "./image-url"
+import { checkUserName } from "./user-name"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
 import {
@@ -105,6 +106,15 @@ async function recordAuditSafely(build: () => Promise<AuditInput>) {
   } catch (error) {
     console.error("[audit] could not record an entry", error)
   }
+}
+
+/** Name and image checks for any user write; each may hand back a normalized row. */
+function checkUserFields<T extends Record<string, unknown>>(user: T) {
+  const named = checkUserName(user)
+  const row = named ? { ...user, ...named.data } : user
+  const imaged = checkUserImage(row)
+  const data = imaged?.data ?? named?.data
+  return data ? { data: { ...row, ...data } } : undefined
 }
 
 function createAuth() {
@@ -397,8 +407,8 @@ function createAuth() {
       // (defense in depth: the hooks above already refuse client images; our
       // own drizzle writes of an uploaded photo never pass through here).
       user: {
-        create: { before: async (user) => checkUserImage(user) },
-        update: { before: async (user) => checkUserImage(user) },
+        create: { before: async (user) => checkUserFields(user) },
+        update: { before: async (user) => checkUserFields(user) },
       },
       session: {
         create: {
