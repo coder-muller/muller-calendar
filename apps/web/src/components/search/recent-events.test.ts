@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   RECENTS_MAX,
+  clearAllRecents,
   readRecents,
   recentsKey,
   rememberRecent,
@@ -71,5 +72,39 @@ describe("recents", () => {
     expect(readRecents("u", "s", broken)).toEqual([])
     expect(rememberRecent("u", "s", recent("a"), broken)).toHaveLength(1)
     expect(readRecents("u", "s", null)).toEqual([])
+  })
+})
+
+describe("recents safety", () => {
+  test("only http(s) links survive a read", () => {
+    const key = recentsKey("u", "s")
+    const stored = {
+      ...recent("a"),
+      links: [
+        "javascript://meet.google.com/%0Aalert(1)",
+        "https://zoom.us/j/1",
+      ],
+    }
+    const storage = memory({ [key]: JSON.stringify([stored]) })
+    expect(readRecents("u", "s", storage)[0]?.links).toEqual([
+      "https://zoom.us/j/1",
+    ])
+  })
+
+  test("clearAllRecents removes every recents key and nothing else", () => {
+    const data = new Map([
+      [recentsKey("u", "s1"), "[]"],
+      [recentsKey("v", "s2"), "[]"],
+      ["other", "keep"],
+    ])
+    const storage = {
+      get length() {
+        return data.size
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      removeItem: (key: string) => void data.delete(key),
+    }
+    clearAllRecents(storage)
+    expect([...data.keys()]).toEqual(["other"])
   })
 })

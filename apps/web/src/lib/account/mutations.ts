@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 
+import { clearAllRecents } from "@/components/search/recent-events"
 import { api, unwrap, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
@@ -20,6 +21,7 @@ function useLeaveAccount() {
   const router = useRouter()
 
   return async () => {
+    clearAllRecents()
     invalidateSession()
     // Stop what the old user still has in flight before it answers 403.
     await queryClient.cancelQueries()
