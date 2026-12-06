@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray } from "drizzle-orm"
+import { and, eq, gte, inArray, type SQL } from "drizzle-orm"
 
 import {
   snapshotDelta,
@@ -91,15 +91,29 @@ type Edited = {
   snapshot?: AuditSnapshotInput | null
 }
 
+function joinSnapshotSide(
+  into: Record<string, unknown>,
+  from?: Record<string, unknown> | null
+) {
+  for (const [key, value] of Object.entries(from ?? {})) {
+    const current = into[key]
+    into[key] =
+      Array.isArray(current) && Array.isArray(value)
+        ? [...current, ...value]
+        : value
+  }
+}
+
 /** Several snapshot parts as one; null when they hold nothing. */
 export function mergeSnapshots(
   ...parts: (AuditSnapshotInput | null | undefined)[]
 ): AuditSnapshotInput | null {
   const before: Record<string, unknown> = {}
   const after: Record<string, unknown> = {}
+  // Lists under the same key (the overrides) add up instead of replacing.
   for (const part of parts) {
-    Object.assign(before, part?.before)
-    Object.assign(after, part?.after)
+    joinSnapshotSide(before, part?.before)
+    joinSnapshotSide(after, part?.after)
   }
   const hasBefore = Object.keys(before).length > 0
   const hasAfter = Object.keys(after).length > 0
@@ -113,6 +127,54 @@ export function overridesSnapshot(
 ): AuditSnapshotInput | null {
   if (rows.length === 0) return null
   return { before: { overrides: rows.map((row) => snapshotOf(row)) } }
+}
+
+/**
+ * Rewrites the overrides matching `where` with `changes` (and, for a split,
+ * moves them to `moveTo`), answering what the audit keeps: their previous
+ * values, which ids changed and which moved. Costs nothing when there is
+ * nothing to write.
+ */
+async function rewriteOverrides(
+  tx: Executor,
+  where: SQL | undefined,
+  changes: Partial<Content>,
+  moveTo?: string
+): Promise<AuditSnapshotInput | null> {
+  const changed = Object.keys(changes).length > 0
+  if (!changed && !moveTo) return null
+  const found = await tx
+    .select({
+      id: events.id,
+      calendarId: events.calendarId,
+      title: events.title,
+      description: events.description,
+      links: events.links,
+    })
+    .from(events)
+    .where(where)
+  if (found.length === 0) return null
+  // Only the columns the edit touches go into the snapshot.
+  const previous = found.map(({ id, ...row }) =>
+    Object.fromEntries([
+      ["id", id],
+      ...Object.entries(row).filter(([key]) => key in changes),
+    ])
+  )
+  await tx
+    .update(events)
+    .set({ ...changes, ...(moveTo ? { seriesId: moveTo } : {}) })
+    .where(where)
+  const ids = previous.map((row) => row.id)
+  return {
+    before: changed
+      ? { overrides: previous.map((row) => snapshotOf(row)) }
+      : null,
+    after: {
+      ...(changed ? { overridesChanged: { ids, ...changes } } : {}),
+      ...(moveTo ? { movedOverrides: ids } : {}),
+    },
+  }
 }
 
 /** Fields that tell an occurrence apart from the series it belongs to. */
@@ -425,10 +487,13 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
   }
   const changes = changedContent(contentOf(master), content)
   let removed: EventRow[] = []
+  let rewritten: AuditSnapshotInput | null = null
   if (keep) {
-    if (Object.keys(changes).length > 0) {
-      await tx.update(events).set(changes).where(eq(events.seriesId, master.id))
-    }
+    rewritten = await rewriteOverrides(
+      tx,
+      eq(events.seriesId, master.id),
+      changes
+    )
   } else {
     removed = await tx
       .delete(events)
@@ -448,7 +513,8 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
   if (!row) throw new ApiError(404, "NOT_FOUND", "Event not found")
   const snapshot = mergeSnapshots(
     snapshotDelta(master, row),
-    overridesSnapshot(removed)
+    overridesSnapshot(removed),
+    rewritten
   )
   if (!isMaster(row)) return { row, series: null, snapshot }
 
@@ -531,12 +597,14 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
     gte(events.originalStart, occurrence)
   )
   let removed: EventRow[] = []
+  let rewritten: AuditSnapshotInput | null = null
   if (keep) {
-    const changes = changedContent(contentOf(master), content)
-    await tx
-      .update(events)
-      .set({ ...changes, seriesId: created.id })
-      .where(later)
+    rewritten = await rewriteOverrides(
+      tx,
+      later,
+      changedContent(contentOf(master), content),
+      created.id
+    )
   } else {
     removed = await tx.delete(events).where(later).returning(eventColumns)
   }
@@ -544,7 +612,8 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
   const snapshot = mergeSnapshots(
     truncated ? snapshotDelta(master, truncated) : null,
     { after: { newSeries: snapshotOf(created) } },
-    overridesSnapshot(removed)
+    overridesSnapshot(removed),
+    rewritten
   )
   if (!isMaster(created)) return { row: created, series: null, snapshot }
   return {
