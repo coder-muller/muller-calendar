@@ -116,6 +116,9 @@ export type ConfirmationAction =
   | "delete-space"
   | "transfer-ownership"
   | "add-passkey"
+  | "ban-user"
+  | "revoke-user-sessions"
+  | "remove-user"
 
 /**
  * The same shape with type aliases instead of interfaces, so it is accepted

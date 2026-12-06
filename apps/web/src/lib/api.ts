@@ -207,6 +207,11 @@ const API_MESSAGES: Record<string, string> = {
   TOO_MANY_EXCEPTIONS:
     "Esta série já tem exceções demais. Exclua os eventos seguintes ou a série toda.",
   INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
+  CANNOT_ACT_ON_ADMIN:
+    "Contas de administradores não podem ser alteradas aqui.",
+  USER_NOT_FOUND: "Esta conta não existe mais. Atualize a página.",
+  OWNS_SHARED_SPACE:
+    "Esta conta é dona de um espaço com outros membros. Suspenda a conta em vez de removê-la.",
   NETWORK: NETWORK_ERROR,
 }
 
