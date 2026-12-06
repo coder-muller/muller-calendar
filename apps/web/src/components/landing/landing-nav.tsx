@@ -51,24 +51,32 @@ export function LandingNav() {
         animate={{ opacity: 1 }}
         transition={{ duration: reduce ? 0.15 : 0.4, ease: EASE_OUT_STRONG }}
         className={cn(
-          "sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md transition-[border-color] duration-200 ease-[var(--ease-out-strong)]",
-          scrolled ? "border-border" : "border-transparent"
+          // The border is always 1px (transparent at rest), so the hairline
+          // never shifts layout. The blur only exists once content scrolls
+          // under the bar: at rest there is nothing behind it to blur.
+          "sticky top-0 z-40 border-b pt-[env(safe-area-inset-top)] transition-[border-color] duration-200 ease-[var(--ease-out-strong)]",
+          scrolled
+            ? "border-border bg-background/80 backdrop-blur-[8px]"
+            : "border-transparent bg-background"
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        <div className="mx-auto flex min-h-16 w-full max-w-[1120px] items-center justify-between gap-2 px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] [@media(max-height:500px)]:min-h-12">
           <Link
             to="/"
-            className="-ml-2 flex min-h-11 items-center gap-2 rounded-md px-2 text-[15px] font-semibold tracking-tight transition-transform duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+            className="-ml-2 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-[15px] font-semibold tracking-tight whitespace-nowrap transition-transform duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
           >
-            <LogoMark className="size-[22px]" />
-            {siteName}
+            <LogoMark className="size-[22px] shrink-0" />
+            <span className="min-w-0 truncate">{siteName}</span>
           </Link>
-          <nav aria-label="Principal" className="flex items-center gap-1">
+          <nav
+            aria-label="Principal"
+            className="flex shrink-0 items-center gap-1"
+          >
             <Link
               to="/sign-in"
               className={cn(
                 buttonVariants({ variant: "ghost" }),
-                "min-h-11 px-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
+                "min-h-11 px-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] max-[400px]:hidden sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
               )}
             >
               Entrar
@@ -77,7 +85,7 @@ export function LandingNav() {
               to="/sign-in"
               className={cn(
                 buttonVariants({ size: "sm" }),
-                "min-h-11 px-3.5 focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+                "min-h-11 px-3.5 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:min-h-8"
               )}
             >
               Começar agora
