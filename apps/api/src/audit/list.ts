@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm"
 
 import type { Viewer } from "../calendar/access"
-import { auditLog, users } from "../db/schema"
+import { auditLog, auditSnapshot, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { Executor } from "../spaces/db"
 import {
@@ -14,6 +14,7 @@ import {
   type AuditDomain,
   type AuditPage,
   type AuditRisk,
+  type AuditSnapshot,
 } from "./shared"
 
 export type AuditFilters = {
@@ -115,6 +116,7 @@ export async function listAudit(
       targetId: auditLog.targetId,
       targetLabel: auditLog.targetLabel,
       details: auditLog.details,
+      hasData: sql<boolean>`exists (select 1 from ${auditSnapshot} s where s.audit_id = ${auditLog.id})`,
       userName: users.name,
       userImage: users.image,
     })
@@ -145,6 +147,7 @@ export async function listAudit(
             ? { id: row.targetId, label: row.targetLabel }
             : null,
         details: row.details,
+        hasData: row.hasData,
       }
     }),
     nextCursor:
@@ -152,4 +155,36 @@ export async function listAudit(
         ? encodeCursor({ at: last.createdAt, id: last.id })
         : null,
   }
+}
+
+/**
+ * The data an entry kept, under the same visibility rule as the list. Null
+ * when the entry is not there for this viewer; both sides null when it has
+ * no snapshot.
+ */
+export async function getAuditSnapshot(
+  executor: Executor,
+  organizationId: string,
+  viewer: Viewer,
+  entryId: string
+): Promise<AuditSnapshot | null> {
+  const [entry] = await executor
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.id, entryId),
+        eq(auditLog.organizationId, organizationId),
+        visibleToViewer(viewer)
+      )
+    )
+    .limit(1)
+  if (!entry) return null
+
+  const [row] = await executor
+    .select({ before: auditSnapshot.before, after: auditSnapshot.after })
+    .from(auditSnapshot)
+    .where(eq(auditSnapshot.auditId, entryId))
+    .limit(1)
+  return { before: row?.before ?? null, after: row?.after ?? null }
 }

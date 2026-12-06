@@ -1,4 +1,4 @@
-import { auditLog } from "../db/schema"
+import { auditLog, auditSnapshot } from "../db/schema"
 import type { StoredChange } from "../calendar/activity"
 import { serializeEventTimes } from "../calendar/time"
 import type { SessionEnv } from "../http/session"
@@ -11,6 +11,11 @@ type AuditCalendar = {
   ownerId: string | null
 }
 
+export type AuditSnapshotInput = {
+  before?: Record<string, unknown> | null
+  after?: Record<string, unknown> | null
+}
+
 export type AuditInput = {
   organizationId: string
   /** Null for system actions with no person behind them. */
@@ -20,6 +25,8 @@ export type AuditInput = {
   /** The calendars the action touched; they decide who may read the entry. */
   calendars?: AuditCalendar[]
   details?: AuditDetails
+  /** The data to keep: see `snapshotOf` and `snapshotDelta`. */
+  snapshot?: AuditSnapshotInput | null
 }
 
 /** The signed-in person behind a request. */
@@ -43,8 +50,9 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     }
   }
 
+  const id = crypto.randomUUID()
   await executor.insert(auditLog).values({
-    id: crypto.randomUUID(),
+    id,
     organizationId: input.organizationId,
     actorId: input.actor?.id ?? null,
     actorName: input.actor?.name ?? null,
@@ -58,6 +66,74 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     // milliseconds, so a cursor built from a row would skip its neighbours.
     createdAt: new Date(),
   })
+
+  const before = input.snapshot?.before ?? null
+  const after = input.snapshot?.after ?? null
+  if (before !== null || after !== null) {
+    await executor.insert(auditSnapshot).values({ auditId: id, before, after })
+  }
+}
+
+/** Dates as ISO strings, recursively, so a snapshot is plain JSON. */
+function normalizeJson(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString()
+  if (Array.isArray(value)) return value.map(normalizeJson)
+  if (value !== null && typeof value === "object") {
+    const result: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value)) {
+      result[key] = normalizeJson(item)
+    }
+    return result
+  }
+  return value
+}
+
+/**
+ * A full record as a compact snapshot: dates as ISO strings, null and
+ * undefined keys dropped, `organizationId` (the entry already has it) and
+ * `omit` left out.
+ */
+export function snapshotOf(
+  row: Record<string, unknown>,
+  omit: readonly string[] = []
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(row)) {
+    if (value === null || value === undefined) continue
+    if (key === "organizationId" || omit.includes(key)) continue
+    result[key] = normalizeJson(value)
+  }
+  return result
+}
+
+/**
+ * Only the top-level fields whose value differs, both sides. Nulls are kept
+ * (a change to null matters). `updatedAt`, `createdAt` and `organizationId`
+ * never count. Null when nothing changed.
+ */
+export function snapshotDelta(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  ignore: readonly string[] = []
+): AuditSnapshotInput | null {
+  const skipped = new Set([
+    "updatedAt",
+    "createdAt",
+    "organizationId",
+    ...ignore,
+  ])
+  const from: Record<string, unknown> = {}
+  const to: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (skipped.has(key)) continue
+    const a = normalizeJson(before[key]) ?? null
+    const b = normalizeJson(after[key]) ?? null
+    if (JSON.stringify(a) === JSON.stringify(b)) continue
+    from[key] = a
+    to[key] = b
+  }
+  if (Object.keys(from).length === 0) return null
+  return { before: from, after: to }
 }
 
 function auditTimes(times: {

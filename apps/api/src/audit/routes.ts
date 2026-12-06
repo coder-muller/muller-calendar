@@ -5,12 +5,14 @@ import { loadViewer } from "../calendar/queries"
 import { getDb } from "../db"
 import { queryParams } from "../http/validate"
 import { requirePermission, type SpaceEnv } from "../spaces/context"
-import { listAudit } from "./list"
+import { ApiError } from "../http/errors"
+import { getAuditSnapshot, listAudit } from "./list"
 import {
   AUDIT_DOMAINS,
   AUDIT_PAGE_MAX,
   AUDIT_RISKS,
   type AuditPage,
+  type AuditSnapshot,
 } from "./shared"
 
 const listQuery = z.object({
@@ -21,10 +23,10 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
 })
 
-export const auditRoutes = new Hono<SpaceEnv>().get(
-  "/",
-  queryParams(listQuery),
-  async (c) => {
+const entryParams = z.object({ entryId: z.string().min(1).max(100) })
+
+export const auditRoutes = new Hono<SpaceEnv>()
+  .get("/", queryParams(listQuery), async (c) => {
     const space = c.var.space
     requirePermission(space, { audit: ["read"] })
 
@@ -37,5 +39,20 @@ export const auditRoutes = new Hono<SpaceEnv>().get(
       c.req.valid("query")
     )
     return c.json(page)
-  }
-)
+  })
+  .get("/:entryId/snapshot", async (c) => {
+    const space = c.var.space
+    requirePermission(space, { audit: ["read"] })
+
+    const { entryId } = entryParams.parse({ entryId: c.req.param("entryId") })
+    const db = getDb()
+    const viewer = await loadViewer(c, db)
+    const snapshot = await getAuditSnapshot(
+      db,
+      space.organizationId,
+      viewer,
+      entryId
+    )
+    if (!snapshot) throw new ApiError(404, "NOT_FOUND", "Entry not found")
+    return c.json(snapshot satisfies AuditSnapshot)
+  })
