@@ -79,4 +79,13 @@ describe("parseCalendarSearch", () => {
       parseCalendarSearch({ view: "weeks", count: 3, date: "2026-12-10" })
     ).toEqual({ view: "weeks", count: 3, date: "2026-12-10" })
   })
+
+  test("non-string values are dropped", () => {
+    expect(parseCalendarSearch({ view: 1, date: 20261210 })).toEqual({})
+    expect(parseCalendarSearch({ view: "days", count: "Infinity" })).toEqual({})
+    expect(parseCalendarSearch({ view: "days", count: " 4 " })).toEqual({
+      view: "days",
+      count: 4,
+    })
+  })
 })

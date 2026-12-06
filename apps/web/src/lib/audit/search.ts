@@ -1,9 +1,7 @@
 import { AUDIT_DOMAINS, type AuditDomain } from "api/audit-shared"
-import { z } from "zod"
 
-const riskSchema = z.enum(["medium", "high"])
-const domainSchema = z.enum(AUDIT_DOMAINS)
-const actorSchema = z.string().trim().min(1).max(100)
+const RISKS = ["medium", "high"] as const
+const MAX_ACTOR_LENGTH = 100
 
 /**
  * The audit screen's filters, kept in the URL so a filtered view can be
@@ -24,16 +22,15 @@ export type AuditSearch = {
  * error for a bad link, it just shows more.
  */
 export function parseAuditSearch(raw: Record<string, unknown>): AuditSearch {
-  const risk = riskSchema.safeParse(raw.risk)
-  const domain = domainSchema.safeParse(raw.domain)
+  const risk = RISKS.find((candidate) => candidate === raw.risk)
+  const domain = AUDIT_DOMAINS.find((candidate) => candidate === raw.domain)
   // The router reads a value like "123" back as a number.
-  const actor = actorSchema.safeParse(
-    typeof raw.actor === "number" ? String(raw.actor) : raw.actor
-  )
+  const value = typeof raw.actor === "number" ? String(raw.actor) : raw.actor
+  const actor = typeof value === "string" ? value.trim() : ""
 
   return {
-    ...(risk.success ? { risk: risk.data } : {}),
-    ...(domain.success ? { domain: domain.data } : {}),
-    ...(actor.success ? { actor: actor.data } : {}),
+    ...(risk ? { risk } : {}),
+    ...(domain ? { domain } : {}),
+    ...(actor && actor.length <= MAX_ACTOR_LENGTH ? { actor } : {}),
   }
 }
