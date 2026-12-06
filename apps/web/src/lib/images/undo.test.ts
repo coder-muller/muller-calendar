@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { spaceLogoUrl } from "api/spaces-shared"
 
-import { resolveUndo } from "./undo"
+import { canStillUndo, resolveUndo } from "./undo"
 
 describe("resolveUndo", () => {
   it("restores the replaced upload by its tmp key", () => {
@@ -44,5 +44,18 @@ describe("resolveUndo", () => {
       type: "upload",
       key: "tmp/x",
     })
+  })
+})
+
+describe("canStillUndo", () => {
+  it("allows the undo while the field holds what the change produced", () => {
+    expect(canStillUndo("/api/images/b.webp", "/api/images/b.webp")).toBe(true)
+    expect(canStillUndo(null, null)).toBe(true)
+  })
+
+  it("refuses it once a newer change replaced the value", () => {
+    expect(canStillUndo("/api/images/c.webp", "/api/images/b.webp")).toBe(false)
+    expect(canStillUndo(null, "/api/images/b.webp")).toBe(false)
+    expect(canStillUndo("/api/images/b.webp", null)).toBe(false)
   })
 })

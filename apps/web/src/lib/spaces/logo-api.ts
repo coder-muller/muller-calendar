@@ -38,26 +38,38 @@ export function uploadLogo(
   )
 }
 
-export async function drawLogo(seed: string): Promise<ImageChange> {
-  const result = await unwrap(logo.$put({ json: { source: "dice", seed } }))
+/** Each call below names its space: the active one may change before it ends. */
+export async function drawLogo(
+  seed: string,
+  spaceId?: string
+): Promise<ImageChange> {
+  const result = await unwrap(
+    logo.$put({ json: { source: "dice", seed } }, inSpace(spaceId))
+  )
   return { image: result.logo, previousKey: result.previousKey }
 }
 
-export async function removeLogo(): Promise<ImageChange> {
-  const result = await unwrap(logo.$delete())
+export async function removeLogo(spaceId?: string): Promise<ImageChange> {
+  const result = await unwrap(logo.$delete(undefined, inSpace(spaceId)))
   return { image: result.logo, previousKey: result.previousKey }
 }
 
 /** Puts back what a change replaced (see `resolveUndo`). */
-export async function restoreLogo(target: UndoTarget): Promise<ImageChange> {
+export async function restoreLogo(
+  target: UndoTarget,
+  spaceId?: string
+): Promise<ImageChange> {
   if (target.type === "upload") {
     const result = await unwrap(
-      logo.$put({ json: { source: "upload", key: target.key } })
+      logo.$put(
+        { json: { source: "upload", key: target.key } },
+        inSpace(spaceId)
+      )
     )
     return { image: result.logo, previousKey: result.previousKey }
   }
-  if (target.type === "dice") return drawLogo(target.seed)
-  if (target.type === "remove") return removeLogo()
+  if (target.type === "dice") return drawLogo(target.seed, spaceId)
+  if (target.type === "remove") return removeLogo(spaceId)
   throw new Error("There is nothing to restore")
 }
 

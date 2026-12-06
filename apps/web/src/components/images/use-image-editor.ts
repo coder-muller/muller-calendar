@@ -15,7 +15,8 @@ import {
 import type { ImageOps } from "@/lib/images/image-ops"
 import { preloadImage } from "@/lib/images/preload"
 import { isAbortError } from "@/lib/images/put-file"
-import { resolveUndo, type UndoTarget } from "@/lib/images/undo"
+import { canStillUndo, resolveUndo, type UndoTarget } from "@/lib/images/undo"
+import type { ImageChange } from "@/lib/images/upload-image"
 import { isRetryableUpload } from "@/lib/images/upload-retry"
 import { toast } from "@/lib/toast"
 
@@ -44,12 +45,15 @@ export function useImageEditor({
   value,
   ops,
   quiet = false,
+  disabled = false,
 }: {
   kind: ImageKind
   /** What is stored now: a path, a drawn logo, a legacy address or null. */
   value: string | null
   ops: ImageOps
   quiet?: boolean
+  /** The surrounding form is busy (e.g. submitting): nothing new may start. */
+  disabled?: boolean
 }) {
   const copy = KINDS[kind]
   /** The cropped result while it uploads: shown at once (optimistic). */
@@ -64,7 +68,7 @@ export function useImageEditor({
 
   // Refs mirror what handlers must read synchronously: a double click, or a
   // callback in a toast, never sees a stale render.
-  const latest = useRef({ ops, value, quiet })
+  const latest = useRef({ ops, value, quiet, disabled })
   const phaseRef = useRef<EditorPhase>("idle")
   const sourceRef = useRef<ImageSource | null>(null)
   const previewRef = useRef<string | null>(null)
@@ -76,8 +80,7 @@ export function useImageEditor({
   const retryRef = useRef<(blob: Blob) => void>(() => undefined)
 
   useEffect(() => {
-    latest.current = { ops, value, quiet }
-    cropRef.current = crop
+    latest.current = { ops, value, quiet, disabled }
   })
 
   const setPhase = useCallback((next: EditorPhase) => {
@@ -98,9 +101,12 @@ export function useImageEditor({
 
   const setCrop = useCallback(
     (change: (current: ImageCrop) => ImageCrop) => {
-      setCropState((current) =>
-        source ? clampImageCrop(source, change(current)) : current
-      )
+      // The ref moves with the state: a save right after a drag exports it.
+      const next = source
+        ? clampImageCrop(source, change(cropRef.current))
+        : cropRef.current
+      cropRef.current = next
+      setCropState(next)
     },
     [source]
   )
@@ -115,7 +121,7 @@ export function useImageEditor({
 
   const pick = useCallback(
     async (file: File) => {
-      if (phaseRef.current !== "idle") return
+      if (phaseRef.current !== "idle" || latest.current.disabled) return
       setPhase("loading")
       try {
         const next = await loadImageSource(file)
@@ -125,6 +131,7 @@ export function useImageEditor({
         }
         sourceRef.current = next
         setSource(next)
+        cropRef.current = INITIAL_IMAGE_CROP
         setCropState(INITIAL_IMAGE_CROP)
         setPhase("cropping")
       } catch (failure) {
@@ -145,6 +152,16 @@ export function useImageEditor({
     setPhase("idle")
   }, [closeSource, setPhase])
 
+  /**
+   * Refuses (and says why) a "Desfazer" or "Tentar de novo" that would act
+   * on another space than the one it was made for.
+   */
+  const sameScope = useCallback((at: string | null | undefined) => {
+    if (latest.current.ops.scope?.() === at) return true
+    toast.error("Você trocou de espaço. Refaça a alteração por lá.")
+    return false
+  }, [])
+
   const undo = useCallback(async (target: UndoTarget) => {
     try {
       await latest.current.ops.restore?.(target)
@@ -157,26 +174,39 @@ export function useImageEditor({
 
   /** The success toast, with the way back when there is one. */
   const announce = useCallback(
-    (message: string, previousValue: string | null, key: string | null) => {
-      const target = resolveUndo(copy.slot, previousValue, key)
+    (
+      message: string,
+      previousValue: string | null,
+      change: ImageChange,
+      at: string | null | undefined
+    ) => {
+      const target = resolveUndo(copy.slot, previousValue, change.previousKey)
       const canUndo =
         latest.current.ops.restore !== undefined && target.type !== "none"
       toast.success(
         message,
         canUndo
           ? {
-              action: { label: "Desfazer", onClick: () => void undo(target) },
+              action: {
+                label: "Desfazer",
+                onClick: () => {
+                  // An older toast must not revert a newer change.
+                  if (!canStillUndo(latest.current.value, change.image)) return
+                  if (sameScope(at)) void undo(target)
+                },
+              },
             }
           : undefined
       )
     },
-    [copy.slot, undo]
+    [copy.slot, sameScope, undo]
   )
 
   const send = useCallback(
     async (blob: Blob) => {
       if (phaseRef.current === "uploading") return
       const { ops: current, value: previous, quiet: silent } = latest.current
+      const at = current.scope?.()
       const controller = new AbortController()
       controllerRef.current = controller
 
@@ -196,7 +226,7 @@ export function useImageEditor({
           onProgress: setProgress,
           signal: controller.signal,
         })
-        if (!silent) announce(copy.updated, previous, change.previousKey)
+        if (!silent) announce(copy.updated, previous, change, at)
       } catch (failure) {
         // A cancel is not a failure: nothing to say.
         if (!isAbortError(failure)) {
@@ -209,7 +239,9 @@ export function useImageEditor({
               ? {
                   action: {
                     label: "Tentar de novo",
-                    onClick: () => retryRef.current(blob),
+                    onClick: () => {
+                      if (sameScope(at)) retryRef.current(blob)
+                    },
                   },
                 }
               : {}),
@@ -225,7 +257,7 @@ export function useImageEditor({
         setPhase("idle")
       }
     },
-    [announce, copy.updated, copy.uploadFailed, setPhase]
+    [announce, copy.updated, copy.uploadFailed, sameScope, setPhase]
   )
 
   useEffect(() => {
@@ -235,7 +267,7 @@ export function useImageEditor({
 
   const save = useCallback(async () => {
     const current = sourceRef.current
-    if (!current || savingRef.current) return
+    if (!current || savingRef.current || latest.current.disabled) return
     savingRef.current = true
     setExporting(true)
 
@@ -266,12 +298,13 @@ export function useImageEditor({
 
   const remove = useCallback(async () => {
     const { ops: current, value: previous } = latest.current
-    if (!current.remove || busyRef.current) return
+    if (!current.remove || busyRef.current || latest.current.disabled) return
+    const at = current.scope?.()
     busyRef.current = true
     setBusy(true)
     try {
       const change = await current.remove()
-      announce(copy.removed, previous, change.previousKey)
+      announce(copy.removed, previous, change, at)
     } catch (failure) {
       toast.error(apiErrorMessage(failure, copy.removeFailed))
     } finally {
@@ -282,15 +315,17 @@ export function useImageEditor({
 
   const draw = useCallback(async () => {
     const { ops: current, value: previous, quiet: silent } = latest.current
-    if (!current.draw || busyRef.current) return
+    if (!current.draw || busyRef.current || latest.current.disabled) return
+    const at = current.scope?.()
     busyRef.current = true
     setBusy(true)
     try {
       const seed = randomLogoSeed()
       // The new logo is cached before it replaces the old one: no monogram flash.
       await preloadImage(spaceLogoUrl(seed))
+      if (!sameScope(at)) return
       const change = await current.draw(seed)
-      if (!silent) announce(copy.updated, previous, change.previousKey)
+      if (!silent) announce(copy.updated, previous, change, at)
     } catch (failure) {
       toast.error(
         apiErrorMessage(failure, "Não foi possível salvar. Tente novamente.")
@@ -299,7 +334,7 @@ export function useImageEditor({
       busyRef.current = false
       setBusy(false)
     }
-  }, [announce, copy.updated])
+  }, [announce, copy.updated, sameScope])
 
   const shown = preview ?? value
 

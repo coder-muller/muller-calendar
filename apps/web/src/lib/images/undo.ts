@@ -35,3 +35,12 @@ export function resolveUndo(
   if (previousValue === null) return { type: "remove" }
   return { type: "none" }
 }
+
+/**
+ * Whether an undo may still run: the field must still hold what the change
+ * produced. Otherwise a newer change happened and the old "Desfazer" would
+ * revert it.
+ */
+export function canStillUndo(current: string | null, produced: string | null) {
+  return current === produced
+}

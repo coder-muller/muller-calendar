@@ -7,6 +7,12 @@ import type { ImageChange, UploadOptions } from "@/lib/images/upload-image"
  * A missing `remove`, `draw` or `restore` hides that control.
  */
 export type ImageOps = {
+  /**
+   * What the calls act on when they are made (a space id). A "Desfazer" or
+   * "Tentar de novo" that finds it changed does nothing: it would write into
+   * another space.
+   */
+  scope?: () => string | null
   upload: (blob: Blob, options: UploadOptions) => Promise<ImageChange>
   remove?: () => Promise<ImageChange>
   /** Draws a DiceBear logo from this seed (spaces only). */

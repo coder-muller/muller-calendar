@@ -14,6 +14,7 @@ import {
   uploadLogo,
 } from "@/lib/spaces/logo-api"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
+import { getBelievedSpaceId } from "@/lib/spaces/space-header"
 import type { ConfirmationProof, TransferAfter } from "@/lib/spaces/types"
 
 /**
@@ -96,6 +97,12 @@ export function useUpdateSpace() {
 }
 
 /**
+ * Read when a call starts and sent with it: a space switched mid-upload must
+ * not receive the logo. The editor refuses undo/retry across spaces.
+ */
+const spaceOf = () => getBelievedSpaceId() ?? undefined
+
+/**
  * The active space's logo calls (need `organization.update`); each resolves
  * once the app shows the change, in the switcher and the lists too.
  */
@@ -113,10 +120,12 @@ export function useLogoOps(): ImageOps {
   }
 
   return {
-    upload: (blob, options) => settled(uploadLogo(blob, options)),
-    remove: () => settled(removeLogo()),
-    draw: (seed) => settled(drawLogo(seed)),
-    restore: (target) => settled(restoreLogo(target)),
+    scope: getBelievedSpaceId,
+    upload: (blob, options) =>
+      settled(uploadLogo(blob, { ...options, spaceId: spaceOf() })),
+    remove: () => settled(removeLogo(spaceOf())),
+    draw: (seed) => settled(drawLogo(seed, spaceOf())),
+    restore: (target) => settled(restoreLogo(target, spaceOf())),
   }
 }
 
