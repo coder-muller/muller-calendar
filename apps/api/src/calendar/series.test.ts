@@ -229,4 +229,43 @@ describe("wire helpers", () => {
       reason: "DURATION_TOO_LONG",
     })
   })
+
+  test("series columns: a legacy series keeps being editable as it is", () => {
+    const day = 24 * 60 * 60 * 1000
+    const rule = daily({ kind: "never" })
+    const legacy = { rule, durationMs: 3 * day }
+    // Same rule and duration as stored: allowed.
+    expect(resolveSeriesColumns(lasting(3 * day), rule, "UTC", legacy).ok).toBe(
+      true
+    )
+    // Same rule written again, not the same object.
+    expect(
+      resolveSeriesColumns(
+        lasting(3 * day),
+        daily({ kind: "never" }),
+        "UTC",
+        legacy
+      ).ok
+    ).toBe(true)
+    // A new duration or a new rule is checked again.
+    expect(resolveSeriesColumns(lasting(4 * day), rule, "UTC", legacy)).toEqual(
+      { ok: false, reason: "DURATION_TOO_LONG" }
+    )
+    expect(
+      resolveSeriesColumns(
+        lasting(3 * day),
+        { ...rule, interval: 2 },
+        "UTC",
+        legacy
+      )
+    ).toEqual({ ok: false, reason: "DURATION_TOO_LONG" })
+    // Other rules still apply, and a create (no previous) always checks.
+    expect(
+      resolveSeriesColumns(lasting(3 * day), rule, undefined, legacy)
+    ).toEqual({ ok: false, reason: "INVALID_TIME_ZONE" })
+    expect(resolveSeriesColumns(lasting(3 * day), rule, "UTC", null)).toEqual({
+      ok: false,
+      reason: "DURATION_TOO_LONG",
+    })
+  })
 })

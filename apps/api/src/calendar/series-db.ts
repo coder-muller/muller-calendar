@@ -468,7 +468,10 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
   if (!moved) throw outOfRange()
 
   const times = { allDay: values.allDay, ...moved }
-  const columns = resolveSeriesColumns(times, rule, zone)
+  const columns = resolveSeriesColumns(times, rule, zone, {
+    rule: master.recurrence,
+    durationMs: occurrenceDuration(master),
+  })
   if (!columns.ok) {
     throw new ApiError(
       400,
@@ -541,7 +544,13 @@ async function editFollowing(tx: Executor, input: EditInput): Promise<Edited> {
   // The rule it continues with: a count only has what is left of it.
   const keepsRule = rule !== null && sameRule(rule, master.recurrence)
   const newRule = keepsRule ? remainingRule(oldSeries, occurrence) : rule
-  const newColumns = resolveSeriesColumns(values, newRule, zone)
+  const newColumns = resolveSeriesColumns(
+    values,
+    newRule,
+    zone,
+    // A split that keeps the rule and the duration is as legal as the series.
+    keepsRule ? { rule: newRule, durationMs: occurrenceDuration(master) } : null
+  )
   if (!newColumns.ok) {
     throw new ApiError(
       400,

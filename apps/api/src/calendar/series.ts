@@ -106,12 +106,15 @@ export const SERIES_COLUMNS_MESSAGES: Record<SeriesColumnsError, string> = {
 /**
  * The recurrence columns to store for an event: only timed series keep a
  * zone (all-day dates are floating), it must name a real IANA zone, and one
- * occurrence must be no longer than the gap to the next.
+ * occurrence must be no longer than the gap to the next. `previous` is what an
+ * update starts from: a series saved before that last rule keeps being
+ * editable while its rule and duration stay as they are.
  */
 export function resolveSeriesColumns(
   event: { allDay: boolean; startsAt: Date; endsAt: Date },
   rule: RecurrenceRule | null,
-  timeZone: string | null | undefined
+  timeZone: string | null | undefined,
+  previous?: { rule: RecurrenceRule | null; durationMs: number } | null
 ): ({ ok: true } & SeriesColumns) | { ok: false; reason: SeriesColumnsError } {
   if (rule === null) {
     return {
@@ -121,7 +124,12 @@ export function resolveSeriesColumns(
       recurrenceEndsAt: null,
     }
   }
-  if (outlastsRepeat(rule, event.endsAt.getTime() - event.startsAt.getTime())) {
+  const durationMs = event.endsAt.getTime() - event.startsAt.getTime()
+  const unchanged =
+    previous != null &&
+    previous.durationMs === durationMs &&
+    sameRule(previous.rule, rule)
+  if (!unchanged && outlastsRepeat(rule, durationMs)) {
     return { ok: false, reason: "DURATION_TOO_LONG" }
   }
   let zone: string | null = null
