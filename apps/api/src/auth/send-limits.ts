@@ -9,7 +9,9 @@ const OTP_EMAIL_WINDOW_MS = 60 * 60 * 1000
  * One bucket per address and code type, so rotating IPs cannot get around the
  * cap. The types stay apart on purpose: anyone can ask for sign-in and reset
  * codes for any address, and must not be able to use up the budget of the
- * flows that need a session (email verification, email change).
+ * change-email codes, which need a session. Email-verification codes are
+ * reachable anonymously by design (sign-up and unverified sign-in use them),
+ * so their budget is shared with anonymous callers.
  */
 export function otpSendBucket(email: string, type: string) {
   return `otp:${type}:${email.trim().toLowerCase()}`
