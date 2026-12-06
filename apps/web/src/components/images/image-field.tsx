@@ -44,6 +44,7 @@ export function ImageField({
   ops,
   description,
   quiet = false,
+  disabled = false,
   className,
 }: {
   kind: ImageKind
@@ -55,25 +56,31 @@ export function ImageField({
   description?: string
   /** Not stored yet (a space being created): no ring, no toast. */
   quiet?: boolean
+  /** The form around it is busy (submitting): nothing new can start. */
+  disabled?: boolean
   /** Padding and border of the place the field sits in. */
   className?: string
 }) {
   const copy = KINDS[kind]
   const reduce = useReducedMotion() ?? false
-  const editor = useImageEditor({ kind, value, ops, quiet })
+  const editor = useImageEditor({ kind, value, ops, quiet, disabled })
   const picker = useFilePicker(editor.pick)
 
   const cropping = editor.phase === "cropping" && editor.source !== null
   const uploading = editor.phase === "uploading"
   const loading = editor.phase === "loading"
   const idle = editor.phase === "idle"
-  const drop = useFileDrop(editor.pick, !idle)
+  const free = idle && !disabled
+  const drop = useFileDrop(editor.pick, !free)
 
   const triggerRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const regionRef = useRef<HTMLFieldSetElement>(null)
   const wasCropping = useRef(false)
+  const wasUploading = useRef(false)
+  /** Focus is somewhere in the field (a removed control keeps it true). */
+  const focusInside = useRef(false)
 
   // Focus follows the stage: in when it opens, back to the avatar (or to the
   // cancel button, while it uploads) when it folds away.
@@ -85,6 +92,18 @@ export function ImageField({
     }
     wasCropping.current = cropping
   }, [cropping])
+
+  // The focused "Cancelar" unmounts at 100% (and the upload may fail): when
+  // it ends, focus goes back to the avatar, but only if it was in the field.
+  useEffect(() => {
+    if (uploading) {
+      wasUploading.current = true
+    } else if (wasUploading.current) {
+      wasUploading.current = false
+      if (focusInside.current)
+        triggerRef.current?.focus({ preventScroll: true })
+    }
+  }, [uploading])
 
   // On a phone the unfolded editor can end below the fold, with Salvar out of
   // sight: once it has grown, bring the whole of it into view.
@@ -178,6 +197,16 @@ export function ImageField({
     <LazyMotion features={domAnimation} strict>
       <div
         {...drop.dropProps}
+        onFocus={() => {
+          focusInside.current = true
+        }}
+        onBlur={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget)) return
+          // A control that unmounts while focused is not the person leaving.
+          if (event.target instanceof Node && event.target.isConnected) {
+            focusInside.current = false
+          }
+        }}
         aria-busy={uploading || editor.exporting}
         data-over={drop.over}
         className={cn(
@@ -191,6 +220,7 @@ export function ImageField({
             <button
               ref={triggerRef}
               type="button"
+              disabled={disabled}
               aria-label={editor.hasImage ? copy.replace : copy.pick}
               onClick={picker.open}
               className={cn(
@@ -235,7 +265,7 @@ export function ImageField({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={!idle}
+                  disabled={!free}
                   onClick={picker.open}
                   className="flex-1 rounded-lg max-sm:h-11 @lg/field:flex-none"
                 >
@@ -247,10 +277,10 @@ export function ImageField({
                   {editor.hasImage ? copy.replace : copy.pick}
                 </Button>
                 {editor.canDraw ? (
-                  <DrawButton editor={editor} disabled={!idle} />
+                  <DrawButton editor={editor} disabled={!free} />
                 ) : null}
                 {editor.canRemove && editor.hasImage ? (
-                  <RemoveButton kind={kind} editor={editor} disabled={!idle} />
+                  <RemoveButton kind={kind} editor={editor} disabled={!free} />
                 ) : null}
               </>
             )}
@@ -335,7 +365,7 @@ export function ImageField({
                     </Button>
                     <Button
                       type="button"
-                      disabled={editor.exporting}
+                      disabled={editor.exporting || disabled}
                       aria-busy={editor.exporting}
                       onClick={() => void editor.save()}
                       className="h-11 w-full rounded-lg @lg/field:h-9 @lg/field:w-auto"

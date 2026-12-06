@@ -96,6 +96,7 @@ export function CreateSpaceForm({
           {...form.register("name")}
         />
         <ImageField
+          disabled={isSubmitting}
           quiet
           kind="space"
           name={name || "Espaço"}

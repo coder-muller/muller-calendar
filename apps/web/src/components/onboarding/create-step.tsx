@@ -80,6 +80,7 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
             {...form.register("name")}
           />
           <ImageField
+            disabled={isSubmitting}
             quiet
             kind="space"
             name={name || "Espaço"}
