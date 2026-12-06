@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api"
 
-import { isValidImageUrl } from "../auth/image-url"
+import { diceSeedFromLogo } from "../images/shared"
 
 const SPACE_NAME_MAX = 60
 /**
@@ -20,14 +20,32 @@ export function validateSpaceFields(
       })
     }
   }
+}
 
-  const logo = fields?.logo
-  if (logo !== undefined && logo !== null && logo !== "") {
-    if (typeof logo !== "string" || !isValidImageUrl(logo)) {
-      throw APIError.from("BAD_REQUEST", {
-        code: "INVALID_LOGO",
-        message: "The logo must be an https URL",
-      })
-    }
+/**
+ * A new space may only start with no logo or a DiceBear one built by
+ * `spaceLogoUrl`; uploads go through /api/spaces/logo once the space exists.
+ */
+export function validateNewSpaceLogo(logo: unknown) {
+  if (logo === undefined || logo === null || logo === "") return
+  if (typeof logo !== "string" || diceSeedFromLogo(logo) === null) {
+    throw APIError.from("BAD_REQUEST", {
+      code: "INVALID_LOGO",
+      message: "The logo must be a generated one",
+    })
+  }
+}
+
+/** Photos and logos only change through the upload routes. */
+export function assertNotSetByClient(
+  fields: Record<string, unknown> | undefined,
+  field: string,
+  code: string
+) {
+  if (fields && field in fields) {
+    throw APIError.from("BAD_REQUEST", {
+      code,
+      message: `Use the upload routes to change the ${field}`,
+    })
   }
 }
