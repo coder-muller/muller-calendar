@@ -20,6 +20,22 @@ function codeOf(run: () => unknown) {
 }
 
 describe("normalizeUserName", () => {
+  test.each([
+    ["right-to-left override", "Ana\u202EMaria"],
+    ["bidi isolate", "Ana\u2066Maria\u2069"],
+    ["left-to-right mark", "Ana\u200EMaria"],
+    ["right-to-left mark", "Ana\u200FMaria"],
+    ["arabic letter mark", "Ana\u061CMaria"],
+    ["zero-width space", "Ana\u200BMaria"],
+    ["zero-width joiner", "Ana\u200DMaria"],
+    ["word joiner", "Ana\u2060Maria"],
+    ["byte order mark", "\uFEFFAna"],
+    ["tab", "Ana\tMaria"],
+    ["newline", "Ana\nMaria"],
+  ])("rejects %s", (_label, name) => {
+    expect(codeOf(() => normalizeUserName(name))?.status).toBe(400)
+  })
+
   test("trims and collapses whitespace runs", () => {
     expect(normalizeUserName("  Ana   Maria  Souza ")).toBe("Ana Maria Souza")
   })

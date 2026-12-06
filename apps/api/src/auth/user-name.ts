@@ -5,19 +5,29 @@ export const USER_NAME_MAX_LENGTH = 80
 // oxlint-disable-next-line no-control-regex -- control characters are exactly what is matched
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/
 
+// Invisible characters that reorder or hide text (bidi controls, zero-width
+// characters, BOM), which could spoof a name in an invitation email.
+const INVISIBLE_CHARACTERS =
+  /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\u061C\uFEFF]/
+
 function invalidName(message: string): never {
   throw APIError.from("BAD_REQUEST", { code: "INVALID_NAME", message })
 }
 
 /**
- * The `name` a user row may store: trimmed, inner whitespace runs collapsed
- * to one space, no control characters, 1 to 80 characters. Anything else
- * throws INVALID_NAME.
+ * The `name` a user row may store: trimmed, inner runs of spaces (and other
+ * non-control whitespace) collapsed to one space, 1 to 80 characters. Control
+ * characters (tab and newline included), bidi controls and zero-width
+ * characters are rejected, not stripped. Anything else invalid throws
+ * INVALID_NAME.
  */
 export function normalizeUserName(name: unknown): string {
   if (typeof name !== "string") invalidName("The name must be text")
   if (CONTROL_CHARACTERS.test(name)) {
     invalidName("The name cannot contain control characters")
+  }
+  if (INVISIBLE_CHARACTERS.test(name)) {
+    invalidName("The name cannot contain invisible or direction characters")
   }
   const normalized = name.replace(/\s+/g, " ").trim()
   if (!normalized) invalidName("The name cannot be empty")
