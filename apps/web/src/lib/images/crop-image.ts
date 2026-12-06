@@ -1,13 +1,11 @@
-/*
- * Local for now: these move to `api/images-shared` once the API ships it, so
- * the browser and the server agree on one size and one budget.
- */
-/** The exported square, in pixels. */
-const IMAGE_SIZE_PX = 512
-/** The most an exported image may weigh (1 MiB). */
-const IMAGE_MAX_BYTES = 1024 * 1024
+import {
+  IMAGE_CONTENT_TYPES,
+  IMAGE_MAX_BYTES,
+  IMAGE_SIZE_PX,
+} from "api/images-shared"
+
 /** What the crop is exported as; JPEG is the fallback where WebP cannot encode. */
-type ImageExportType = "image/webp" | "image/jpeg"
+type ImageExportType = (typeof IMAGE_CONTENT_TYPES)[number]
 
 /** Files bigger than this are refused before anything is decoded. */
 const IMAGE_INPUT_MAX_BYTES = 20 * 1024 * 1024
