@@ -1,4 +1,6 @@
-import { auditLog, auditSnapshot } from "../db/schema"
+import { sql } from "drizzle-orm"
+
+import { auditLog } from "../db/schema"
 import type { StoredChange } from "../calendar/activity"
 import { serializeEventTimes } from "../calendar/time"
 import type { SessionEnv } from "../http/session"
@@ -34,6 +36,11 @@ export function actorOf(c: { var: SessionEnv["Variables"] }) {
   return { id: c.var.user.id, name: c.var.user.name }
 }
 
+const texts = (values: string[]) =>
+  sql`array(select jsonb_array_elements_text(${JSON.stringify(values)}::jsonb))`
+const json = (value: unknown) =>
+  value === null ? sql`null::jsonb` : sql`${JSON.stringify(value)}::jsonb`
+
 /**
  * Appends one entry. Run it in the transaction of the change it describes so
  * an entry exists exactly when its change does.
@@ -51,7 +58,7 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
   }
 
   const id = crypto.randomUUID()
-  await executor.insert(auditLog).values({
+  const row = {
     id,
     organizationId: input.organizationId,
     actorId: input.actor?.id ?? null,
@@ -65,13 +72,33 @@ export async function recordAudit(executor: Executor, input: AuditInput) {
     // Set here, not by `now()`: Postgres keeps microseconds, a JS Date only
     // milliseconds, so a cursor built from a row would skip its neighbours.
     createdAt: new Date(),
-  })
+  }
 
   const before = input.snapshot?.before ?? null
   const after = input.snapshot?.after ?? null
-  if (before !== null || after !== null) {
-    await executor.insert(auditSnapshot).values({ auditId: id, before, after })
+  if (before === null && after === null) {
+    await executor.insert(auditLog).values(row)
+    return
   }
+
+  // One statement, so an entry never exists without its snapshot even when
+  // the caller passed a plain connection instead of a transaction.
+  await executor.execute(sql`
+    with e as (
+      insert into audit_log (
+        id, organization_id, actor_id, actor_name, action, target_id,
+        target_label, calendar_ids, private_owner_ids, details, created_at
+      ) values (
+        ${row.id}, ${row.organizationId}, ${row.actorId}, ${row.actorName},
+        ${row.action}, ${row.targetId}, ${row.targetLabel},
+        ${texts(row.calendarIds)}, ${texts(row.privateOwnerIds)},
+        ${JSON.stringify(row.details)}::jsonb,
+        ${row.createdAt.toISOString()}::timestamptz
+      ) returning id
+    )
+    insert into audit_snapshot (audit_id, before, after)
+    select id, ${json(before)}, ${json(after)} from e
+  `)
 }
 
 /** Dates as ISO strings, recursively, so a snapshot is plain JSON. */
