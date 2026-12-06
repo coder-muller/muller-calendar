@@ -15,6 +15,7 @@ import {
   verifications,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
 import type { Executor } from "../spaces/db"
@@ -27,6 +28,7 @@ import {
   confirmationIdentifier,
 } from "./confirmation-code"
 import { confirmationBucket, issueConfirmationCode } from "./confirmation-store"
+import { photoRoutes } from "./photo-routes"
 import {
   createPasskeyGrant,
   consumeConfirmation,
@@ -93,6 +95,7 @@ async function ownedMemberships(
 
 export const accountRoutes = new Hono<SessionEnv>()
   .use(requireSession)
+  .route("/photo", photoRoutes)
 
   .post("/confirmation-code", jsonBody(codeBody), async (c) => {
     const { action } = c.req.valid("json")
@@ -362,6 +365,15 @@ export const accountRoutes = new Hono<SessionEnv>()
       ])
       // Sessions, accounts, passkeys and remaining memberships cascade.
       await tx.delete(users).where(eq(users.id, userId))
+    })
+
+    // Rows are gone (the plan was validated and applied in full): their
+    // stored photo and the deleted spaces' logos go too, transferred ones stay.
+    await deleteOwnedImages({
+      userId,
+      spaceIds: plan.flatMap((item) =>
+        item.action === "delete" ? [item.spaceId] : []
+      ),
     })
 
     // The session row is gone; this only clears the cookie in the browser.
