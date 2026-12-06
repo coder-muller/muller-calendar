@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { IconUserPlus } from "@tabler/icons-react"
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion, domMax } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -138,7 +138,7 @@ export function MembersPage() {
   const failed = membersQuery.isError || current.isError
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <PageContainer>
         <PageHeader
           title="Membros"
