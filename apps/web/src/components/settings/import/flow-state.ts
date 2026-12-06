@@ -13,6 +13,8 @@ export type FlowState = {
   /** What was picked, for the reading line. */
   fileLabel: string
   rows: ImportRow[]
+  /** The rows of the import that is running (or ran last), in order. */
+  batch: readonly string[]
   failure: Failure | null
 }
 
@@ -20,6 +22,7 @@ export const initialFlowState: FlowState = {
   stage: "empty",
   fileLabel: "",
   rows: [],
+  batch: [],
   failure: null,
 }
 
@@ -42,6 +45,10 @@ export type FlowAction =
   | { type: "check"; id: string; key: string; check: Check }
   | { type: "import-started"; ids: readonly string[] }
   | { type: "run"; id: string; run: Run }
+  /** The file's calendar was already created by an earlier try: go on in it. */
+  | { type: "reuse"; id: string; calendarId: string; notice: string }
+  /** Back to the review to pick another destination for one failed row. */
+  | { type: "revise"; id: string }
   | { type: "import-finished" }
   | { type: "reset" }
 
@@ -64,6 +71,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         stage: "reading",
         fileLabel: action.label,
         rows: [],
+        batch: [],
         failure: null,
       }
     case "failed":
@@ -95,6 +103,8 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         rows: patch(state.rows, action.id, (row) => ({
           ...row,
           destination: action.destination,
+          // A new destination answers the failure that sent the row back.
+          run: row.run.state === "failed" ? { state: "idle" } : row.run,
         })),
       }
     case "name":
@@ -117,10 +127,13 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
       return {
         ...state,
         stage: "importing",
-        // Only the rows that go; the others stay out of the summary.
+        // The rows that go, plus the ones an earlier round already imported.
         rows: state.rows
-          .filter((row) => action.ids.includes(row.id))
-          .map(queued),
+          .filter(
+            (row) => action.ids.includes(row.id) || row.run.state === "done"
+          )
+          .map((row) => (action.ids.includes(row.id) ? queued(row) : row)),
+        batch: action.ids,
       }
     case "run":
       return {
@@ -128,6 +141,25 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
         rows: patch(state.rows, action.id, (row) => ({
           ...row,
           run: action.run,
+        })),
+      }
+    case "reuse":
+      return {
+        ...state,
+        rows: patch(state.rows, action.id, (row) => ({
+          ...row,
+          destination: { kind: "existing", calendarId: action.calendarId },
+          notice: action.notice,
+        })),
+      }
+    case "revise":
+      return {
+        ...state,
+        stage: "review",
+        rows: patch(state.rows, action.id, (row) => ({
+          ...row,
+          run: { state: "idle" },
+          notice: null,
         })),
       }
     case "import-finished":

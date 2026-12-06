@@ -72,7 +72,7 @@ export function DestinationSelect({
         {...SWIPE_IGNORE}
         aria-label={`Destino de ${rowName(row)}`}
         className={cn(
-          "h-10 w-full rounded-lg px-3 text-sm *:data-[slot=select-value]:gap-2",
+          "w-full rounded-lg px-3 text-sm data-[size=default]:h-11 *:data-[slot=select-value]:gap-2 sm:data-[size=default]:h-10",
           className
         )}
       >
@@ -111,7 +111,7 @@ export function DestinationSelect({
             return (
               <>
                 <ColorDot color={calendar?.color ?? row.color} />
-                <span className="truncate">
+                <span className="truncate" title={calendar?.name}>
                   {calendar?.name ?? "Calendário"}
                 </span>
               </>
@@ -152,13 +152,19 @@ export function DestinationSelect({
                     value={`existing:${calendar.id}`}
                     className="max-md:min-h-11"
                   >
-                    <ColorDot color={calendar.color} />
-                    <span className="truncate">{calendar.name}</span>
-                    {entry ? (
-                      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                        {formatCount(entry.count)} já importados
+                    {/* The popup's item text never shrinks: cap it here. */}
+                    <span className="flex w-full max-w-[min(18rem,calc(100vw-5.5rem))] items-center gap-2">
+                      <ColorDot color={calendar.color} />
+                      <span className="min-w-0 flex-1 truncate">
+                        <bdi>{calendar.name}</bdi>
                       </span>
-                    ) : null}
+                      {entry ? (
+                        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                          {formatCount(entry.count)}{" "}
+                          {entry.count === 1 ? "já importado" : "já importados"}
+                        </span>
+                      ) : null}
+                    </span>
                   </SelectItem>
                 )
               })}

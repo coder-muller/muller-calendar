@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { IconRepeat } from "@tabler/icons-react"
+import { IconCheck, IconRepeat } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -26,26 +26,48 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
   const skipped = row.destination.kind === "skip"
   const name = rowName(row)
 
+  // Imported in an earlier round: it stays, and it cannot be changed.
+  if (row.run.state === "done") {
+    return (
+      <li className="flex items-center gap-3 border-t px-4 py-4 first:border-t-0 sm:px-5">
+        <ColorDot color={row.color} />
+        <h3
+          title={name}
+          className="min-w-0 flex-1 truncate text-sm font-medium"
+        >
+          <bdi>{name}</bdi>
+        </h3>
+        <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground tabular-nums">
+          <IconCheck aria-hidden className="size-4 text-foreground" />
+          {eventsLabel(row.run.report.created)}
+        </span>
+      </li>
+    )
+  }
+
   if (plan.state === "failed") {
     return (
       <li className="flex flex-col gap-1 border-t px-4 py-4 first:border-t-0 sm:px-5">
         <div className="flex items-center gap-3">
           <ColorDot color={row.color} className="opacity-40" />
-          <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
-            {name}
+          <h3
+            title={name}
+            className="min-w-0 flex-1 truncate text-sm font-medium"
+          >
+            <bdi>{name}</bdi>
           </h3>
           {row.ics !== null ? (
             <Button
               variant="ghost"
               size="sm"
-              className="h-10 sm:h-8"
+              className="h-10 shrink-0 sm:h-8"
               onClick={() => void flow.retryCheck(row)}
             >
               Tentar de novo
             </Button>
           ) : null}
         </div>
-        <p className="pl-5.5 text-[13px] text-pretty text-muted-foreground">
+        <p className="pl-5.5 text-[13px] text-pretty [overflow-wrap:anywhere] text-muted-foreground">
           {plan.message} Este calendário fica de fora.
         </p>
       </li>
@@ -63,13 +85,23 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
         <div className={cn("min-w-0 flex-1", skipped && "opacity-50")}>
           <div className="flex items-center gap-2.5">
             <ColorDot color={row.color} />
-            <h3 className="truncate text-sm font-medium">{name}</h3>
+            <h3 title={name} className="truncate text-sm font-medium">
+              <bdi>{name}</bdi>
+            </h3>
           </div>
-          <p className="mt-0.5 flex items-center gap-1.5 pl-5 text-[13px] text-muted-foreground tabular-nums">
+          <p className="mt-0.5 flex min-h-5 items-center gap-1.5 pl-5 text-[13px] text-muted-foreground tabular-nums">
             {plan.state === "ready" ? (
               <>
-                {eventsLabel(plan.create + plan.already)}
-                {range ? `, ${range}` : ""}
+                <span key="ready" className="animate-quiet-fade">
+                  {eventsLabel(plan.create + plan.already)}
+                  {range ? `, ${range}` : ""}
+                </span>
+                {plan.stale ? (
+                  <Spinner
+                    aria-label="Conferindo"
+                    className="size-3 shrink-0"
+                  />
+                ) : null}
               </>
             ) : (
               <>
@@ -89,7 +121,7 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
       </div>
 
       {row.destination.kind === "new" ? (
-        <div className="flex flex-col gap-1 pl-5">
+        <div className="flex animate-quiet-fade flex-col gap-1 pl-5">
           <label htmlFor={nameId} className="sr-only">
             Nome do novo calendário
           </label>
@@ -112,13 +144,25 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
         </div>
       ) : null}
 
+      {row.run.state === "failed" ? (
+        <p
+          role="alert"
+          className="pl-5 text-[13px] text-pretty [overflow-wrap:anywhere] text-destructive"
+        >
+          {row.run.message} Escolha outro destino para este calendário.
+        </p>
+      ) : null}
+
       {!skipped && plan.state === "ready" && plan.already > 0 ? (
-        <p className="flex items-start gap-1.5 pl-5 text-[13px] text-pretty text-muted-foreground">
+        <p className="flex animate-quiet-fade items-start gap-1.5 pl-5 text-[13px] text-pretty text-muted-foreground">
           <IconRepeat aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span>
+            {`${formatCount(plan.already)} ${plan.already === 1 ? "já importado" : "já importados"} antes. `}
             {plan.create === 0
-              ? `${formatCount(plan.already)} já importados antes. Não há nada novo aqui.`
-              : `${formatCount(plan.already)} já importados antes. Só os ${formatCount(plan.create)} novos entram.`}
+              ? "Não há nada novo aqui."
+              : plan.create === 1
+                ? "Só o novo entra."
+                : `Só os ${formatCount(plan.create)} novos entram.`}
           </span>
         </p>
       ) : null}

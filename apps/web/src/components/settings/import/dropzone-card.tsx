@@ -34,10 +34,26 @@ export function DropzoneCard({
             <IconCalendarDown aria-hidden className="size-6" />
           </span>
           <span className="flex flex-col gap-1">
-            <span className="text-base font-medium text-balance">
-              {dragging
-                ? "Solte para importar"
-                : "Solte o arquivo do Google Agenda"}
+            {/* Both lines share one cell: the taller one sets the height. */}
+            <span className="grid text-base font-medium text-balance">
+              <span
+                aria-hidden={dragging}
+                className={cn(
+                  "col-start-1 row-start-1",
+                  dragging && "invisible"
+                )}
+              >
+                Solte o arquivo do Google Agenda
+              </span>
+              <span
+                aria-hidden={!dragging}
+                className={cn(
+                  "col-start-1 row-start-1",
+                  !dragging && "invisible"
+                )}
+              >
+                Solte para importar
+              </span>
             </span>
             <span className="text-sm text-muted-foreground">
               O .zip da exportação ou os arquivos .ics.
@@ -90,7 +106,7 @@ export function FailureCard({
             >
               {failure.title}
             </h2>
-            <p className="text-sm text-pretty text-muted-foreground">
+            <p className="text-sm text-pretty [overflow-wrap:anywhere] text-muted-foreground">
               {failure.body}
             </p>
           </div>

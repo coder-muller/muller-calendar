@@ -11,7 +11,90 @@ import {
   type SkippedItem,
 } from "@/components/settings/import/format"
 
-/** Skipped events grouped by why: label and count, then one line each. */
+/** A group shows this many lines; "Mostrar todos" opens the rest in a scroll area. */
+const PREVIEW = 6
+
+function SkippedLine({
+  item,
+  showCalendar,
+}: {
+  item: SkippedItem
+  showCalendar: boolean
+}) {
+  const date = skippedDate(item.start)
+  return (
+    <li
+      // Long lists skip painting what is off screen.
+      className="flex min-h-9 flex-col gap-0.5 border-t py-2 text-[13px] [contain-intrinsic-size:auto_52px] [content-visibility:auto] first:border-t-0 first:pt-0 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4 sm:[contain-intrinsic-size:auto_36px]"
+    >
+      <span className="min-w-0 truncate" title={item.title}>
+        <bdi>{item.title}</bdi>
+      </span>
+      <span className="flex min-w-0 items-baseline gap-1 text-muted-foreground tabular-nums sm:shrink-0">
+        {showCalendar && item.calendar ? (
+          <>
+            <span className="truncate sm:max-w-48" title={item.calendar}>
+              <bdi>{item.calendar}</bdi>
+            </span>
+            <span aria-hidden>·</span>
+          </>
+        ) : null}
+        <span className="shrink-0 whitespace-nowrap">{date}</span>
+      </span>
+    </li>
+  )
+}
+
+function SkippedGroupList({
+  reason,
+  items,
+  showCalendar,
+}: {
+  reason: keyof typeof SKIP_REASON_LABEL
+  items: readonly SkippedItem[]
+  showCalendar: boolean
+}) {
+  const [all, setAll] = useState(false)
+  const shown = all ? items : items.slice(0, PREVIEW)
+  const hidden = items.length - shown.length
+
+  return (
+    <section>
+      <h4 className="text-sm font-medium">
+        {SKIP_REASON_LABEL[reason]}{" "}
+        <span className="font-normal text-muted-foreground tabular-nums">
+          {formatCount(items.length)}
+        </span>
+      </h4>
+      <ul
+        className={cn(
+          "mt-2 flex flex-col",
+          all && "max-h-80 overflow-y-auto overscroll-contain"
+        )}
+      >
+        {shown.map((item, index) => (
+          <SkippedLine
+            // oxlint-disable-next-line react/no-array-index-key -- the same event can be listed twice (two files); the list never reorders
+            key={index}
+            item={item}
+            showCalendar={showCalendar}
+          />
+        ))}
+      </ul>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="-mx-2 mt-1 min-h-10 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:text-foreground"
+        >
+          Mostrar todos ({formatCount(items.length)})
+        </button>
+      ) : null}
+    </section>
+  )
+}
+
+/** Skipped events grouped by why: label and count, then a few lines each. */
 function SkippedList({
   items,
   extra,
@@ -25,33 +108,16 @@ function SkippedList({
   return (
     <div className="flex flex-col gap-5">
       {groupSkipped(items).map(({ reason, items: list }) => (
-        <section key={reason}>
-          <h4 className="text-sm font-medium">
-            {SKIP_REASON_LABEL[reason]}{" "}
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {formatCount(list.length)}
-            </span>
-          </h4>
-          <ul className="mt-2 flex flex-col">
-            {list.map((item, index) => (
-              <li
-                // oxlint-disable-next-line react/no-array-index-key -- the same event can be listed twice (two files); the list never reorders
-                key={index}
-                className="flex min-h-9 items-baseline justify-between gap-4 border-t py-2 text-[13px] first:border-t-0 first:pt-0"
-              >
-                <span className="min-w-0 truncate">{item.title}</span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {showCalendar && item.calendar ? `${item.calendar}, ` : ""}
-                  {skippedDate(item.start)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <SkippedGroupList
+          key={reason}
+          reason={reason}
+          items={list}
+          showCalendar={showCalendar}
+        />
       ))}
       {extra > 0 ? (
-        <p className="text-[13px] text-muted-foreground">
-          e mais {formatCount(extra)}
+        <p className="text-[13px] text-muted-foreground tabular-nums">
+          e mais {formatCount(extra)} sem detalhe
         </p>
       ) : null}
     </div>
@@ -87,20 +153,20 @@ export function SkippedDisclosure({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="-mx-2 flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+        className="-mx-2 flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-foreground tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
       >
         {text}
         <IconChevronDown
           aria-hidden
           className={cn(
-            "size-4 text-muted-foreground transition-transform duration-150",
+            "size-4 text-muted-foreground transition-transform duration-150 ease-(--ease-out-strong) motion-reduce:transition-none",
             open && "rotate-180"
           )}
         />
       </button>
       <div id={panelId} hidden={!open}>
         {open ? (
-          <div className="mt-1 rounded-lg bg-muted/50 p-3.5">
+          <div className="mt-1 animate-quiet-fade rounded-lg bg-muted/50 p-3.5">
             <SkippedList
               items={items}
               extra={Math.max(0, count - items.length)}

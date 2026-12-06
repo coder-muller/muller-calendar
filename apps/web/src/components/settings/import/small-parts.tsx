@@ -108,7 +108,7 @@ export function ProgressBar({
       />
       <div
         aria-hidden
-        className="h-full origin-left rounded-full bg-foreground transition-transform duration-200 ease-out"
+        className="h-full origin-left rounded-full bg-foreground transition-transform duration-200 ease-(--ease-out-strong) motion-reduce:transition-none"
         style={{ transform: `scaleX(${clamped})` }}
       />
     </div>

@@ -65,6 +65,8 @@ export type Plan =
       /** What the destination already holds. */
       already: number
       report: ImportReport
+      /** The numbers of an earlier measure, kept while the new one is on its way. */
+      stale: boolean
     }
 
 /** What the row would do with its current destination. */
@@ -75,7 +77,19 @@ export function planOf(row: ImportRow): Plan {
   if (base.state === "failed") return { state: "failed", message: base.message }
 
   const check = row.checks[checkKey(row.destination)]
-  if (!check || check.state === "pending") return { state: "checking" }
+  // A changed destination is being measured: the plain numbers stay on show
+  // until the new ones arrive, so nothing on the page jumps in between.
+  if (!check || check.state === "pending") {
+    return base.state === "ready"
+      ? {
+          state: "ready",
+          create: base.report.created,
+          already: base.report.alreadyImported,
+          report: base.report,
+          stale: true,
+        }
+      : { state: "checking" }
+  }
   if (check.state === "failed")
     return { state: "failed", message: check.message }
   return {
@@ -83,6 +97,7 @@ export function planOf(row: ImportRow): Plan {
     create: check.report.created,
     already: check.report.alreadyImported,
     report: check.report,
+    stale: false,
   }
 }
 
@@ -96,9 +111,11 @@ export function rowName(row: ImportRow): string {
 /** Whether a commit of this row may start. */
 export function isImportable(row: ImportRow): boolean {
   if (row.destination.kind === "skip" || row.ics === null) return false
+  // What an earlier round imported is done; it never goes twice.
+  if (row.run.state === "done") return false
   if (row.destination.kind === "new" && !isValidName(row.newName)) return false
   const plan = planOf(row)
-  return plan.state === "ready" && plan.create > 0
+  return plan.state === "ready" && !plan.stale && plan.create > 0
 }
 
 export function destinationBody(row: ImportRow): ImportDestinationBody | null {
@@ -139,8 +156,11 @@ export function totalsOf(rows: readonly ImportRow[]): Totals {
   }
   for (const row of rows) {
     if (row.destination.kind === "skip" || row.ics === null) continue
+    if (row.run.state === "done") continue
     const plan = planOf(row)
-    if (plan.state === "checking") totals.checking = true
+    if (plan.state === "checking" || (plan.state === "ready" && plan.stale)) {
+      totals.checking = true
+    }
     if (row.destination.kind === "new" && !isValidName(row.newName)) {
       totals.blocked = true
     }

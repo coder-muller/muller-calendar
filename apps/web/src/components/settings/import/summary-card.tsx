@@ -29,7 +29,9 @@ function destinationSentence(row: ImportRow, flow: ImportFlow): string {
     const name = flow.writable.find(
       (calendar) => calendar.id === destination.calendarId
     )?.name
-    return `Em ${name ?? "um calendário existente"}`
+    // A calendar made by an earlier try may not be in the list yet.
+    const known = name ?? (row.notice ? row.newName.trim() : undefined)
+    return `Em ${known ?? "um calendário existente"}`
   }
   if (destination.kind === "new") {
     return `Novo calendário “${row.newName.trim()}”, ${destination.visibility === "private" ? "só eu" : "espaço"}`
@@ -130,10 +132,16 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
               <div className="flex items-center gap-3">
                 <ColorDot color={row.color} />
                 <div className="min-w-0 flex-1">
-                  <h3 className="truncate text-sm font-medium">
-                    {rowName(row)}
+                  <h3
+                    title={rowName(row)}
+                    className="truncate text-sm font-medium"
+                  >
+                    <bdi>{rowName(row)}</bdi>
                   </h3>
-                  <p className="truncate text-[13px] text-muted-foreground">
+                  <p
+                    title={destinationSentence(row, flow)}
+                    className="truncate text-[13px] text-muted-foreground"
+                  >
                     {destinationSentence(row, flow)}
                   </p>
                 </div>
@@ -161,16 +169,28 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
                     variant="ghost"
                     size="sm"
                     className="h-10 shrink-0 sm:h-8"
-                    onClick={() => flow.retryImport(row)}
+                    disabled={working}
+                    onClick={() =>
+                      run.retryable
+                        ? void flow.retryImport(row)
+                        : flow.reviseRow(row)
+                    }
                   >
-                    Tentar de novo
+                    {run.retryable
+                      ? "Tentar de novo"
+                      : "Escolher outro destino"}
                   </Button>
                 ) : null}
               </div>
+              {row.notice && run.state !== "failed" ? (
+                <p className="pl-5.5 text-[13px] text-pretty text-muted-foreground">
+                  {row.notice}
+                </p>
+              ) : null}
               {run.state === "failed" ? (
                 <p
                   role="alert"
-                  className="pl-5.5 text-[13px] text-pretty text-destructive"
+                  className="pl-5.5 text-[13px] text-pretty [overflow-wrap:anywhere] text-destructive"
                 >
                   {run.message}
                 </p>

@@ -30,7 +30,7 @@ import type {
   Failure,
   ImportRow,
 } from "@/components/settings/import/types"
-import { apiErrorMessage } from "@/lib/api"
+import { apiErrorMessage, isApiError } from "@/lib/api"
 import type { Calendar } from "@/lib/calendar/types"
 import { keysForTopics } from "@/lib/realtime/invalidation"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -45,6 +45,26 @@ const NOT_A_CALENDAR_FILE: (name: string) => Failure = (name) => ({
   title: "Este arquivo não serve",
   body: `“${name}” não é um .zip nem um .ics. Envie o .zip baixado em Exportar, ou os arquivos .ics de dentro dele.`,
 })
+
+/**
+ * A failure that trying the same thing again cannot fix: the server refused
+ * (a calendar limit, no permission, a calendar that cannot hold events).
+ * Network trouble, a busy server and an expired session can be retried.
+ */
+export function isPermanentFailure(error: unknown): boolean {
+  if (!isApiError(error)) return false
+  const { status } = error
+  return (
+    status >= 400 &&
+    status < 500 &&
+    status !== 401 &&
+    status !== 408 &&
+    status !== 429
+  )
+}
+
+const REUSED_NOTICE =
+  "Este calendário já tinha sido criado na tentativa anterior. Seguimos nele, sem duplicar."
 
 /** Calendars that take events from the person (never the holidays one). */
 export function writableCalendars(calendars: readonly Calendar[]): Calendar[] {
@@ -79,6 +99,7 @@ function makeRows(
             : { state: "pending" },
       },
       run: { state: "idle" },
+      notice: null,
     }
   })
 }
@@ -324,6 +345,7 @@ export function useImportFlow({
           run: {
             state: "failed",
             message: apiErrorMessage(error, IMPORT_FALLBACK),
+            retryable: !isPermanentFailure(error),
           },
         })
       }
@@ -345,12 +367,72 @@ export function useImportFlow({
     })()
   }, [commit, state.rows])
 
+  /**
+   * Try a failed row again. A new calendar may have been created by the try
+   * that "failed" (the answer got lost, not the work), so the file is
+   * measured again first: a calendar that now holds its events and was not
+   * there at the review is where the retry goes. Nothing is duplicated.
+   */
   const retryImport = useCallback(
-    (row: ImportRow) => {
-      void commit(row)
+    async (row: ImportRow) => {
+      if (row.destination.kind !== "new" || row.ics === null) {
+        await commit(row)
+        return
+      }
+      const run = generation.current
+      dispatch({ type: "run", id: row.id, run: { state: "importing" } })
+      try {
+        const report = await requestImport({
+          spaceId,
+          ics: row.ics,
+          dryRun: true,
+        })
+        if (run !== generation.current) return
+        const base = row.checks[BASE_CHECK]
+        const before = new Set(
+          base?.state === "ready"
+            ? base.report.existingCalendars.map((entry) => entry.calendarId)
+            : []
+        )
+        const created = report.existingCalendars.find(
+          (entry) => !before.has(entry.calendarId)
+        )
+        if (!created) {
+          await commit(row)
+          return
+        }
+        invalidate()
+        dispatch({
+          type: "reuse",
+          id: row.id,
+          calendarId: created.calendarId,
+          notice: REUSED_NOTICE,
+        })
+        await commit({
+          ...row,
+          destination: { kind: "existing", calendarId: created.calendarId },
+          notice: REUSED_NOTICE,
+        })
+      } catch (error) {
+        if (run !== generation.current) return
+        dispatch({
+          type: "run",
+          id: row.id,
+          run: {
+            state: "failed",
+            message: apiErrorMessage(error, IMPORT_FALLBACK),
+            retryable: !isPermanentFailure(error),
+          },
+        })
+      }
     },
-    [commit]
+    [commit, invalidate, spaceId]
   )
+
+  /** A row that cannot go where it was sent: back to the review for it. */
+  const reviseRow = useCallback((row: ImportRow) => {
+    dispatch({ type: "revise", id: row.id })
+  }, [])
 
   const reset = useCallback(() => {
     generation.current += 1
@@ -362,11 +444,16 @@ export function useImportFlow({
     state.stage === "reading" ||
     state.stage === "importing" ||
     state.rows.some((row) => row.run.state === "importing")
+  /** A commit may be in flight: leaving would cut the import short. */
+  const committing =
+    state.stage === "importing" ||
+    state.rows.some((row) => row.run.state === "importing")
 
   return {
     state,
     totals,
     busy,
+    committing,
     writable,
     canShare,
     pickFiles,
@@ -375,6 +462,7 @@ export function useImportFlow({
     retryCheck,
     startImport,
     retryImport,
+    reviseRow,
     reset,
   }
 }

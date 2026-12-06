@@ -19,7 +19,12 @@ export type Run =
   | { state: "queued" }
   | { state: "importing" }
   | { state: "done"; report: ImportReport }
-  | { state: "failed"; message: string }
+  | {
+      state: "failed"
+      message: string
+      /** False when trying again cannot help (a limit, no permission): pick another destination. */
+      retryable: boolean
+    }
 
 /** One Google calendar (one .ics) on its way in. */
 export type ImportRow = {
@@ -36,6 +41,8 @@ export type ImportRow = {
   /** Dry runs by destination (see `checkKey`). */
   checks: Record<string, Check>
   run: Run
+  /** One quiet line about what happened to this row (e.g. it reused a calendar). */
+  notice: string | null
 }
 
 export type ImportStage =

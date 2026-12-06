@@ -17,11 +17,13 @@ export function ReviewCard({
 }) {
   const { state, totals } = flow
   const nothing = totals.create === 0
-  const label = totals.checking
-    ? "Conferindo…"
-    : nothing
-      ? "Nada novo para importar"
-      : `Importar ${eventsLabel(totals.create)}`
+  // While a row is measured the button keeps its label (and numbers): it
+  // only turns off, so it never changes width under the thumb.
+  const label = nothing
+    ? totals.checking
+      ? "Conferindo…"
+      : "Nada novo para importar"
+    : `Importar ${eventsLabel(totals.create)}`
 
   return (
     <>
@@ -33,9 +35,10 @@ export function ReviewCard({
         <h2
           data-focus-target
           tabIndex={-1}
+          title={state.fileLabel}
           className="min-w-0 flex-1 truncate text-sm font-medium outline-none"
         >
-          {state.fileLabel}
+          <bdi>{state.fileLabel}</bdi>
         </h2>
       </div>
       <ul className="border-t">
@@ -44,7 +47,7 @@ export function ReviewCard({
         ))}
       </ul>
       <div className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3.5 sm:px-5">
-        <p className="text-[13px] text-pretty text-muted-foreground">
+        <p className="text-[13px] text-pretty text-muted-foreground tabular-nums">
           {nothing ? (
             totals.checking ? (
               "Conferindo o que já está nos calendários escolhidos."
@@ -60,7 +63,9 @@ export function ReviewCard({
               {formatCount(totals.calendars)}{" "}
               {totals.calendars === 1 ? "calendário" : "calendários"}
               {totals.already > 0
-                ? `. ${formatCount(totals.already)} já importados ficam como estão.`
+                ? totals.already === 1
+                  ? ". 1 já importado fica como está."
+                  : `. ${formatCount(totals.already)} já importados ficam como estão.`
                 : "."}
             </>
           )}
