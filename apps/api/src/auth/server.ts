@@ -678,7 +678,7 @@ function createAuth() {
          * cannot stop many IPs from mailing one address.
          */
         sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendWithinAddressLimit(email, () =>
+          await sendWithinAddressLimit(email, type, () =>
             sendOtpEmail({ email, otp, type })
           )
         },

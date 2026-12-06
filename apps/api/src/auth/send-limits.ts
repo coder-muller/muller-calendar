@@ -1,13 +1,18 @@
 import { getDb } from "../db"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
 
-/** Code emails one address can receive per window, whoever asks for them. */
+/** Code emails one address can receive per window and type, whoever asks. */
 const OTP_EMAILS_PER_ADDRESS = 5
 const OTP_EMAIL_WINDOW_MS = 60 * 60 * 1000
 
-/** One bucket per address, so rotating IPs cannot get around the cap. */
-export function otpSendBucket(email: string) {
-  return `otp:${email.trim().toLowerCase()}`
+/**
+ * One bucket per address and code type, so rotating IPs cannot get around the
+ * cap. The types stay apart on purpose: anyone can ask for sign-in and reset
+ * codes for any address, and must not be able to use up the budget of the
+ * flows that need a session (email verification, email change).
+ */
+export function otpSendBucket(email: string, type: string) {
+  return `otp:${type}:${email.trim().toLowerCase()}`
 }
 
 /**
@@ -18,9 +23,10 @@ export function otpSendBucket(email: string) {
  */
 export async function sendWithinAddressLimit(
   email: string,
+  type: string,
   send: () => Promise<void>
 ) {
-  const bucket = otpSendBucket(email)
+  const bucket = otpSendBucket(email, type)
   const now = new Date()
 
   const ids = await getDb().transaction(async (tx) => {
@@ -35,7 +41,9 @@ export async function sendWithinAddressLimit(
   })
   if (!ids) {
     // Says why a code never arrived, without writing the address to the log.
-    console.warn("[auth] code email skipped: the address hit its hourly cap")
+    console.warn(
+      "[auth] code email skipped: the address hit its hourly cap for this code type"
+    )
     return
   }
 
