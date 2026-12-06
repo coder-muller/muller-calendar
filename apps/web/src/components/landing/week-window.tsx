@@ -176,7 +176,7 @@ function NowLine({ reduce }: { reduce: boolean }) {
 
 function Sidebar() {
   return (
-    <aside className="hidden w-[172px] shrink-0 flex-col gap-4 border-r border-border p-3 sm:flex md:w-[196px]">
+    <aside className="hidden w-[196px] shrink-0 flex-col gap-4 border-r border-border p-3 md:flex">
       <div className="flex h-8 items-center gap-2 rounded-md bg-muted px-2 text-xs font-medium">
         <IconPlus className="size-3.5" />
         Novo calendário
@@ -243,7 +243,7 @@ function TopBar() {
 
 function WeekGrid({ reduce }: { reduce: boolean }) {
   return (
-    <div className="min-w-0 flex-1 [--cols:3] sm:[--cols:5]">
+    <div className="min-w-0 flex-1 [--cols:3] md:[--cols:5]">
       {/* Header: gutter + one cell per day, today in an ink circle. */}
       <div
         className="grid border-b border-border"
@@ -251,10 +251,10 @@ function WeekGrid({ reduce }: { reduce: boolean }) {
           gridTemplateColumns: `${GUTTER}px repeat(var(--cols), minmax(0, 1fr))`,
         }}
       >
-        <div className="flex items-end justify-end pr-1.5 pb-2 font-mono text-[10px] leading-none text-muted-foreground tabular-nums max-sm:hidden">
+        <div className="flex items-end justify-end pr-1.5 pb-2 font-mono text-[10px] leading-none text-muted-foreground tabular-nums max-md:hidden">
           GMT-3
         </div>
-        <div className="sm:hidden" />
+        <div className="md:hidden" />
         {WEEK.days.map((day, index) => {
           const today = index === WEEK.today
           return (
@@ -262,7 +262,7 @@ function WeekGrid({ reduce }: { reduce: boolean }) {
               key={day.date}
               className={cn(
                 "relative flex h-11 flex-col items-center justify-center gap-0.5 border-l border-border sm:h-12 sm:flex-row sm:gap-2",
-                index > 2 && "max-sm:hidden"
+                index > 2 && "max-md:hidden"
               )}
             >
               <span
@@ -308,7 +308,7 @@ function WeekGrid({ reduce }: { reduce: boolean }) {
               key={day.date}
               className={cn(
                 "h-7 border-l border-border py-[3px]",
-                index > 2 && "max-sm:hidden"
+                index > 2 && "max-md:hidden"
               )}
             >
               {item && style && (
@@ -374,7 +374,7 @@ function WeekGrid({ reduce }: { reduce: boolean }) {
               key={day.date}
               className={cn(
                 "relative border-l border-border",
-                dayIndex > 2 && "max-sm:hidden"
+                dayIndex > 2 && "max-md:hidden"
               )}
             >
               {EVENTS.map((event, index) =>
