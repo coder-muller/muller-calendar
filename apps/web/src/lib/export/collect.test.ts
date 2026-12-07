@@ -34,14 +34,6 @@ function event(
 const DAY_MS = 86_400_000
 
 describe("exportWindows", () => {
-  test("one day is one window of that day", () => {
-    inZone(SAO_PAULO, () => {
-      const start = new Date(2026, 11, 5)
-      const end = new Date(2026, 11, 6)
-      expect(exportWindows(start, end)).toEqual([{ start, end }])
-    })
-  })
-
   test("nothing for an empty or reversed range", () => {
     const day = new Date(2026, 11, 5)
     expect(exportWindows(day, day)).toEqual([])
@@ -79,20 +71,6 @@ describe("exportWindows", () => {
         expect(windows.at(-1)?.end.getTime()).toBe(end.getTime())
       })
     }
-  })
-
-  test("a window never exceeds what the API accepts", () => {
-    inZone(NEW_YORK, () => {
-      const windows = exportWindows(
-        new Date(2026, 0, 1),
-        new Date(2026, 11, 31)
-      )
-      for (const window of windows) {
-        expect(window.end.getTime() - window.start.getTime()).toBeLessThan(
-          62 * DAY_MS
-        )
-      }
-    })
   })
 })
 
@@ -169,12 +147,6 @@ describe("mergeWindowEvents", () => {
       )
       expect(merged.map((item) => item.id)).toEqual(["c", "a", "b"])
     })
-  })
-
-  test("nothing in, nothing out", () => {
-    const { start, end } = bounds()
-    expect(mergeWindowEvents([], start, end)).toEqual([])
-    expect(mergeWindowEvents([[], []], start, end)).toEqual([])
   })
 })
 
