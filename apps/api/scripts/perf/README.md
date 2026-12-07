@@ -104,6 +104,14 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   and `net-cpu4x`. Real users reach the server over the internet, so use `net`
   to see waterfalls and bytes that localhost hides. Cold loads have the cache
   disabled.
+- **`--h2`** puts a local TLS + HTTP/2 reverse proxy (`h2-proxy.ts`, on
+  `--port` + 1, self-signed certificate made with `openssl` at runtime, streamed
+  bodies, headers passed through) in front of the API and browses through it
+  with `ignoreHTTPSErrors`, like production behind Traefik. Without it the local
+  server is HTTP/1.1, where many small chunks queue behind 6 connections and
+  request COUNT dominates; with it, waterfall DEPTH and bytes are what show.
+  Report both. `--waterfall` prints every request of each cold load (start-end
+  ms, KB, type, URL) to see what competes with the first event.
 - **Critical path metrics** (per load, from CDP `Network.*` events): JS bytes
   (encoded, headers included) and JS request count that STARTED before the first
   event was visible ("critical JS", next to the existing totals), requests

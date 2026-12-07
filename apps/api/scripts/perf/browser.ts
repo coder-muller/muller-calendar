@@ -4,7 +4,7 @@
  *   bun run perf:browser --label baseline [--root <repo>] [--port 3200]
  *       [--runs 5] [--profiles normal,cpu4x,net,net-cpu4x]
  *       [--only cold,warm,interact] [--profile-cpu]
- *       [--headed] [--executable <path to chrome>]
+ *       [--h2] [--waterfall] [--headed] [--executable <path to chrome>]
  *
  * Starts the API from --root with WEB_DIST=<root>/apps/web/dist (the built web
  * app) against calendar_perf, and logs in as owner@perf.local by adding the
@@ -17,6 +17,10 @@
  *   warm    cache enabled, primed by a first visit, then a second load
  *   interact (on the warm page): palette open + search, event peek, next week x10,
  *            month view, next month x5
+ *
+ * --h2 serves the app through a local TLS + HTTP/2 reverse proxy (port+1, see
+ * h2-proxy.ts) like production does; without it the local server is HTTP/1.1
+ * (6 connections per host), which exaggerates the cost of many small chunks.
  *
  * Writes perf-results/browser-<label>.json and prints a median / p90 table.
  * Run it when the machine is quiet: every number is wall-clock.
@@ -52,6 +56,7 @@ import {
   startApi,
 } from "./lib-server"
 import { resolve } from "node:path"
+import { startH2Proxy, type H2Proxy } from "./h2-proxy"
 
 const ROOT = resolve(option("root", THIS_ROOT)!)
 const PORT = Number(option("port", "3200"))
@@ -64,6 +69,10 @@ const PATH = option("path", "/calendar?date=2026-12-07")!
 const SETTLE_MS = Number(option("settle", "1500"))
 const TIMEOUT = 45_000
 const PROFILE_CPU = flag("profile-cpu")
+/** --h2: browse through a local TLS + HTTP/2 proxy (like production's Traefik). */
+const H2 = flag("h2")
+/** --waterfall: print every request of each cold load (start-end ms, KB). */
+const WATERFALL = flag("waterfall")
 /** "net": 100 ms RTT, ~10 Mbps down, ~5 Mbps up (bytes per second for CDP). */
 const NET = {
   latency: 100,
@@ -292,6 +301,15 @@ function netMetrics(
     })
     .toSorted((a, b) => a.start - b.start)
   const critical = list.filter((r) => r.start < firstEvent)
+  if (WATERFALL) {
+    console.log(
+      `\nfirst event at ${firstEvent.toFixed(0)} ms; requests (start-end, KB):`
+    )
+    for (const r of list)
+      console.log(
+        `${r.start.toFixed(0).padStart(6)}-${r.end.toFixed(0).padEnd(6)} ${(r.encoded / 1024).toFixed(1).padStart(6)} ${r.type.padEnd(8)} ${new URL(r.url).pathname.replace("/assets/", "")}`
+      )
+  }
   const critJs = critical.filter((r) => r.type === "Script" || isJsUrl(r.url))
   const events = list.filter((r) => isEventsUrl(r.url))
   // Longest initiator chain among the critical requests: document -> script
@@ -685,6 +703,7 @@ async function newPage(
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
     reducedMotion: "no-preference",
+    ignoreHTTPSErrors: H2,
   })
   await context.addCookies([
     {
@@ -1139,6 +1158,12 @@ async function main() {
   const sessions = await createSessions(["owner"])
   const api = await startApi({ root: ROOT, port: PORT, serveWeb: true })
   const cookieValue = sessions.users.owner.cookie.split("=").slice(1).join("=")
+  // Cookies ignore ports, so the one set for "localhost" serves the https
+  // origin too (better-auth's cookie has no __Secure- prefix: the API's own
+  // BETTER_AUTH_URL stays http).
+  let h2: H2Proxy | null = null
+  if (H2) h2 = await startH2Proxy({ port: PORT + 1, target: PORT })
+  const origin = h2?.origin ?? api.baseUrl
   const browser = await chromium.launch({
     headless: !flag("headed"),
     executablePath: EXECUTABLE,
@@ -1157,9 +1182,10 @@ async function main() {
   const rows: string[][] = []
   if (PROFILE_CPU) {
     try {
-      await runProfileCpu(browser, cookieValue, api.baseUrl)
+      await runProfileCpu(browser, cookieValue, origin)
     } finally {
       await browser.close()
+      await h2?.stop()
       await api.stop()
       await sessions.cleanup()
     }
@@ -1174,7 +1200,7 @@ async function main() {
         const t0 = performance.now()
         let r: RunResult
         try {
-          r = await runOnce(browser, profile, cookieValue, api.baseUrl)
+          r = await runOnce(browser, profile, cookieValue, origin)
         } catch (error) {
           console.log(
             `FAILED: ${error instanceof Error ? error.message : String(error)}`
@@ -1269,6 +1295,7 @@ async function main() {
     }
   } finally {
     await browser.close()
+    await h2?.stop()
     await api.stop()
     await sessions.cleanup()
   }
