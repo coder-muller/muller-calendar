@@ -63,26 +63,32 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
   const notFound: InvitationPreview = { status: "not_found", forMe: null }
   if (!INVITATION_ID.test(id)) return c.json(notFound)
 
-  const [row] = await getDb()
-    .select({
-      email: invitations.email,
-      accessPreset: invitations.accessPreset,
-      status: invitations.status,
-      expiresAt: invitations.expiresAt,
-      organizationId: invitations.organizationId,
-      spaceName: organizations.name,
-      spaceLogo: organizations.logo,
-      inviterName: users.name,
-    })
-    .from(invitations)
-    .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
-    .innerJoin(users, eq(users.id, invitations.inviterId))
-    .where(eq(invitations.id, id))
-    .limit(1)
+  // The session lookup does not depend on the invitation: run them together.
+  const [[row], email] = await Promise.all([
+    getDb()
+      .select({
+        email: invitations.email,
+        accessPreset: invitations.accessPreset,
+        status: invitations.status,
+        expiresAt: invitations.expiresAt,
+        organizationId: invitations.organizationId,
+        spaceName: organizations.name,
+        spaceLogo: organizations.logo,
+        inviterName: users.name,
+      })
+      .from(invitations)
+      .innerJoin(
+        organizations,
+        eq(organizations.id, invitations.organizationId)
+      )
+      .innerJoin(users, eq(users.id, invitations.inviterId))
+      .where(eq(invitations.id, id))
+      .limit(1),
+    sessionEmail(c.req.raw.headers),
+  ])
 
   if (!row) return c.json(notFound)
 
-  const email = await sessionEmail(c.req.raw.headers)
   const forMe = email === null ? null : email === row.email.toLowerCase()
   const status = resolveStatus(row.status, row.expiresAt, new Date())
 
