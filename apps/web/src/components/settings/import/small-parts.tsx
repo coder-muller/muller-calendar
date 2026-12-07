@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { clamp } from "@/components/calendar/views/time-grid/geometry"
+
 export { CalendarDot as ColorDot } from "@/components/calendar/calendar-dot"
 
 /** A key hint; hidden on touch, where there is no keyboard to press it on. */
@@ -77,7 +79,7 @@ export function ProgressBar({
   label: string
   className?: string
 }) {
-  const clamped = Math.min(1, Math.max(0, value))
+  const clamped = clamp(value, 0, 1)
   return (
     <div className={cn("h-1 overflow-hidden rounded-full bg-muted", className)}>
       <progress
