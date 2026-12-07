@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { domMax, LazyMotion } from "motion/react"
+import { LazyMotion } from "motion/react"
 import { flushSync } from "react-dom"
 import {
   IconDownload,
@@ -15,6 +15,7 @@ import {
 } from "@workspace/ui/components/sidebar"
 
 import { useExportActions } from "@/components/calendar/export/export-panel-context"
+import { preloadExportPanel } from "@/components/calendar/export/lazy-export-panel"
 import { MiniMonth } from "@/components/calendar/mini-month"
 import { resolveSelection } from "@/components/calendar/mini-month-range"
 import type { CalendarNav } from "@/components/calendar/use-calendar-nav"
@@ -166,6 +167,12 @@ function SidebarMonth({ nav }: { nav: CalendarNav }) {
  */
 const DRAWER_EXIT_MS = 450
 
+// Layout and presence animations of the calendar list; its first paint (rows
+// already there, `AnimatePresence initial={false}`) needs none of them, so
+// they load after it.
+const loadLayoutFeatures = () =>
+  import("@/lib/motion-features-max").then((module) => module.default)
+
 /**
  * Phone only (the toolbar has no room for the icon there): a quiet row at the
  * bottom of the drawer. The drawer closes first, then the panel opens.
@@ -180,7 +187,10 @@ function ExportRow() {
       <Button
         type="button"
         variant="ghost"
+        onPointerEnter={preloadExportPanel}
+        onFocus={preloadExportPanel}
         onClick={() => {
+          preloadExportPanel()
           setOpenMobile(false)
           openPanelAfter(DRAWER_EXIT_MS)
         }}
@@ -217,7 +227,7 @@ export function CalendarSidebar({ nav }: { nav: CalendarNav }) {
         className="gap-0 overflow-x-hidden overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]"
       >
         <SidebarMonth nav={nav} />
-        <LazyMotion features={domMax} strict>
+        <LazyMotion features={loadLayoutFeatures} strict>
           <CalendarList />
         </LazyMotion>
         {isMobile ? <ExportRow /> : null}

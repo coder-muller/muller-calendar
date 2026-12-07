@@ -1,5 +1,3 @@
-import { z } from "zod"
-
 import { isHttpUrl } from "@/lib/calendar/links"
 import type { CalendarEvent } from "@/lib/calendar/types"
 
@@ -7,7 +5,16 @@ import type { CalendarEvent } from "@/lib/calendar/types"
 export const RECENTS_MAX = 4
 
 /** Just what a row needs to render and to navigate; dates as ISO instants. */
-export type RecentEvent = z.infer<typeof recentSchema>
+export type RecentEvent = {
+  id: string
+  eventId: string
+  calendarId: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  links: string[]
+}
 
 type ClearableStorage = Pick<Storage, "length" | "key" | "removeItem">
 
@@ -28,21 +35,44 @@ function browserStorage(): Store | null {
   }
 }
 
-const isoInstant = z
-  .string()
-  .refine((value) => !Number.isNaN(Date.parse(value)))
+function isIsoInstant(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value))
+}
 
-const recentSchema = z.object({
-  id: z.string(),
-  eventId: z.string(),
-  calendarId: z.string(),
-  title: z.string(),
-  start: isoInstant,
-  end: isoInstant,
-  allDay: z.boolean(),
-  // Storage can be edited by anything running on the page: only http(s) stays.
-  links: z.array(z.string()).transform((links) => links.filter(isHttpUrl)),
-})
+/**
+ * Checked by hand (no schema library: this runs in the app shell, which must
+ * not load one). Unknown keys are dropped; a bad field costs the entry.
+ */
+function parseRecent(item: unknown): RecentEvent | null {
+  if (typeof item !== "object" || item === null) return null
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an object of unknown fields, each checked below
+  const fields = item as Record<string, unknown>
+  const { id, eventId, calendarId, title, start, end, allDay, links } = fields
+  if (
+    typeof id !== "string" ||
+    typeof eventId !== "string" ||
+    typeof calendarId !== "string" ||
+    typeof title !== "string" ||
+    !isIsoInstant(start) ||
+    !isIsoInstant(end) ||
+    typeof allDay !== "boolean" ||
+    !Array.isArray(links) ||
+    !links.every((link) => typeof link === "string")
+  ) {
+    return null
+  }
+  return {
+    id,
+    eventId,
+    calendarId,
+    title,
+    start,
+    end,
+    allDay,
+    // Storage can be edited by anything running on the page: only http(s) stays.
+    links: links.filter(isHttpUrl),
+  }
+}
 
 export function readRecents(
   userId: string,
@@ -57,8 +87,8 @@ export function readRecents(
     // One bad entry does not cost the others.
     return parsed
       .flatMap((item) => {
-        const result = recentSchema.safeParse(item)
-        return result.success ? [result.data] : []
+        const result = parseRecent(item)
+        return result ? [result] : []
       })
       .slice(0, RECENTS_MAX)
   } catch {

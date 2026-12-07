@@ -1,4 +1,4 @@
-import { sameRule, type RecurrenceRule } from "api/calendar-recurrence"
+import { sameRule, type RecurrenceRule } from "api/calendar-rule"
 import { outlastsRepeat } from "api/calendar-shared"
 
 const MS_PER_DAY = 86_400_000

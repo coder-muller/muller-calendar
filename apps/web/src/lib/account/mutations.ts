@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router"
 
 import { clearAllRecents } from "@/components/search/recent-events"
 import { api, unwrap, unwrapAuth } from "@/lib/api"
-import { authClient } from "@/lib/auth/client"
+import { authClient } from "@/lib/auth/lazy-client"
 import { invalidateSession } from "@/lib/auth/session"
 import { uploadPhoto, removePhoto, restorePhoto } from "@/lib/account/photo"
 import type { ImageOps } from "@/lib/images/image-ops"

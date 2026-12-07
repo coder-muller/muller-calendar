@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -24,10 +25,14 @@ import type {
   CommandAction,
   CommandIntent,
 } from "@/components/search/command-types"
-import { SearchPalette } from "@/components/search/search-palette"
+import {
+  LazySearchPalette,
+  preloadSearchPalette,
+} from "@/components/search/lazy-search-palette"
 import { useTheme } from "@/components/theme-provider"
 import { useSignOut } from "@/lib/account/mutations"
 import { apiErrorMessage } from "@/lib/api"
+import { whenIdle } from "@/lib/idle"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import { toDateKey } from "@/lib/calendar/dates"
 import { parseCalendarSearch } from "@/lib/calendar/search"
@@ -190,7 +195,11 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const wasOpen = useRef(false)
   const seq = useRef(0)
 
+  // The palette's code loads after first paint, so ⌘K finds it in memory.
+  useEffect(() => whenIdle(preloadSearchPalette), [])
+
   const open = useCallback(() => {
+    preloadSearchPalette()
     restoreFocus.current = true
     setIsOpen(true)
   }, [])
@@ -209,6 +218,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         event.preventDefault()
         if (event.repeat) return
         if (isForeignModalOpen()) return
+        preloadSearchPalette()
         restoreFocus.current = true
         setIsOpen((value) => !value)
         return
@@ -412,11 +422,13 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           {children}
           {isOpen
             ? createPortal(
-                <SearchPalette
-                  onClose={close}
-                  onSelect={openResult}
-                  onCommand={runCommand}
-                />,
+                <Suspense fallback={null}>
+                  <LazySearchPalette
+                    onClose={close}
+                    onSelect={openResult}
+                    onCommand={runCommand}
+                  />
+                </Suspense>,
                 document.body
               )
             : null}

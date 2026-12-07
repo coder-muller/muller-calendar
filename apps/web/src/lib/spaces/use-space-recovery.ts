@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 
 import { apiErrorMessage, isApiError, unwrapAuth } from "@/lib/api"
-import { authClient } from "@/lib/auth/client"
+import { authClient } from "@/lib/auth/lazy-client"
 import { useCurrentSpace } from "@/lib/spaces/queries"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
 import { toast } from "@/lib/toast"

@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  Suspense,
   type ReactNode,
 } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
@@ -24,7 +25,6 @@ import {
 import { Spinner } from "@workspace/ui/components/spinner"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
-import { DeleteConfirm } from "@/components/calendar/event-peek/delete-confirm"
 import {
   EventPeek,
   type PeekState,
@@ -33,18 +33,18 @@ import {
   defaultCalendarId,
   writableCalendars,
 } from "@/components/calendar/event-sheet/calendar-memory"
-import { EventDetails } from "@/components/calendar/event-sheet/event-details"
 import type { EventDraft } from "@/components/calendar/event-sheet/event-draft"
-import {
-  EVENT_TITLE_ID,
-  EventForm,
-  type FormInitial,
-} from "@/components/calendar/event-sheet/event-form"
+import type { FormInitial } from "@/components/calendar/event-sheet/event-form"
 import { EventSheetFrame } from "@/components/calendar/event-sheet/event-sheet-frame"
 import {
+  EVENT_TITLE_ID,
   HISTORY_TITLE_ID,
-  HistoryCard,
-} from "@/components/calendar/event-sheet/history-card"
+  LazyDeleteConfirm,
+  LazyEventDetails,
+  LazyEventForm,
+  LazyHistoryCard,
+  preloadEventSheet,
+} from "@/components/calendar/event-sheet/lazy-parts"
 import {
   HistoryContext,
   useHistoryDeck,
@@ -61,6 +61,7 @@ import {
 import { useRestoreEvent, useUpdateEvent } from "@/lib/calendar/mutations"
 import type { CalendarEvent, VisibleEvent } from "@/lib/calendar/types"
 import { apiErrorMessage, isApiError } from "@/lib/api"
+import { whenIdle } from "@/lib/idle"
 import { toast } from "@/lib/toast"
 
 export type { EventDraft }
@@ -112,6 +113,13 @@ type Content =
 const ActionsContext = createContext<Actions | null>(null)
 const LiveContext = createContext<Live | null>(null)
 const ColorContext = createContext<CalendarColor | null>(null)
+
+/** Under the sheet's content while its calendars (or its code) arrive. */
+const SHEET_LOADING = (
+  <div className="flex flex-1 items-center justify-center p-10">
+    <Spinner aria-hidden />
+  </div>
+)
 
 const HALF_HOUR_MS = 30 * 60_000
 
@@ -213,6 +221,10 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   const resetHistory = history.reset
 
+  // The form, details, history and delete dialog are loaded after first
+  // paint, so the first open finds them in memory.
+  useEffect(() => whenIdle(preloadEventSheet), [])
+
   /** Closes the card; `handoff` when focus is going somewhere else. */
   const closePeek = useCallback((handoff: boolean) => {
     if (handoff) handoffRef.current = true
@@ -223,6 +235,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   const openCreate = useCallback(
     (partial?: Partial<EventDraft>) => {
+      preloadEventSheet()
       const draft = resolveDraft(partial)
       const list = calendarsRef.current ?? []
       // Safety net for any entry point: nowhere to put an event, nothing opens.
@@ -255,6 +268,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   const openEvent = useCallback(
     (event: VisibleEvent) => {
+      preloadEventSheet()
       closePeek(true)
       dirtyRef.current = false
       resetHistory()
@@ -291,6 +305,8 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
 
   const openPeek = useCallback(
     (event: VisibleEvent, anchor: HTMLElement | null) => {
+      // The card's Edit and Delete are one click away.
+      preloadEventSheet()
       const current = peekRef.current
       // Open already: it stays as it is (phone or desk) and only moves.
       const phone = current?.open ? current.mobile : mobileRef.current
@@ -405,6 +421,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const requestDelete = useCallback(
     (event: VisibleEvent) => {
       if (!event.canDelete || deletingRef.current) return
+      preloadEventSheet()
       deletingRef.current = true
       const current = peekRef.current
       const from = current?.open ? current : null
@@ -516,21 +533,23 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         onDelete={requestDelete}
       />
 
-      <DeleteConfirm
-        event={confirm?.event ?? null}
-        onCancel={() => {
-          if (!confirm) return
-          deletingRef.current = false
-          const from = confirm?.from ?? null
-          setConfirm(null)
-          reopenPeek(from)
-        }}
-        onConfirm={(event) => {
-          const from = confirm?.from ?? null
-          setConfirm(null)
-          void deleteNow(event, from)
-        }}
-      />
+      <Suspense fallback={null}>
+        <LazyDeleteConfirm
+          event={confirm?.event ?? null}
+          onCancel={() => {
+            if (!confirm) return
+            deletingRef.current = false
+            const from = confirm?.from ?? null
+            setConfirm(null)
+            reopenPeek(from)
+          }}
+          onConfirm={(event) => {
+            const from = confirm?.from ?? null
+            setConfirm(null)
+            void deleteNow(event, from)
+          }}
+        />
+      </Suspense>
 
       <HistoryContext.Provider value={historyActions}>
         <EventSheetFrame
@@ -547,11 +566,13 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
                   labelledBy: HISTORY_TITLE_ID,
                   onBack: history.back,
                   card: (
-                    <HistoryCard
-                      event={historyEvent}
-                      open={history.open}
-                      onBack={history.back}
-                    />
+                    <Suspense fallback={null}>
+                      <LazyHistoryCard
+                        event={historyEvent}
+                        open={history.open}
+                        onBack={history.back}
+                      />
+                    </Suspense>
                   ),
                 }
               : undefined
@@ -576,35 +597,35 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
                   : "flex min-h-0 flex-1 flex-col"
               }
             >
-              {content.mode === "read" ? (
-                <EventDetails
-                  event={content.event}
-                  onClose={close}
-                  onRestore={restore}
-                />
-              ) : content.mode === "create" && writable?.length === 0 ? (
-                // Opened while the calendars were still loading, and none takes
-                // events: a form with nowhere to save would be a dead end.
-                <p className="flex flex-1 items-center justify-center p-10 text-center text-sm text-pretty text-muted-foreground">
-                  {NO_WRITABLE_CALENDAR}
-                </p>
-              ) : writable ? (
-                <EventForm
-                  mode={content.mode}
-                  event={content.mode === "edit" ? content.event : undefined}
-                  initial={content.initial}
-                  calendars={writable}
-                  onDraftChange={setDraft}
-                  onDirtyChange={setDirty}
-                  onClose={close}
-                  onRequestClose={requestClose}
-                  onRestore={restore}
-                />
-              ) : (
-                <div className="flex flex-1 items-center justify-center p-10">
-                  <Spinner aria-hidden />
-                </div>
-              )}
+              <Suspense fallback={SHEET_LOADING}>
+                {content.mode === "read" ? (
+                  <LazyEventDetails
+                    event={content.event}
+                    onClose={close}
+                    onRestore={restore}
+                  />
+                ) : content.mode === "create" && writable?.length === 0 ? (
+                  // Opened while the calendars were still loading, and none takes
+                  // events: a form with nowhere to save would be a dead end.
+                  <p className="flex flex-1 items-center justify-center p-10 text-center text-sm text-pretty text-muted-foreground">
+                    {NO_WRITABLE_CALENDAR}
+                  </p>
+                ) : writable ? (
+                  <LazyEventForm
+                    mode={content.mode}
+                    event={content.mode === "edit" ? content.event : undefined}
+                    initial={content.initial}
+                    calendars={writable}
+                    onDraftChange={setDraft}
+                    onDirtyChange={setDirty}
+                    onClose={close}
+                    onRequestClose={requestClose}
+                    onRestore={restore}
+                  />
+                ) : (
+                  SHEET_LOADING
+                )}
+              </Suspense>
             </div>
           ) : null}
         </EventSheetFrame>

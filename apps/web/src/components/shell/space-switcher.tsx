@@ -1,16 +1,7 @@
-import { useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { IconPlus, IconSelector, IconSettings } from "@tabler/icons-react"
+import { IconSelector } from "@tabler/icons-react"
 
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@workspace/ui/components/command"
 import {
   Popover,
   PopoverContent,
@@ -18,17 +9,22 @@ import {
 } from "@workspace/ui/components/popover"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
-import { CreateSpaceDialog } from "@/components/shell/create-space-dialog"
+import {
+  LazyCreateSpaceDialog,
+  preloadCreateSpaceDialog,
+} from "@/components/shell/lazy-create-space-dialog"
+import {
+  LazySpaceSwitcherPanel,
+  preloadSpaceSwitcherPanel,
+} from "@/components/shell/lazy-space-switcher-panel"
 import { useCommandIntent } from "@/components/search/search-provider"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
+import { whenIdle } from "@/lib/idle"
 import { useCurrentSpace, useMySpaces } from "@/lib/spaces/queries"
 import { useSetActiveSpace } from "@/lib/spaces/space-mutations"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { toast } from "@/lib/toast"
-
-/** Shared look of the list rows: one height, one gap, logo then name. */
-const ROW = "h-10 gap-2.5 rounded-lg px-2 text-sm max-md:min-h-11"
 
 /**
  * The space you are in, beside the brand, and the way to another one. The
@@ -36,10 +32,24 @@ const ROW = "h-10 gap-2.5 rounded-lg px-2 text-sm max-md:min-h-11"
  * searches, lists the spaces with a check on the current one, and keeps the
  * two space actions (create one, open its settings) in its footer.
  */
+function preloadSwitcher() {
+  preloadSpaceSwitcherPanel()
+  preloadCreateSpaceDialog()
+}
+
 export function SpaceSwitcher() {
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   useCommandIntent("create-space", () => setCreating(true))
+  // The dialog's code loads after first paint, and on intent below.
+  useEffect(
+    () =>
+      whenIdle(() => {
+        preloadSpaceSwitcherPanel()
+        preloadCreateSpaceDialog()
+      }),
+    []
+  )
   const navigate = useNavigate()
   const activeId = useActiveSpaceId()
   const current = useCurrentSpace()
@@ -71,8 +81,16 @@ export function SpaceSwitcher() {
 
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (next) preloadSwitcher()
+          setOpen(next)
+        }}
+      >
         <PopoverTrigger
+          onPointerEnter={preloadSwitcher}
+          onFocus={preloadSwitcher}
           aria-label={
             name
               ? `Espaço atual: ${name}. Trocar de espaço`
@@ -100,86 +118,27 @@ export function SpaceSwitcher() {
           sideOffset={8}
           className="w-80 max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden rounded-xl p-0"
         >
-          <Command>
-            <CommandInput
-              placeholder="Buscar espaço"
-              aria-label="Buscar espaço"
+          <Suspense fallback={null}>
+            <LazySpaceSwitcherPanel
+              spaces={spaces.data}
+              activeId={activeId}
+              role={role}
+              onSelect={(spaceId) => void select(spaceId)}
+              onCreate={() => {
+                setOpen(false)
+                setCreating(true)
+              }}
+              onSettings={() => {
+                setOpen(false)
+                void navigate({ to: "/settings/space" })
+              }}
             />
-            <CommandList className="max-h-[min(20rem,50svh)]">
-              <CommandEmpty>Nenhum espaço com esse nome.</CommandEmpty>
-              <CommandGroup heading="Seus espaços" className="p-1.5">
-                {spaces.data?.map((space) => {
-                  const active = space.id === activeId
-                  return (
-                    <CommandItem
-                      key={space.id}
-                      // The id keeps two spaces with one name apart.
-                      value={`${space.name} ${space.id}`}
-                      aria-current={active ? "true" : undefined}
-                      data-checked={active}
-                      onSelect={() => void select(space.id)}
-                      className={ROW}
-                    >
-                      <SpaceLogo
-                        name={space.name}
-                        logo={space.logo}
-                        size="sm"
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {space.name}
-                      </span>
-                      {/* The item's own check (on the trailing edge) marks
-                          the active space; the owner label sits just before it. */}
-                      {active ? (
-                        <>
-                          {role ? (
-                            <span className="text-xs text-muted-foreground">
-                              {role}
-                            </span>
-                          ) : null}
-                          <span className="sr-only">(atual)</span>
-                        </>
-                      ) : null}
-                    </CommandItem>
-                  )
-                })}
-              </CommandGroup>
-              <CommandSeparator />
-              <CommandGroup forceMount className="p-1.5">
-                <CommandItem
-                  forceMount
-                  value="criar espaço novo"
-                  onSelect={() => {
-                    setOpen(false)
-                    setCreating(true)
-                  }}
-                  className={ROW}
-                >
-                  <span className="flex size-6 items-center justify-center text-muted-foreground">
-                    <IconPlus aria-hidden className="size-4" />
-                  </span>
-                  Criar espaço
-                </CommandItem>
-                <CommandItem
-                  forceMount
-                  value="configurações do espaço"
-                  className={ROW}
-                  onSelect={() => {
-                    setOpen(false)
-                    void navigate({ to: "/settings/space" })
-                  }}
-                >
-                  <span className="flex size-6 items-center justify-center text-muted-foreground">
-                    <IconSettings aria-hidden className="size-4" />
-                  </span>
-                  Configurações do espaço
-                </CommandItem>
-              </CommandGroup>
-            </CommandList>
-          </Command>
+          </Suspense>
         </PopoverContent>
       </Popover>
-      <CreateSpaceDialog open={creating} onOpenChange={setCreating} />
+      <Suspense fallback={null}>
+        <LazyCreateSpaceDialog open={creating} onOpenChange={setCreating} />
+      </Suspense>
     </>
   )
 }

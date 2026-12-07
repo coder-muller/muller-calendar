@@ -1,8 +1,8 @@
 import type { PermissionAction, PermissionResource } from "api/spaces-shared"
 import { useQuery } from "@tanstack/react-query"
 
-import { api, unwrap, unwrapAuth } from "@/lib/api"
-import { authClient } from "@/lib/auth/client"
+import { api, unwrap } from "@/lib/api"
+import type { authClient } from "@/lib/auth/client"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import type {
@@ -34,11 +34,27 @@ export function useSpaceMembers() {
   })
 }
 
-/** Every space I belong to, for the switcher. */
+/** What better-auth answers for each space I belong to (types only). */
+type MySpace = NonNullable<
+  Awaited<ReturnType<typeof authClient.organization.list>>["data"]
+>[number]
+
+/**
+ * Every space I belong to, for the switcher. The same endpoint as
+ * `authClient.organization.list()`, called with plain `fetch`: the header
+ * mounts this on every page, and the auth client is a chunk of its own that
+ * the shell must not have to load.
+ */
 export function useMySpaces() {
   return useQuery({
     queryKey: queryKeys.mySpaces,
-    queryFn: () => unwrapAuth(authClient.organization.list()),
+    queryFn: (): Promise<MySpace[]> =>
+      unwrap(
+        fetch("/api/auth/organization/list", {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        })
+      ),
   })
 }
 
