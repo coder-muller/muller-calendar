@@ -60,6 +60,8 @@ const UNTITLED = "(Sem título)"
  */
 const VERIFY_LIMIT = 500
 const VERIFY_YEARS_MS = 5 * 366 * DAY_MS
+/** Hard cap on occurrences walked to place an UNTIL day (no time window). */
+const UNTIL_LIMIT = 100_000
 
 // ---------------------------------------------------------------------------
 // jCal access (what `ICAL.parse` returns)
@@ -600,7 +602,9 @@ function recurText(recur: Recur) {
             : entry
         )
         .map((entry) =>
-          typeof entry === "string" ? entry.replace(/[-:]/g, "") : String(entry)
+          part === "until" && typeof entry === "string"
+            ? entry.replace(/[-:]/g, "")
+            : String(entry)
         )
         .join(",")
       return `${part.toUpperCase()}=${text}`
@@ -674,7 +678,7 @@ function endOf(
   times: Times,
   zone: string | null,
   startZone: string
-): RecurrenceRule["ends"] | null {
+): RecurrenceRule["ends"] | string | null {
   const count = recur.count
   const until = recur.until
   if (count !== undefined && until !== undefined) return null
@@ -690,19 +694,28 @@ function endOf(
     let day = `${String(wall.year).padStart(4, "0")}-${String(wall.month).padStart(2, "0")}-${String(wall.day).padStart(2, "0")}`
     if (!wall.date && !times.allDay && zone !== null) {
       // The rule's UNTIL is an instant, ours a local day: the day of the last
-      // occurrence that starts at or before it (the start's own day if none).
+      // occurrence that starts at or before it (the start's own day if none),
+      // however long the series is.
       const untilMs = untilInstant(until, times, startZone)
-      const references =
-        untilMs === null ||
-        untilMs >= times.startsAt.getTime() + VERIFY_YEARS_MS
-          ? []
-          : referenceStarts(recur, times, startZone, untilMs)
-      const last = references.at(-1)
-      if (last !== undefined && references.length < VERIFY_LIMIT) {
+      if (untilMs === null) {
+        if (wall.utc) {
+          const instant = wallMs(wall)
+          day = formatDateOnly(new Date(instant + offsetAt(zone, instant)))
+        }
+      } else {
+        const walked = walkReferences(
+          recur,
+          times,
+          startZone,
+          untilMs,
+          UNTIL_LIMIT,
+          Infinity
+        )
+        const last = walked.starts.at(-1)
+        if (!walked.complete || last === undefined) {
+          return "UNTIL too far from the start to place its last day"
+        }
         day = formatDateOnly(new Date(last + offsetAt(zone, last)))
-      } else if (wall.utc) {
-        const instant = wallMs(wall)
-        day = formatDateOnly(new Date(instant + offsetAt(zone, instant)))
       }
     }
     return { kind: "until", date: day }
@@ -735,6 +748,7 @@ function mapRule(
   }
   const ends = endOf(recur, times, zone, startZone)
   if (ends === null) return unsupported("COUNT/UNTIL")
+  if (typeof ends === "string") return unsupported(ends)
 
   const byday: Array<{ n: number | null; weekday: Weekday }> = []
   for (const entry of asList(recur.byday)) {
@@ -865,11 +879,22 @@ function referenceStarts(
   recur: Recur,
   times: Times,
   startZone: string,
-  untilMs: number,
-  limit = VERIFY_LIMIT
+  untilMs: number
 ): number[] {
+  return walkReferences(recur, times, startZone, untilMs).starts
+}
+
+/** `complete` is false when `limit` or the iteration cap stopped the walk. */
+function walkReferences(
+  recur: Recur,
+  times: Times,
+  startZone: string,
+  untilMs: number,
+  limit = VERIFY_LIMIT,
+  windowMs = VERIFY_YEARS_MS
+): { starts: number[]; complete: boolean } {
   const startMs = times.startsAt.getTime()
-  const windowEnd = startMs + VERIFY_YEARS_MS
+  const windowEnd = startMs + windowMs
   const start = times.start
   const { until: _until, count, ...withoutUntil } = recur
 
@@ -895,9 +920,13 @@ function referenceStarts(
       isDate: start.date,
     })
   )
+  let complete = false
   for (let index = 0; index < limit * 3; index++) {
     const time = iterator.next()
-    if (!time) break
+    if (!time) {
+      complete = true
+      break
+    }
     if (
       byDate &&
       index > 0 &&
@@ -906,7 +935,10 @@ function referenceStarts(
     ) {
       continue
     }
-    if (expected.length >= maxCount) break
+    if (expected.length >= maxCount) {
+      complete = true
+      break
+    }
     const wall = utcMs(
       time.year,
       time.month,
@@ -921,11 +953,14 @@ function referenceStarts(
         : times.allDay || start.utc
           ? wall
           : wallClockToInstant(startZone, wall)
-    if (instant >= windowEnd || (index > 0 && instant > untilMs)) break
+    if (instant >= windowEnd || (index > 0 && instant > untilMs)) {
+      complete = true
+      break
+    }
     if (expected.length >= limit) break
     expected.push(instant)
   }
-  return expected
+  return { starts: expected, complete }
 }
 
 /**

@@ -104,7 +104,7 @@ export type ParseIcsResult =
 /** Response of POST /api/spaces/imports/ics (dry run and commit). */
 export type ImportReport = {
   calendarName: string | null
-  /** Singles + series in the file (a series counts once). */
+  /** Events that can be imported: singles + series (a series counts once), skipped ones excluded. */
   total: number
   /** Would be (dry run) or were (commit) created in the destination. */
   created: number

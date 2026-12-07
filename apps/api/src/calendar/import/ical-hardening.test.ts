@@ -234,3 +234,56 @@ describe("verification cost", () => {
     expect(elapsed).toBeLessThan(5000)
   })
 })
+
+function starts(text: string, to: string) {
+  const [event] = parse(text).events
+  if (!event?.recurrence) throw new Error("expected a series")
+  return expandSeries(
+    {
+      rule: event.recurrence,
+      start: event.startsAt,
+      end: event.endsAt,
+      allDay: event.allDay,
+      timeZone: event.timeZone,
+    },
+    { from: event.startsAt, to: new Date(to) },
+    { limit: 10_000 }
+  ).map((occurrence) => occurrence.start.toISOString())
+}
+
+describe("UNTIL day beyond the verification limits", () => {
+  test("daily series ending before a same-day later occurrence", () => {
+    const text = wrap([
+      "UID:d@x\r\nDTSTART;TZID=America/Sao_Paulo:20200825T123000\r\nDTEND;TZID=America/Sao_Paulo:20200825T133000\r\nSUMMARY:D\r\nRRULE:FREQ=DAILY;UNTIL=20220618T124701Z",
+    ])
+    expect(starts(text, "2030-01-01T00:00:00Z").at(-1)).toBe(
+      "2022-06-17T15:30:00.000Z"
+    )
+  })
+
+  test("weekly series with a late evening UNTIL", () => {
+    const text = wrap([
+      "UID:w@x\r\nDTSTART;TZID=America/Sao_Paulo:20150103T220000\r\nDTEND;TZID=America/Sao_Paulo:20150103T230000\r\nSUMMARY:W\r\nRRULE:FREQ=WEEKLY;UNTIL=20220618T235959Z",
+    ])
+    // Saturday 2022-06-11 22:00 local; 06-18 22:00 local is after the UNTIL
+    expect(starts(text, "2030-01-01T00:00:00Z").at(-1)).toBe(
+      "2022-06-12T01:00:00.000Z"
+    )
+  })
+
+  test("an all-day yearly series with a far UNTIL", () => {
+    const text = wrap([
+      "UID:y@x\r\nDTSTART;VALUE=DATE:20100301\r\nDTEND;VALUE=DATE:20100302\r\nSUMMARY:Y\r\nRRULE:FREQ=YEARLY;UNTIL=20330301",
+    ])
+    const all = starts(text, "2040-01-01T00:00:00Z")
+    expect(all).toHaveLength(24)
+    expect(all.at(-1)).toBe("2033-03-01T00:00:00.000Z")
+  })
+
+  test("the sign of an ordinal BYDAY survives in the skip detail", () => {
+    const text = wrap([
+      "UID:o@x\r\nDTSTART;TZID=America/Sao_Paulo:20260102T100000\r\nDTEND;TZID=America/Sao_Paulo:20260102T110000\r\nSUMMARY:O\r\nRRULE:FREQ=MONTHLY;BYDAY=-2FR",
+    ])
+    expect(parse(text).skipped[0]?.detail).toContain("BYDAY=-2FR")
+  })
+})
