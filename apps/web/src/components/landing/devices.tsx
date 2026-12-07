@@ -83,7 +83,7 @@ const MONTH: readonly { date: number; outside?: boolean; pills: Pill[] }[] = [
   { date: 15, pills: [{ title: "Prazo: contrarrazões", calendar: "prazos" }] },
   {
     date: 16,
-    pills: [{ title: "Call com Construtora Alva", calendar: "clientes" }],
+    pills: [{ title: "Call com Lumen Tech", calendar: "clientes" }],
   },
   { date: 17, pills: [] },
   { date: 18, pills: [{ title: "Confraternização", calendar: "geral" }] },
@@ -283,7 +283,7 @@ function Phone({ synced }: { synced: boolean }) {
                 )}
                 style={{
                   top: at(event.start),
-                  height: `calc(${at(PHONE_FIRST + event.minutes)} - 2px)`,
+                  height: `calc(${(event.minutes / PHONE_SPAN) * 100}% - 2px)`,
                   transformOrigin: "top left",
                 }}
               >
@@ -318,8 +318,8 @@ export function Devices() {
   const stage = useRef<HTMLDivElement>(null)
   const playing = usePlaying(stage)
   const step = useSteps(playing, LOOP)
-  // Still frames (paused or reduced motion) show the event in place.
-  const synced = playing ? step === 1 : true
+  // Reduced motion shows the event in place; a paused loop holds its step.
+  const synced = reduce || step === 1
 
   const rise = (delay: number, y: number, duration: number) => ({
     initial: { opacity: 0, y: reduce ? 0 : y },

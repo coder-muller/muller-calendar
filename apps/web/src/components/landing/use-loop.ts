@@ -6,6 +6,9 @@ import { useEffect, useState, type RefObject } from "react"
  * and the visitor hasn't asked for reduced motion. Loops that run while
  * nobody can see them only burn battery.
  */
+/** How much of an illustration must be on screen for it to play. */
+const SHARE = 0.35
+
 export function usePlaying(ref: RefObject<HTMLElement | null>): boolean {
   const reduce = useReducedMotion() ?? false
   const [visible, setVisible] = useState(false)
@@ -17,8 +20,13 @@ export function usePlaying(ref: RefObject<HTMLElement | null>): boolean {
     const node = ref.current
     if (!node) return undefined
     const observer = new IntersectionObserver(
-      ([entry]) => setVisible(entry?.isIntersecting ?? false),
-      { threshold: 0.35 }
+      // A threshold only says when to call back; the ratio says how much shows.
+      ([entry]) =>
+        setVisible(
+          (entry?.isIntersecting ?? false) &&
+            (entry?.intersectionRatio ?? 0) >= SHARE - 0.01
+        ),
+      { threshold: [0, SHARE] }
     )
     observer.observe(node)
     return () => observer.disconnect()

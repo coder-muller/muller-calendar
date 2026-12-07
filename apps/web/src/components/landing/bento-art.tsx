@@ -4,7 +4,12 @@
  * representative frame when it isn't: off screen, in a hidden tab or under
  * reduced motion.
  *
- * Shared rules: transform and opacity only, CSS transitions for state swaps
+ * A paused film holds whatever step it is on (step 0 before it is first
+ * seen), so scrolling a cell into view never changes what is already on
+ * screen. Only reduced motion swaps in a fixed, representative frame.
+ *
+ * Shared rules: transform and opacity (plus a 2px blur on a few small
+ * cross-fades, to bridge the two states), CSS transitions for state swaps
  * (they retarget if a step lands mid-flight), the strong ease-out for things
  * arriving, ease-in-out for things travelling, linear for the one constant
  * drift (the holidays strip).
@@ -18,7 +23,7 @@ import {
   IconLock,
   IconSearch,
 } from "@tabler/icons-react"
-import { AnimatePresence, m } from "motion/react"
+import { AnimatePresence, m, useReducedMotion } from "motion/react"
 
 import { Switch } from "@workspace/ui/components/switch"
 import { cn } from "@workspace/ui/lib/utils"
@@ -216,7 +221,8 @@ const SEARCHABLE: readonly {
  */
 export function SearchArt({ playing }: { playing: boolean }) {
   const step = useSteps(playing, SEARCH_STEPS)
-  const query = playing ? searchFrame(step) : "audi"
+  const still = useReducedMotion() ?? false
+  const query = still ? "audi" : searchFrame(step)
   const needle = fold(query)
   const hits = needle
     ? SEARCHABLE.filter((item) => fold(item.title).includes(needle)).slice(0, 3)
@@ -238,7 +244,10 @@ export function SearchArt({ playing }: { playing: boolean }) {
                 Pesquisar eventos
               </span>
             )}
-            <span className="ml-px h-4 w-px animate-caret bg-foreground motion-reduce:animate-none" />
+            <span
+              className="ml-px h-4 w-px animate-caret bg-foreground motion-reduce:animate-none"
+              style={{ animationPlayState: playing ? "running" : "paused" }}
+            />
           </span>
           <kbd className="rounded-[5px] bg-muted px-1.5 text-[11px] text-muted-foreground">
             ⌘K
@@ -325,12 +334,9 @@ const HISTORY_STEPS = [650, 650, 650, 650, 2600, 500] as const
  */
 export function HistoryArt({ playing }: { playing: boolean }) {
   const step = useSteps(playing, HISTORY_STEPS)
-  // How many of the newest-first rows are out; all of them when paused.
-  const shown = !playing
-    ? ENTRIES.length
-    : step >= 5
-      ? 0
-      : Math.min(step + 1, 4)
+  const still = useReducedMotion() ?? false
+  // How many of the newest-first rows are out; all of them when still.
+  const shown = still ? ENTRIES.length : step >= 5 ? 0 : Math.min(step + 1, 4)
 
   return (
     <div className="flex h-full flex-col justify-center px-5 sm:px-6">
@@ -599,8 +605,9 @@ const PASSKEY_STEPS = [900, 1200, 2000, 500] as const
  */
 export function PasskeyArt({ playing }: { playing: boolean }) {
   const step = useSteps(playing, PASSKEY_STEPS)
+  const still = useReducedMotion() ?? false
   const scanning = playing && step === 1
-  const done = !playing || step === 2
+  const done = still || step === 2
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
@@ -778,7 +785,8 @@ const SWATCHES = [
  */
 export function VividArt({ playing }: { playing: boolean }) {
   const step = useSteps(playing, VIVID_STEPS)
-  const vivid = playing ? step === 1 : true
+  const still = useReducedMotion() ?? false
+  const vivid = still || step === 1
 
   return (
     <div

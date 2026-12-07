@@ -525,7 +525,9 @@ export function WeekWindow({ reduce }: { reduce: boolean }) {
   const targetRow = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
   const visible = usePlaying(frame)
-  const step = useSteps(visible && ready, STEPS)
+  const playedStep = useSteps(visible && ready, STEPS)
+  // Reduced motion switched on mid-take: drop the scene, keep the week still.
+  const step = reduce ? 0 : playedStep
   const [cursor, setCursor] = useState({ x: 0, y: 0 })
   const [placement, setPlacement] = useState<Placement | null>(null)
 
@@ -764,7 +766,7 @@ export function WeekWindow({ reduce }: { reduce: boolean }) {
               when={`Quarta, 9 de dez. · ${formatMinutes(SCENE.start)} – ${formatMinutes(SCENE.start + SCENE.minutes)}`}
               calendar={calendar}
               target={SCENE.to}
-              moving={step === 6 || step === 7}
+              moving={step >= 6 && step <= 8}
               hover={
                 step === 5 ? "move" : step === 7 || step === 8 ? "target" : null
               }

@@ -50,6 +50,7 @@ function Cell({
     >
       <div
         aria-hidden
+        inert
         className="relative h-[220px] overflow-hidden bg-muted/40 select-none sm:h-[236px]"
       >
         <Art playing={playing} />
