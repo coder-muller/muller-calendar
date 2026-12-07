@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { IconUserPlus } from "@tabler/icons-react"
 import { LazyMotion, domMax } from "motion/react"
 
@@ -6,10 +6,10 @@ import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { useCommandIntent } from "@/components/search/search-provider"
-import { TransferFlow } from "@/components/settings/space/transfer-dialog"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
+import { whenIdle } from "@/lib/idle"
 import { holdsFullAccess, type Viewer } from "@/lib/spaces/member-access"
 import {
   useRemoveMember,
@@ -23,7 +23,13 @@ import { toast } from "@/lib/toast"
 import { ConfirmDialog, type Confirmation } from "./confirm-dialog"
 import { InvitationsSection } from "./invitations-section"
 import { InviteDialog } from "./invite-dialog"
-import { MemberAccessPanel, MemberAccessShell } from "./member-access-panel"
+import {
+  LazyMemberAccessPanel,
+  LazyMemberAccessShell,
+  LazyTransferFlow,
+  preloadMemberParts,
+  whenMemberPartsReady,
+} from "./lazy-member-parts"
 import { MembersSection } from "./members-section"
 
 export function MembersPage() {
@@ -79,9 +85,24 @@ export function MembersPage() {
     []
   )
 
+  // The panel and the transfer flow load after first paint and on intent, so
+  // the first open finds them in memory and animates as a bundled one would.
+  const [partsMounted, setPartsMounted] = useState(false)
+  useEffect(
+    () =>
+      whenIdle(() => {
+        preloadMemberParts()
+        setPartsMounted(true)
+      }),
+    []
+  )
+
   const openPanel = useCallback((id: string) => {
-    setPanelMemberId(id)
-    setPanelOpen(true)
+    // Opens at once when the code is there; else right after it arrives.
+    whenMemberPartsReady(() => {
+      setPanelMemberId(id)
+      setPanelOpen(true)
+    })
   }, [])
 
   /** Asks to confirm; focus comes back to the row it was asked from. */
@@ -222,7 +243,11 @@ export function MembersPage() {
         ) : !data || !me || !current.data ? (
           <MembersSkeleton />
         ) : (
-          <div className="flex animate-quiet-fade flex-col gap-10">
+          <div
+            className="flex animate-quiet-fade flex-col gap-10"
+            onPointerOver={preloadMemberParts}
+            onFocus={preloadMemberParts}
+          >
             <MembersSection
               members={data.members}
               hidden={removed}
@@ -243,69 +268,71 @@ export function MembersPage() {
         )}
       </PageContainer>
 
-      {panelMember && viewer && data ? (
-        <MemberAccessShell
-          open={panelOpen}
-          onOpenChange={setPanelOpen}
-          onClosed={() => setPanelMemberId(null)}
-          initialFocus={() => true}
-          finalFocus={() =>
-            rowButtons.current.get(panelMember.id) ?? listRef.current
-          }
-          title={`Acesso de ${panelMember.name}`}
-          description="O que esta pessoa pode fazer no espaço."
-        >
-          <MemberAccessPanel
-            key={panelMember.id}
-            member={panelMember}
-            access={
-              panelAccess ?? {
-                permissions: {},
-                calendarAccess: { restricted: false, levels: {} },
-              }
+      <Suspense fallback={null}>
+        {panelMember && viewer && data ? (
+          <LazyMemberAccessShell
+            open={panelOpen}
+            onOpenChange={setPanelOpen}
+            onClosed={() => setPanelMemberId(null)}
+            initialFocus={() => true}
+            finalFocus={() =>
+              rowButtons.current.get(panelMember.id) ?? listRef.current
             }
-            calendars={data.calendars}
-            ownerLabel={ownerLabel}
-            viewer={viewer}
-            canUpdate={canUpdateMembers && Boolean(found)}
-            canDelete={canRemoveMembers && Boolean(found)}
-            savedVersion={access.savedVersion(panelMember.id)}
-            onChange={(next) => void access.update(panelMember.id, next)}
-            onTransfer={(member) => {
-              setPanelOpen(false)
-              setTransferTo(member.id)
-              setTransferOpen(true)
-            }}
-            onRemove={(member) => {
-              setPanelOpen(false)
-              ask({ kind: "remove", member }, member.id)
-            }}
-            onLeave={() => {
-              setPanelOpen(false)
-              ask(
-                { kind: "leave", spaceName: current.data?.space.name ?? "" },
-                panelMember.id
-              )
-            }}
-          />
-        </MemberAccessShell>
-      ) : null}
+            title={`Acesso de ${panelMember.name}`}
+            description="O que esta pessoa pode fazer no espaço."
+          >
+            <LazyMemberAccessPanel
+              key={panelMember.id}
+              member={panelMember}
+              access={
+                panelAccess ?? {
+                  permissions: {},
+                  calendarAccess: { restricted: false, levels: {} },
+                }
+              }
+              calendars={data.calendars}
+              ownerLabel={ownerLabel}
+              viewer={viewer}
+              canUpdate={canUpdateMembers && Boolean(found)}
+              canDelete={canRemoveMembers && Boolean(found)}
+              savedVersion={access.savedVersion(panelMember.id)}
+              onChange={(next) => void access.update(panelMember.id, next)}
+              onTransfer={(member) => {
+                setPanelOpen(false)
+                setTransferTo(member.id)
+                setTransferOpen(true)
+              }}
+              onRemove={(member) => {
+                setPanelOpen(false)
+                ask({ kind: "remove", member }, member.id)
+              }}
+              onLeave={() => {
+                setPanelOpen(false)
+                ask(
+                  { kind: "leave", spaceName: current.data?.space.name ?? "" },
+                  panelMember.id
+                )
+              }}
+            />
+          </LazyMemberAccessShell>
+        ) : null}
 
-      {/* Not gated on being the owner: the transfer itself makes me stop
+        {/* Not gated on being the owner: the transfer itself makes me stop
           being one, and the flow must still finish and close. */}
-      {current.data ? (
-        <TransferFlow
-          open={transferOpen}
-          onOpenChange={setTransferOpen}
-          spaceName={current.data.space.name}
-          ownerLabel={ownerLabel}
-          members={candidates}
-          initialMemberId={transferTo}
-          finalFocus={() =>
-            rowButtons.current.get(transferTo ?? "") ?? listRef.current
-          }
-        />
-      ) : null}
+        {current.data && (partsMounted || transferTo !== null) ? (
+          <LazyTransferFlow
+            open={transferOpen}
+            onOpenChange={setTransferOpen}
+            spaceName={current.data.space.name}
+            ownerLabel={ownerLabel}
+            members={candidates}
+            initialMemberId={transferTo}
+            finalFocus={() =>
+              rowButtons.current.get(transferTo ?? "") ?? listRef.current
+            }
+          />
+        ) : null}
+      </Suspense>
 
       {canInvite ? (
         <InviteDialog
