@@ -97,6 +97,16 @@
   --animate-slide-in-prev: slide-in-prev 220ms var(--ease-out-strong) backwards;
   --animate-pop-in: pop-in 160ms var(--ease-out-strong) backwards;
 
+  /* A time bar that runs out once, at constant speed. Callers pause it with
+     animation-play-state, so it resumes where it stopped. */
+  --animate-drain: drain 12s linear forwards;
+
+  @keyframes drain {
+    to {
+      transform: scaleX(0);
+    }
+  }
+
   @keyframes slide-in-next {
     from {
       opacity: 0;
