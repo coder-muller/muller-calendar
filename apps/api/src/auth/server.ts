@@ -699,12 +699,21 @@ function createAuth() {
             // fails the person stays with basic access (the safe side).
             const preset = presetFrom(Reflect.get(invitation, "accessPreset"))
             try {
-              await writeMemberAccess(
-                getDb(),
-                space.id,
-                member.id,
-                ACCESS_PRESETS[preset]
-              )
+              // Under the member's row lock, like every other access write,
+              // so an edit made at the same moment takes turns with this one.
+              await getDb().transaction(async (tx) => {
+                await tx
+                  .select({ id: schema.members.id })
+                  .from(schema.members)
+                  .where(eq(schema.members.id, member.id))
+                  .for("update")
+                await writeMemberAccess(
+                  tx,
+                  space.id,
+                  member.id,
+                  ACCESS_PRESETS[preset]
+                )
+              })
             } catch (error) {
               console.error(
                 "[spaces] could not apply the invitation access",
