@@ -614,8 +614,8 @@ export async function purgeOrphans(
 
   const last = lastFullSweep.get(organizationId)
   if (last === undefined || now - last >= FULL_SWEEP_EVERY_MS) {
-    lastFullSweep.set(organizationId, now)
     await executor.delete(eventActivity).where(gone(undefined))
+    lastFullSweep.set(organizationId, now)
   }
 }
 
