@@ -50,3 +50,41 @@ cookie `better-auth.session_token=<token>.<base64 HMAC-SHA256(token, BETTER_AUTH
 - RSS is sampled with `ps` of the API process (start, after the run, peak).
 - Re-run `perf:seed` to reset the data after benchmarking (writes leave
   history rows behind).
+
+## Snapshot (data correctness) and browser (UX) tools
+
+Both take `--root <repo>` (default: this checkout) and `--port` (default 3200).
+They start that checkout's API (`bun --env-file=<root>/.env src/index.ts`) on
+`calendar_perf`; `perf:browser` also serves `<root>/apps/web/dist` (build the web
+app first) and logs in as `owner@perf.local` with a signed session cookie.
+`bun install` once for `playwright-core` (devDependency); the browser is the
+Chromium already in `~/Library/Caches/ms-playwright` (or `--executable <path>`).
+
+```sh
+bun run perf:snapshot --root /tmp/mc-baseline --label baseline   # GETs only, ~3.5 min on the old code
+bun run perf:snapshot --label after                              # this checkout
+bun run perf:compare baseline after                              # exit 1 on any diff
+bun run perf:browser --root /tmp/mc-baseline --label baseline    # perf-results/browser-baseline.json + table
+bun run perf:browser --label after --runs 5 --profiles normal,cpu4x
+```
+
+- **Snapshot** writes `perf-results/snapshots/<label>/<user>.<name>.json` for
+  owner, member and intern: 8 weekly windows from 2026-11-16, month grids
+  (Nov 2026 - Feb 2027, Monday-start 6 weeks), a day, three past windows,
+  10 searches (default limit and 200), calendars, spaces/current, members,
+  roles, 3 audit pages (cursor followed), activity of 4 events, plus
+  `manifest.json` (status code, item count, hash per file). Object keys are
+  sorted, array order is kept as returned. 403 (member/intern roles+audit) and
+  404 (events a restricted user cannot see) are part of the golden data.
+  The API's JS clock is frozen (`--now`, default `2026-12-07T15:00:00Z`) and the
+  idle timeout is raised through `serve-long-idle.ts` (the old search takes over
+  10 s), for every root alike, so runs are comparable on any day.
+- **Browser** per profile (`normal`, `cpu4x` = CDP `Emulation.setCPUThrottlingRate`)
+  and run (fresh context): cold load (cache disabled), warm load (cache primed,
+  then reloaded), then on the warm page: Ctrl+K search for "reunião", event
+  peek x3, next week x10, switch to month, next month x5. Reports median and p90
+  of: time to first event block (`[data-event-id]`), FCP, LCP, JS transferred and
+  decoded, requests, JS requests, long tasks, JS heap, plus console errors, page
+  errors, failed requests and 4xx/5xx. Options: `--runs`, `--profiles`,
+  `--only cold,warm,interact`, `--headed`, `--settle <ms>`. Wall-clock numbers:
+  run on a quiet machine.

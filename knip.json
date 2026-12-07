@@ -4,7 +4,7 @@
     ".": {},
     "apps/*": {
       "drizzle": false,
-      "entry": ["drizzle.config.ts"],
+      "entry": ["drizzle.config.ts", "scripts/perf/*.ts"],
       "ignoreIssues": {
         "src/components/theme-provider.tsx": ["exports"],
         "src/db/schema/auth.ts": ["exports"]

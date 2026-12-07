@@ -8,11 +8,12 @@ import { randomBytes } from "node:crypto"
 import postgres from "postgres"
 
 export const PERF_DB_NAME = "calendar_perf"
-export const PERF_ORG_SLUG = "perf"
+const PERF_ORG_SLUG = "perf"
 
 /** `DATABASE_URL` of the app database with the database name swapped. */
 export function perfDatabaseUrl(base = process.env.DATABASE_URL) {
-  if (!base) throw new Error("DATABASE_URL is not set (run through bun --env-file)")
+  if (!base)
+    throw new Error("DATABASE_URL is not set (run through bun --env-file)")
   const url = new URL(base)
   url.pathname = `/${PERF_DB_NAME}`
   url.search = ""
@@ -21,7 +22,8 @@ export function perfDatabaseUrl(base = process.env.DATABASE_URL) {
 
 /** The same server, on its maintenance database (to drop/create the perf one). */
 export function maintenanceDatabaseUrl(base = process.env.DATABASE_URL) {
-  if (!base) throw new Error("DATABASE_URL is not set (run through bun --env-file)")
+  if (!base)
+    throw new Error("DATABASE_URL is not set (run through bun --env-file)")
   const url = new URL(base)
   url.pathname = "/postgres"
   url.search = ""
@@ -50,7 +52,7 @@ async function signCookieValue(value: string, secret: string) {
 }
 
 /** Name of better-auth's session cookie over plain http (no `__Secure-` prefix). */
-export const SESSION_COOKIE_NAME = "better-auth.session_token"
+const SESSION_COOKIE_NAME = "better-auth.session_token"
 
 export type PerfSession = {
   userId: string
