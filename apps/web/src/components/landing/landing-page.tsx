@@ -1,6 +1,7 @@
 import { LazyMotion, domAnimation } from "motion/react"
 
 import { Bento } from "./bento"
+import { Devices } from "./devices"
 import { LandingCta } from "./landing-cta"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
@@ -19,6 +20,7 @@ export function LandingPage() {
         <main>
           <LandingHero />
           <Bento />
+          <Devices />
           <LandingCta />
         </main>
       </div>
