@@ -8,19 +8,26 @@
  *
  * The scene, once the wave has settled (ms into each loop):
  *
- *      0  ghost cursor ....... fades in over Wednesday, 10:45 (300ms)
- *    700  press + drag ....... the cursor travels down to 12:15 while the
+ *      0  ghost cursor ....... arrives over Wednesday, 10:45: it glides in
+ *                              from 48px down-right while fading in (650ms
+ *                              ease-out, opacity 450ms), never popping in
+ *    900  press + drag ....... the cursor travels down to 12:15 while the
  *                              draft block grows with it: same 700ms,
  *                              same ease-in-out, one gesture
- *   1500  release ............ the draft turns into the event (colour and
+ *   1700  release ............ the draft turns into the event (colour and
  *                              title cross-fade, 200ms); the command card
  *                              pops from the event's side (160ms)
- *   2400  cursor ............. glides to "Mover para…" (600ms), presses
- *   3400  card ............... the calendar list slides in (150ms)
- *   4000  cursor ............. glides to "Audiências" (500ms), presses
- *   4900  event .............. takes the new colour (200ms) as the card
- *                              leaves (110ms) and the cursor fades out
- *   8100  event .............. fades away (200ms); the loop rests, restarts
+ *   2600  cursor ............. glides to "Mover para…" (600ms), presses
+ *   3600  card ............... the calendar list slides in (150ms)
+ *   4200  cursor ............. glides to "Audiências" (600ms), presses
+ *   5100  event .............. takes the new colour (200ms) as the card
+ *                              leaves (110ms); the cursor stays put a beat
+ *   5800  cursor ............. leaves the way it came: drifts 40px down-right
+ *                              while fading out (600ms ease-out)
+ *   8400  event .............. fades away (200ms); the loop rests, restarts
+ *
+ * Between loops the cursor jumps back to its start while invisible, so the
+ * next take begins with the same glide in.
  *
  * It only plays while the window is on screen and the tab is visible; under
  * reduced motion it never plays and the week stays still.
@@ -83,8 +90,8 @@ const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const
 
 /* The scene's script. Each step lasts this long, then the next begins. */
 const STEPS = [
-  700, //  0  rest, cursor hidden at the start of the drag
-  700, //  1  cursor fades in
+  700, //  0  rest, cursor hidden just off the start of the drag
+  900, //  1  cursor glides in
   800, //  2  press + drag, the draft grows
   900, //  3  release: event + card
   700, //  4  cursor to "Mover para…"
@@ -92,9 +99,15 @@ const STEPS = [
   600, //  6  calendar list
   600, //  7  cursor to "Audiências"
   400, //  8  press: the event moves
-  3200, // 9  card gone, the event rests in its new colour
-  900, // 10  the event fades away
+  700, //  9  card gone, the cursor stays a beat
+  2600, // 10  cursor drifts away; the event rests in its new colour
+  900, // 11  the event fades away
 ] as const
+
+/** Where the cursor comes from and goes to: down-right of its mark. */
+const CURSOR_OFFSET = { x: 40, y: 32 }
+
+type CursorPhase = "hidden" | "enter" | "drag" | "move" | "exit"
 
 const SCENE = {
   day: 2,
@@ -192,7 +205,7 @@ function SceneBlock({
   step: number
   blockRef: Ref<HTMLDivElement>
 }) {
-  const present = step >= 2 && step <= 9
+  const present = step >= 2 && step <= 10
   const draft = step === 2
   const calendar = step >= 8 ? SCENE.to : SCENE.from
   const style = calendarColorStyle(calendarById(calendar).color)
@@ -285,24 +298,38 @@ function SceneBlock({
 
 function GhostCursor({
   at,
-  visible,
+  phase,
   pressed,
-  dragging,
 }: {
   at: { x: number; y: number }
-  visible: boolean
+  phase: CursorPhase
   pressed: boolean
-  dragging: boolean
 }) {
+  const away = phase === "hidden" || phase === "exit"
+  const travel =
+    phase === "hidden"
+      ? { duration: 0 }
+      : phase === "enter"
+        ? { duration: 0.65, ease: EASE_OUT_STRONG }
+        : phase === "exit"
+          ? { duration: 0.6, ease: EASE_OUT_STRONG }
+          : { duration: phase === "drag" ? 0.7 : 0.6, ease: EASE_IN_OUT }
   return (
     <m.div
       className="pointer-events-none absolute top-0 left-0 z-40"
       initial={false}
-      animate={{ x: at.x, y: at.y, opacity: visible ? 1 : 0 }}
+      animate={{
+        x: at.x + (away ? CURSOR_OFFSET.x : 0),
+        y: at.y + (away ? CURSOR_OFFSET.y : 0),
+        opacity: away ? 0 : 1,
+      }}
       transition={{
-        x: { duration: dragging ? 0.7 : 0.6, ease: EASE_IN_OUT },
-        y: { duration: dragging ? 0.7 : 0.6, ease: EASE_IN_OUT },
-        opacity: { duration: 0.3, ease: EASE_OUT_STRONG },
+        x: travel,
+        y: travel,
+        opacity:
+          phase === "hidden"
+            ? { duration: 0 }
+            : { duration: 0.45, ease: EASE_OUT_STRONG },
       }}
     >
       <m.svg
@@ -526,7 +553,8 @@ export function WeekWindow({ reduce }: { reduce: boolean }) {
     if (step <= 1) next = { x, y: startY }
     else if (step <= 3) next = { x, y: endY }
     else if (step <= 6) next = pointIn(moveRow.current, box, 0.4, 0.55)
-    else if (step <= 9) next = pointIn(targetRow.current, box, 0.4, 0.55)
+    // From 9 on the card is gone: the cursor stays where it last pressed.
+    else if (step <= 8) next = pointIn(targetRow.current, box, 0.4, 0.55)
     if (next) setCursor(next)
     if (step === 3 && block.current) {
       setPlacement(placeCard(block.current.getBoundingClientRect(), box))
@@ -750,9 +778,18 @@ export function WeekWindow({ reduce }: { reduce: boolean }) {
 
       <GhostCursor
         at={cursor}
-        visible={step >= 1 && step <= 8}
+        phase={
+          step === 1
+            ? "enter"
+            : step === 2
+              ? "drag"
+              : step >= 3 && step <= 9
+                ? "move"
+                : step === 10
+                  ? "exit"
+                  : "hidden"
+        }
         pressed={step === 2 || step === 5 || step === 8}
-        dragging={step === 2}
       />
     </m.div>
   )
