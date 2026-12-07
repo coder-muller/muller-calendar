@@ -1,5 +1,7 @@
 import type { CalendarColor } from "api/calendar-shared"
 
+import { at } from "@/components/demo-week"
+
 /**
  * One sample week of a law office, drawn by the landing page's app window.
  * Static on purpose: the page is for guests, so it never reads real data.
@@ -27,8 +29,6 @@ export type SampleEvent = {
   meeting?: boolean
   repeats?: boolean
 }
-
-const at = (hour: number, minute = 0) => hour * 60 + minute
 
 /** The week of 7–11 Dec 2026; "today" is Tuesday 8, at 09:32. */
 export const WEEK = {

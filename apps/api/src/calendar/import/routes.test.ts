@@ -3,8 +3,8 @@ import { Hono } from "hono"
 
 import { handleError } from "../../http/errors"
 import type { SpaceContext, SpaceEnv } from "../../spaces/context"
-import type { Viewer } from "../access"
-import { assertCanImportInto, importRoutes } from "./routes"
+import { assertCanCreateIn, type Viewer } from "../access"
+import { importRoutes } from "./routes"
 import { MAXIMUM_IMPORT_BODY_BYTES } from "./types"
 
 function appFor() {
@@ -81,7 +81,7 @@ describe("POST /imports/ics body size", () => {
   })
 })
 
-describe("assertCanImportInto", () => {
+describe("assertCanCreateIn", () => {
   const shared = {
     id: "new-cal",
     visibility: "space",
@@ -95,16 +95,16 @@ describe("assertCanImportInto", () => {
   }
 
   test("refuses a new shared calendar the viewer's role does not reach", () => {
-    expect(() => assertCanImportInto(shared, restricted)).toThrow(
+    expect(() => assertCanCreateIn(shared, restricted)).toThrow(
       expect.objectContaining({ status: 403 })
     )
   })
 
   test("allows full access and the owner's own private calendar", () => {
     const full: Viewer = { ...restricted, access: { full: true } }
-    expect(() => assertCanImportInto(shared, full)).not.toThrow()
+    expect(() => assertCanCreateIn(shared, full)).not.toThrow()
     expect(() =>
-      assertCanImportInto(
+      assertCanCreateIn(
         { ...shared, visibility: "private", ownerId: "u1" },
         restricted
       )

@@ -2,7 +2,8 @@ import { hc } from "hono/client"
 // Type-only: the server's code never reaches the browser bundle.
 import type { AppType } from "api/client"
 
-import { NETWORK_ERROR } from "@/lib/auth/error-messages"
+import { NETWORK_ERROR, RATE_LIMIT_MESSAGE } from "@/lib/auth/error-messages"
+import { isRecord } from "@/lib/is-record"
 import { REALTIME_ORIGIN_HEADER } from "@/lib/realtime/constants"
 import { realtimeOrigin } from "@/lib/realtime/origin"
 import {
@@ -86,10 +87,6 @@ type SuccessData<R> = R extends { ok: false }
   : R extends { json(): Promise<infer T> }
     ? T
     : never
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
-}
 
 async function readBody(response: Response): Promise<unknown> {
   const type = response.headers.get("content-type") ?? ""
@@ -176,9 +173,11 @@ export async function unwrapAuth<T>(request: AuthResult<T>): Promise<T> {
   return result.data as T
 }
 
+const FORBIDDEN_MESSAGE = "Você não tem permissão para fazer isso."
+
 /** The API's own error codes, in pt-BR. */
 const API_MESSAGES: Record<string, string> = {
-  FORBIDDEN: "Você não tem permissão para fazer isso.",
+  FORBIDDEN: FORBIDDEN_MESSAGE,
   NOT_FOUND: "Não encontramos o que você procura. Atualize a página.",
   NO_ACTIVE_SPACE: "Escolha um espaço para continuar.",
   PERMISSION_NOT_GRANTABLE: "Você não pode conceder uma permissão que não tem.",
@@ -285,12 +284,12 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   if (known) return known
 
   if (error.status === 429) {
-    return "Muitas tentativas. Aguarde um instante e tente de novo."
+    return RATE_LIMIT_MESSAGE
   }
   if (error.status === 401) {
     return "Sua sessão expirou. Entre novamente."
   }
-  if (error.status === 403) return API_MESSAGES.FORBIDDEN ?? fallback
+  if (error.status === 403) return FORBIDDEN_MESSAGE
 
   return fallback
 }

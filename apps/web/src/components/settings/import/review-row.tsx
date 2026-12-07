@@ -7,11 +7,8 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { DestinationSelect } from "@/components/settings/import/destination-select"
-import {
-  eventsLabel,
-  formatCount,
-  rangeLabel,
-} from "@/components/settings/import/format"
+import { eventsLabel, rangeLabel } from "@/components/settings/import/format"
+import { formatCount } from "@/lib/format"
 import {
   BASE_CHECK,
   isValidName,
@@ -19,7 +16,7 @@ import {
   rowName,
 } from "@/components/settings/import/plan"
 import { SkippedDisclosure } from "@/components/settings/import/skipped-list"
-import { ColorDot } from "@/components/settings/import/small-parts"
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import type { ImportFlow } from "@/components/settings/import/use-import-flow"
 import type { ImportRow } from "@/components/settings/import/types"
 import { CALENDAR_NAME_MAX } from "api/calendar-shared"
@@ -43,7 +40,7 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
   if (row.run.state === "done") {
     return (
       <li className="flex items-center gap-3 border-t px-4 py-4 first:border-t-0 sm:px-5">
-        <ColorDot color={row.color} />
+        <CalendarDot color={row.color} />
         <h3
           title={name}
           className="min-w-0 flex-1 truncate text-sm font-medium"
@@ -66,7 +63,7 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
         className="flex flex-col gap-1 border-t px-4 py-4 outline-none first:border-t-0 sm:px-5"
       >
         <div className="flex items-center gap-3">
-          <ColorDot color={row.color} className="opacity-40" />
+          <CalendarDot color={row.color} className="opacity-40" />
           <h3
             title={name}
             className="min-w-0 flex-1 truncate text-sm font-medium"
@@ -105,7 +102,7 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className={cn("min-w-0 flex-1", skipped && "opacity-50")}>
           <div className="flex items-center gap-2.5">
-            <ColorDot color={row.color} />
+            <CalendarDot color={row.color} />
             <h3 title={name} className="truncate text-sm font-medium">
               <bdi>{name}</bdi>
             </h3>

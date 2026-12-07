@@ -13,6 +13,9 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_TOO_LONG: `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres`,
 }
 
+export const RATE_LIMIT_MESSAGE =
+  "Muitas tentativas. Aguarde um instante e tente de novo."
+
 export const NETWORK_ERROR = "Não foi possível conectar. Tente novamente."
 
 type AuthError = { code?: string; status?: number }
@@ -24,7 +27,7 @@ export function authErrorMessage(error: AuthError, fallback: string): string {
   }
 
   if (error.status === 429) {
-    return "Muitas tentativas. Aguarde um instante e tente de novo."
+    return RATE_LIMIT_MESSAGE
   }
 
   return fallback

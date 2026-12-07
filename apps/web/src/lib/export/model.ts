@@ -1,13 +1,18 @@
 import {
   addDays,
+  calendarDaysBetween,
+  capitalize,
   differenceInMinutes,
   formatDuration,
   formatTime,
   isSameDay,
   isWeekend,
+  LOCALE,
+  pad,
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
+import { formatCount } from "@/lib/format"
 import { describeLink, shortLinkText } from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
@@ -27,7 +32,6 @@ import {
 } from "./options"
 import { describePeriodLong, periodBounds, periodDayCount } from "./period"
 
-const LOCALE = "pt-BR"
 const ALL_DAY = "Dia inteiro"
 const UNTITLED = "Sem título"
 const EMPTY_MESSAGE = "Nenhum evento neste período."
@@ -35,10 +39,6 @@ const EMPTY_MESSAGE = "Nenhum evento neste período."
 // ---------------------------------------------------------------------------
 // Small pure helpers
 // ---------------------------------------------------------------------------
-
-function pad(value: number, width = 2): string {
-  return String(value).padStart(width, "0")
-}
 
 /** "07/12/2026" */
 function shortDate(date: Date): string {
@@ -50,24 +50,11 @@ function shortDayMonth(date: Date): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`
 }
 
-function capitalize(text: string): string {
-  return text.charAt(0).toLocaleUpperCase(LOCALE) + text.slice(1)
-}
-
-function utcDay(date: Date): number {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-/** Whole local days from `a` to `b` (both local midnights), DST-proof. */
-function dayDiff(a: Date, b: Date): number {
-  return Math.round((utcDay(b) - utcDay(a)) / 86_400_000)
-}
-
 function countLabel(count: number): string {
   if (count === 0) {
     return "Nenhum evento"
   }
-  const formatted = new Intl.NumberFormat(LOCALE).format(count)
+  const formatted = formatCount(count)
   return `${formatted} ${count === 1 ? "evento" : "eventos"}`
 }
 
@@ -109,7 +96,7 @@ function spanOf(event: CalendarEvent): Span {
   if (last.getTime() < first.getTime()) {
     last = first
   }
-  return { first, last, days: dayDiff(first, last) + 1 }
+  return { first, last, days: calendarDaysBetween(first, last) + 1 }
 }
 
 function overlaps(event: CalendarEvent, start: Date, end: Date): boolean {
@@ -180,11 +167,17 @@ function listingsOf(
     return { event, calendar, span, day, dayKey: toDateKey(day), index }
   }
 
-  const firstInPeriod = Math.max(0, dayDiff(span.first, period.first))
+  const firstInPeriod = Math.max(
+    0,
+    calendarDaysBetween(span.first, period.first)
+  )
   if (multiDay === "first") {
     return [make(firstInPeriod)]
   }
-  const lastInPeriod = Math.min(span.days - 1, dayDiff(span.first, period.last))
+  const lastInPeriod = Math.min(
+    span.days - 1,
+    calendarDaysBetween(span.first, period.last)
+  )
   const listings: Listing[] = []
   for (let index = firstInPeriod; index <= lastInPeriod; index += 1) {
     listings.push(make(index))

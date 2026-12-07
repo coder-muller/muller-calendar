@@ -283,6 +283,11 @@ export function isAccessPreset(value: unknown): value is AccessPresetKey {
   return ACCESS_PRESET_KEYS.some((key) => key === value)
 }
 
+/** The preset a stored or untrusted value names; anything else is "basic". */
+export function presetOrBasic(value: unknown): AccessPresetKey {
+  return isAccessPreset(value) ? value : "basic"
+}
+
 /** Básico: no permissions, every calendar. Acesso total: every permission, every calendar. */
 export const ACCESS_PRESETS: Readonly<Record<AccessPresetKey, MemberAccess>> = {
   basic: { permissions: {}, calendarAccess: { restricted: false, levels: {} } },

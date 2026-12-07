@@ -28,6 +28,7 @@ import {
   type HolidaySettings,
 } from "@/lib/calendar/holidays"
 import { calendarColorStyle } from "@/lib/calendar/colors"
+import { toDateKey } from "@/lib/calendar/dates"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
 /** How many upcoming dates the preview lists: enough to see each category. */
@@ -50,15 +51,9 @@ function formatHolidayDate(date: string): string {
   return dateFormat.format(new Date(Date.UTC(year, month - 1, day)))
 }
 
-function localDay(now: Date): string {
-  const month = String(now.getMonth() + 1).padStart(2, "0")
-  const day = String(now.getDate()).padStart(2, "0")
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
 /** The next dates (today included) of the chosen categories, this year on. */
 function upcoming(categories: readonly HolidayCategory[], now: Date) {
-  const today = localDay(now)
+  const today = toDateKey(now)
   const year = now.getFullYear()
   return [...brazilHolidays(year), ...brazilHolidays(year + 1)]
     .filter(

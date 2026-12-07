@@ -4,7 +4,13 @@ import type {
   Weekday,
 } from "api/calendar-recurrence"
 
-import { addDays, parseDateKey, startOfDay, toDateKey } from "./dates"
+import {
+  addDays,
+  MS_PER_DAY,
+  parseDateKey,
+  startOfDay,
+  toDateKey,
+} from "./dates"
 
 /**
  * pt-BR copy for recurrence rules, and the small pure helpers the "Repetir"
@@ -126,10 +132,6 @@ function nthPhrase(start: Date, nth: Nth) {
   const feminine = isFeminine(weekday)
   const ordinal = (feminine ? ORDINAL_FEMININE : ORDINAL_MASCULINE)[nth]
   return `${feminine ? "na" : "no"} ${ordinal} ${weekdayNoun(weekday)}`
-}
-
-export function capitalize(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /** The nth (or last) weekday options the start allows, in order. */
@@ -372,7 +374,7 @@ function followUntil(
   const first = startOfDay(to)
   if (!until || until.getTime() >= first.getTime()) return rule
   const days = Math.round(
-    (first.getTime() - startOfDay(from).getTime()) / 86_400_000
+    (first.getTime() - startOfDay(from).getTime()) / MS_PER_DAY
   )
   const moved = addDays(until, Math.max(days, 0))
   const date = toDateKey(moved < first ? first : moved)

@@ -21,6 +21,7 @@ import { calendarPreferences, calendars, events, users } from "../db/schema"
 import {
   actorOf,
   auditEventChanges,
+  calendarRef,
   recordAudit,
   snapshotDelta,
   snapshotOf as dataSnapshotOf,
@@ -33,7 +34,7 @@ import type { SpaceEnv } from "../spaces/context"
 import type { Executor } from "../spaces/db"
 import { publishFromRequest } from "../realtime/publish"
 import {
-  canCreateEventIn,
+  assertCanCreateIn,
   canDeleteEvent,
   canEditEvent,
   type Viewer,
@@ -70,6 +71,7 @@ import {
   type Ranked,
 } from "./search"
 import {
+  DAY_MS,
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
   EVENT_TITLE_MAX,
@@ -113,8 +115,6 @@ import {
   serializeEventTimes,
   utcDayWindow,
 } from "./time"
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -263,16 +263,6 @@ function assertWritable(calendar: { kind: string }) {
   }
 }
 
-/** Seeing a calendar is not enough to put events in it. */
-function assertCanCreateIn(
-  calendar: Parameters<typeof canCreateEventIn>[0],
-  viewer: Viewer
-) {
-  if (!canCreateEventIn(calendar, viewer)) {
-    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-  }
-}
-
 /**
  * The space's holidays calendar when the viewer reaches it (and, for
  * search, they have not hidden it); null when it does not exist.
@@ -418,10 +408,6 @@ function authorOf(event: { createdBy: string | null }, name: string | null) {
 type AuditCalendarRow = AuditRef & {
   visibility: string
   ownerId: string | null
-}
-
-function calendarRef(calendar: AuditCalendarRow): AuditRef {
-  return { id: calendar.id, name: calendar.name, color: calendar.color }
 }
 
 function auditOccurrence(

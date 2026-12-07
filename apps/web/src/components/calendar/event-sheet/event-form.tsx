@@ -52,7 +52,7 @@ import { WhenSection } from "@/components/calendar/event-sheet/when-section"
 import { apiErrorMessage } from "@/lib/api"
 import { useCreateEvent, useUpdateEvent } from "@/lib/calendar/mutations"
 import { primaryMeetingLink } from "@/lib/calendar/links"
-import { toDateKey } from "@/lib/calendar/dates"
+import { MS_PER_DAY, toDateKey } from "@/lib/calendar/dates"
 import type {
   Calendar,
   EventInput,
@@ -60,9 +60,8 @@ import type {
   VisibleEvent,
 } from "@/lib/calendar/types"
 import { outlastsItsRepeat } from "@/lib/calendar/repeat-length"
+import { formatCount } from "@/lib/format"
 import { toast } from "@/lib/toast"
-
-const MS_PER_DAY = 86_400_000
 
 /** One sheet exists at a time; the container focuses the title by this id. */
 export const EVENT_TITLE_ID = "event-sheet-title"
@@ -153,8 +152,7 @@ function DescriptionCount({ control }: { control: Control<Input> }) {
         length >= EVENT_DESCRIPTION_MAX && "text-destructive"
       )}
     >
-      {length.toLocaleString("pt-BR")} /{" "}
-      {EVENT_DESCRIPTION_MAX.toLocaleString("pt-BR")}
+      {formatCount(length)} / {formatCount(EVENT_DESCRIPTION_MAX)}
     </p>
   )
 }

@@ -12,15 +12,24 @@ export const MAX_RANGE_DAYS = 7
 export const MAX_RANGE_WEEKS = 6
 const MIN_RANGE_COUNT = 2
 
-const LOCALE = "pt-BR"
+export const LOCALE = "pt-BR"
+/** One calendar day of plain milliseconds; DST days are not exactly this. */
+export const MS_PER_DAY = 86_400_000
 const MINUTES_PER_DAY = 24 * 60
 /** A month grid is always six weeks, so the layout never jumps in height. */
 const MONTH_GRID_DAYS = 42
 
+export function pad(value: number, width = 2): string {
+  return String(value).padStart(width, "0")
+}
+
 export function toDateKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${String(date.getFullYear()).padStart(4, "0")}-${month}-${day}`
+  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** Whether both dates fall in the same local year. */
+export function sameYear(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear()
 }
 
 /** Local midnight of a `YYYY-MM-DD` key, or null when it is not a real date. */
@@ -243,7 +252,7 @@ function withoutDot(text: string): string {
   return text.replace(/\./g, "")
 }
 
-function capitalize(text: string): string {
+export function capitalize(text: string): string {
   return text.charAt(0).toLocaleUpperCase(LOCALE) + text.slice(1)
 }
 
@@ -294,13 +303,13 @@ function formatDayMonth(date: Date, withYear: boolean): string {
 function formatDaysSpan(days: Date[], fallback: Date): string {
   const first = days[0] ?? fallback
   const last = days[days.length - 1] ?? first
-  const sameYear = first.getFullYear() === last.getFullYear()
-  const sameMonth = sameYear && first.getMonth() === last.getMonth()
+  const sameYearSpan = sameYear(first, last)
+  const sameMonth = sameYearSpan && first.getMonth() === last.getMonth()
 
   if (sameMonth) {
     return `${first.getDate()} – ${formatDayMonth(last, false)}`
   }
-  return `${formatDayMonth(first, !sameYear)} – ${formatDayMonth(last, !sameYear)}`
+  return `${formatDayMonth(first, !sameYearSpan)} – ${formatDayMonth(last, !sameYearSpan)}`
 }
 
 /**
@@ -319,10 +328,10 @@ export function spanLabel(view: CalendarView, count?: number): string {
 export type RangeSelection = { view: CalendarView; date: Date; count?: number }
 
 /** Whole calendar days from `a` to `b` (DST-safe: compares UTC midnights). */
-function calendarDaysBetween(a: Date, b: Date): number {
+export function calendarDaysBetween(a: Date, b: Date): number {
   const from = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
   const to = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
-  return Math.round((to - from) / 86_400_000)
+  return Math.round((to - from) / MS_PER_DAY)
 }
 
 /**
@@ -363,10 +372,6 @@ export function selectionFromRange(
     date: weekStart,
     count: clampCount("weeks", weeks),
   }
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0")
 }
 
 /** 24h, "14:30": written by hand so no locale quirk adds "h" or AM/PM. */
@@ -438,4 +443,9 @@ export function formatHourLabel(hour: number): string {
 /** The phone gutter's label: "10h". Narrower than "10:00", in the UI font. */
 export function formatHourLabelShort(hour: number): string {
   return `${hour}h`
+}
+
+/** 570 → "09:30". */
+export function formatMinutes(minutes: number): string {
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 }

@@ -13,6 +13,7 @@ import {
 } from "@/lib/calendar/dates"
 import type { CalendarView } from "@/lib/calendar/dates"
 import { EventContextMenu } from "@/components/calendar/event-menu/event-context-menu"
+import { currentDay } from "@/components/calendar/use-calendar-nav"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 import { eventsQueryOptions, useVisibleEvents } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
@@ -21,7 +22,6 @@ import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { MonthView } from "./month/month-view"
 import { SwipePager } from "./swipe-pager"
 import { TimeGridView } from "./time-grid/time-grid-view"
-import { currentDay } from "./use-today"
 
 /** Only show the progress hairline when a load is slower than this. */
 const HAIRLINE_DELAY_MS = 300

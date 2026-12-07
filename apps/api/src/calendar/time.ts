@@ -1,22 +1,14 @@
 import { z } from "zod"
 
-import { MAXIMUM_EVENT_DAYS } from "./shared"
+import {
+  clampInstant,
+  DAY_MS,
+  MAX_END_MS,
+  MAX_INSTANT_MS,
+  MAXIMUM_EVENT_DAYS,
+  MIN_INSTANT_MS,
+} from "./shared"
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
-/** 0001-01-01T00:00:00Z: the earliest instant an event or query may use. */
-const MIN_INSTANT_MS = -62_135_596_800_000
-/** 9999-12-31T23:59:59.999Z: the latest start. */
-const MAX_INSTANT_MS = 253_402_300_799_999
-/**
- * 10000-01-01T00:00:00Z: ends are exclusive, so an event (or an all-day event
- * on 9999-12-31) may end exactly here.
- */
-const MAX_END_MS = MAX_INSTANT_MS + 1
-
-function clampInstant(ms: number) {
-  return Math.min(Math.max(ms, MIN_INSTANT_MS), MAX_END_MS)
-}
 const ISO_INSTANT = z.iso.datetime({ offset: true })
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
@@ -108,6 +100,22 @@ export function serializeEventTimes(event: { allDay: boolean } & StoredTimes): {
   return {
     start: event.startsAt.toISOString(),
     end: event.endsAt.toISOString(),
+  }
+}
+
+/** `serializeEventTimes` for times held as ISO strings (history and audit). */
+export function serializeIsoTimes(times: {
+  allDay: boolean
+  startsAt: string
+  endsAt: string
+}) {
+  return {
+    allDay: times.allDay,
+    ...serializeEventTimes({
+      allDay: times.allDay,
+      startsAt: new Date(times.startsAt),
+      endsAt: new Date(times.endsAt),
+    }),
   }
 }
 

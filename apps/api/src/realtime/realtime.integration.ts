@@ -442,7 +442,7 @@ test("origin: echoed to the actor's other tab, blank for other people", async ()
 
 // 6 ----------------------------------------------------------------------
 test("revoke: removing a member sends `revoked` and closes their stream; the owner's stays open", async () => {
-  const removed = await fx.addMember(fx.s1, "member")
+  const removed = await fx.addMember(fx.s1)
   const removedStream = await stream(b, removed, fx.s1)
   const ownerStream = await stream(b, fx.owner, fx.s1)
   const memberStream = await stream(a, fx.member, fx.s1)
@@ -490,10 +490,10 @@ const access = (permissions: object, calendarAccess = NO_CALENDAR_LIMIT) => ({
 })
 
 test("access: a saved access reaches the member's streams and the privilege rule holds over HTTP", async () => {
-  const manager = await fx.addMember(fx.s1, "member")
-  const target = await fx.addMember(fx.s1, "member")
+  const manager = await fx.addMember(fx.s1)
+  const target = await fx.addMember(fx.s1)
   // Someone from another space, to be invited and to accept.
-  const joiner = await fx.addMember(fx.s2, "member")
+  const joiner = await fx.addMember(fx.s2)
   const managerId = manager.memberIds.get(fx.s1)
   const targetId = target.memberIds.get(fx.s1)
   const ownerId = fx.owner.memberIds.get(fx.s1)
@@ -700,7 +700,7 @@ test("idle: a stream outlives Bun's 10 s idle timeout, pings by name and still r
 // The per-process MAX_STREAMS (1000) is a constant with no env override, so
 // only the per-person cap is provoked here.
 test("capacity: a person's 11th stream in one process gets 503 REALTIME_FULL", async () => {
-  const heavy = await fx.addMember(fx.s1, "member")
+  const heavy = await fx.addMember(fx.s1)
   const open: SseConnection[] = []
   for (let i = 0; i < 10; i += 1) open.push(await stream(b, heavy, fx.s1))
 
@@ -723,7 +723,7 @@ test("capacity: a person's 11th stream in one process gets 503 REALTIME_FULL", a
 
 // 12 ---------------------------------------------------------------------
 test("transfer: with `full` the previous owner stays a member with everything, and the new owner keeps no stored access", async () => {
-  const heir = await fx.addMember(fx.s2, "member")
+  const heir = await fx.addMember(fx.s2)
   const heirId = heir.memberIds.get(fx.s2) ?? ""
   const previousId = fx.other.memberIds.get(fx.s2) ?? ""
   const db = getDb()

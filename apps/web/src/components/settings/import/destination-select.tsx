@@ -13,9 +13,9 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
-import { formatCount } from "@/components/settings/import/format"
+import { formatCount } from "@/lib/format"
 import { BASE_CHECK, rowName } from "@/components/settings/import/plan"
-import { ColorDot } from "@/components/settings/import/small-parts"
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import type { Destination, ImportRow } from "@/components/settings/import/types"
 import type { Calendar } from "@/lib/calendar/types"
 
@@ -96,7 +96,7 @@ export function DestinationSelect({
               const Icon = value.visibility === "private" ? IconLock : IconUsers
               return (
                 <>
-                  <ColorDot color={row.color} />
+                  <CalendarDot color={row.color} />
                   <span className="truncate">Novo calendário</span>
                   <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                     <Icon aria-hidden className="size-3" />
@@ -110,7 +110,7 @@ export function DestinationSelect({
             )
             return (
               <>
-                <ColorDot color={calendar?.color ?? row.color} />
+                <CalendarDot color={calendar?.color ?? row.color} />
                 <span className="truncate" title={calendar?.name}>
                   {calendar?.name ?? "Calendário"}
                 </span>
@@ -154,7 +154,7 @@ export function DestinationSelect({
                   >
                     {/* The popup's item text never shrinks: cap it here. */}
                     <span className="flex w-full max-w-[min(18rem,calc(100vw-5.5rem))] items-center gap-2">
-                      <ColorDot color={calendar.color} />
+                      <CalendarDot color={calendar.color} />
                       <span className="min-w-0 flex-1 truncate">
                         <bdi>{calendar.name}</bdi>
                       </span>

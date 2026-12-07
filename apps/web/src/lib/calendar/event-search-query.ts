@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { SEARCH_QUERY_MAX } from "api/calendar-shared"
-import { useEffect, useState } from "react"
 
+import { useDebounced } from "@/hooks/use-debounced"
 import { api, unwrap } from "@/lib/api"
 import { spaceRequest } from "@/lib/calendar/queries"
 import { parseEvent } from "@/lib/calendar/types"
@@ -11,16 +11,6 @@ import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** How long typing must pause before a request is made. */
 const DEBOUNCE_MS = 120
-
-/** `value`, once it has stopped changing for `delay` ms. */
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay)
-    return () => window.clearTimeout(timer)
-  }, [value, delay])
-  return debounced
-}
 
 /** What the server is asked: trimmed, and no longer than it accepts. */
 function normalizeSearchText(text: string) {

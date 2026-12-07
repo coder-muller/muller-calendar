@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { normalizeWeekdays, type RecurrenceRule } from "./recurrence-rule"
+import { clampInstant, DAY_MS, HOUR_MS, MINUTE_MS } from "./shared"
 
 /**
  * Recurring events, as a pure engine shared by the API and the web app.
@@ -24,14 +25,6 @@ export { sameRule } from "./recurrence-rule"
 export const MAXIMUM_RECURRENCE_INTERVAL = 99
 export const MAXIMUM_RECURRENCE_COUNT = 730
 export const MAXIMUM_EXDATES = 1000
-
-const DAY_MS = 24 * 60 * 60 * 1000
-const HOUR_MS = 60 * 60 * 1000
-const MINUTE_MS = 60 * 1000
-
-/** Same supported years as `time.ts`: 0001-01-01 up to 10000-01-01 (exclusive). */
-const MIN_INSTANT_MS = -62_135_596_800_000
-const MAX_END_MS = 253_402_300_800_000
 
 /** Safety net: periods visited by one walk, however sparse the rule is. */
 const MAX_STEPS = 100_000
@@ -208,11 +201,6 @@ function intlOffset(info: ZoneInfo, at: number): number {
     fields.minute * MINUTE_MS +
     fields.second * 1000
   return wallClock - Math.floor(at / 1000) * 1000
-}
-
-function clampInstant(instant: number) {
-  // Intl formats BC years with an era; stay inside the supported years.
-  return Math.min(Math.max(instant, MIN_INSTANT_MS), MAX_END_MS)
 }
 
 /** Uncached `offsetAt` (the reference the cached one must agree with). */

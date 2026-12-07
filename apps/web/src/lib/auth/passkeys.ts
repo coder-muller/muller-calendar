@@ -7,6 +7,7 @@ import {
 
 import { api, unwrap, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
+import { isRecord } from "@/lib/is-record"
 import { queryKeys } from "@/lib/query-keys"
 import type { ConfirmationAction } from "@/lib/spaces/types"
 
@@ -62,10 +63,6 @@ const CANCELLED_CODES = new Set([
 ])
 
 const CANCELLED_NAMES = new Set(["NotAllowedError", "AbortError"])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
-}
 
 /**
  * Sorts whatever a passkey call produced into what the screen should do:

@@ -9,6 +9,8 @@ import {
   addDays,
   formatTime,
   isSameDay,
+  LOCALE,
+  sameYear,
   parseDateKey,
   startOfDay,
   toDateKey,
@@ -23,7 +25,6 @@ import { parseTimes, type WireTimes } from "@/lib/calendar/types"
  * relative times are testable and the screen decides how often they tick.
  */
 
-const LOCALE = "pt-BR"
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
@@ -50,10 +51,6 @@ const weekdayDayYear = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "numeric",
 })
-
-function sameYear(date: Date, now: Date) {
-  return date.getFullYear() === now.getFullYear()
-}
 
 /** "12 de dez.", with the year only when it is not the current one. */
 function formatShortDate(date: Date, now: Date): string {

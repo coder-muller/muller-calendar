@@ -57,7 +57,7 @@ export type ImportAdjustments = {
 }
 
 /** One edited occurrence of a series (RECURRENCE-ID). */
-export type ImportOverride = {
+type ImportOverride = {
   key: string
   originalStart: Date
   title: string

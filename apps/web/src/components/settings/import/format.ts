@@ -6,11 +6,7 @@ import {
   type ImportSkipReason,
 } from "api/calendar-import"
 
-const numberFormat = new Intl.NumberFormat("pt-BR")
-
-export function formatCount(value: number): string {
-  return numberFormat.format(value)
-}
+import { formatCount } from "@/lib/format"
 
 export function eventsLabel(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "evento" : "eventos"}`

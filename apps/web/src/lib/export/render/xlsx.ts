@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs"
 
 import type { ExportDocument, ExportEntry } from "../document"
+import { bareHex, PRINT } from "./palette"
 import { safeHref, sanitizeLine, sanitizeText } from "./text"
 
 /**
@@ -30,9 +31,9 @@ const WEEKDAYS = [
   "sábado",
 ]
 
-const INK = "FF111111"
-const MUTED = "FF6B6B6B"
-const LINK = "FF2F5F9A"
+const INK = `FF${bareHex(PRINT.ink)}`
+const MUTED = `FF${bareHex(PRINT.muted)}`
+const LINK = `FF${bareHex(PRINT.link)}`
 
 type Moment = { date: Date; hasTime: boolean }
 

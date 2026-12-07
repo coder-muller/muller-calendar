@@ -5,6 +5,8 @@ import type {
   CalendarVisibility,
 } from "api/calendar-shared"
 
+import { addDays, toDateKey } from "./dates"
+
 type CalendarKind = "standard" | "holidays"
 
 /** `GET /api/spaces/calendars` items. */
@@ -118,26 +120,13 @@ export type VisibleEvent = CalendarEvent & { calendar: Calendar }
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** "YYYY-MM-DD" as LOCAL midnight, shifted by `addDays`. */
-function parseLocalDay(value: string, addDays = 0): Date {
+/** "YYYY-MM-DD" as LOCAL midnight, shifted by `offset` days. */
+function parseLocalDay(value: string, offset = 0): Date {
   const match = DATE_ONLY.exec(value)
   const year = Number(match?.[1])
   const month = Number(match?.[2])
   const day = Number(match?.[3])
-  return new Date(year, month - 1, day + addDays)
-}
-
-/** The LOCAL calendar day of `date` (shifted by `addDays`) as "YYYY-MM-DD". */
-function formatLocalDay(date: Date, addDays = 0): string {
-  const shifted = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate() + addDays
-  )
-  const year = String(shifted.getFullYear()).padStart(4, "0")
-  const month = String(shifted.getMonth() + 1).padStart(2, "0")
-  const day = String(shifted.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
+  return new Date(year, month - 1, day + offset)
 }
 
 /**
@@ -187,8 +176,8 @@ export function serializeEventInput(input: EventInput) {
     ? {
         ...rest,
         timeZone,
-        start: formatLocalDay(start),
-        end: formatLocalDay(end, -1),
+        start: toDateKey(start),
+        end: toDateKey(addDays(end, -1)),
       }
     : {
         ...rest,

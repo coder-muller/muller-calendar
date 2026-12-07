@@ -18,6 +18,7 @@ import type { Executor } from "../spaces/db"
 import { deleteSpace } from "../spaces/ownership"
 import { hasOwnerRole } from "../spaces/permissions"
 import { loadOneMemberAccess } from "../calendar/member-access"
+import { escapeLike } from "../calendar/search"
 import { accessSnapshot } from "../spaces/member-audit"
 import { presetOf } from "../spaces/shared"
 import {
@@ -64,11 +65,6 @@ const revokeBody = withProof({})
 const removeBody = withProof({
   confirmName: z.string().max(200),
 })
-
-/** `%` and `_` typed in the search are letters, not wildcards. */
-function escapeLike(value: string) {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`)
-}
 
 /**
  * Who the search finds: by the exact address when it looks like one (so

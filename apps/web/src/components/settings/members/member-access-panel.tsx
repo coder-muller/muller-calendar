@@ -26,6 +26,11 @@ import { Switch } from "@workspace/ui/components/switch"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
+import {
+  DESKTOP_SHEET_BASE,
+  LIGHT_VEIL,
+  PHONE_DRAWER_BASE,
+} from "@/components/sheet-styles"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
 import {
@@ -71,22 +76,11 @@ const SINCE_FORMAT = new Intl.DateTimeFormat("pt-BR", {
 // ---------------------------------------------------------------- the shell
 
 /** Same family as the export sheet: floating card, 440px wide. */
-const DESKTOP_SHEET = cn(
-  "[--sheet-inset:max(0.75rem,env(safe-area-inset-right))]",
-  "data-[side=right]:inset-y-3 data-[side=right]:right-(--sheet-inset) data-[side=right]:h-auto data-[side=right]:w-[calc(100%-0.75rem-var(--sheet-inset))] data-[side=right]:border-0 data-[side=right]:sm:max-w-110",
-  "gap-0 overflow-hidden rounded-2xl bg-card p-0 text-card-foreground",
-  "shadow-[0_24px_64px_-16px_oklch(0_0_0/0.3),0_0_0_1px_oklch(0_0_0/0.06)] dark:shadow-[0_24px_64px_-16px_oklch(0_0_0/0.6),0_0_0_1px_oklch(1_0_0/0.08)]",
-  "duration-300 ease-(--ease-drawer) data-ending-style:duration-200",
-  "data-ending-style:opacity-[var(--motion-scale,1)] data-starting-style:opacity-[var(--motion-scale,1)]",
-  "data-[side=right]:data-ending-style:translate-x-[calc((100%+var(--sheet-inset)+0.75rem)*var(--motion-scale,1))] data-[side=right]:data-starting-style:translate-x-[calc((100%+var(--sheet-inset)+0.75rem)*var(--motion-scale,1))]"
-)
-
-const LIGHT_VEIL =
-  "supports-backdrop-filter:backdrop-blur-none duration-300 ease-(--ease-drawer) data-ending-style:duration-200"
+const DESKTOP_SHEET = cn(DESKTOP_SHEET_BASE, "data-[side=right]:sm:max-w-110")
 
 const PHONE_DRAWER = cn(
   "[--drawer-content-height:92dvh] data-[swipe-axis=y]:[--drawer-content-max-height:92dvh]",
-  "bg-card data-[swipe-direction=down]:rounded-t-2xl"
+  PHONE_DRAWER_BASE
 )
 
 const ROUND_BUTTON =

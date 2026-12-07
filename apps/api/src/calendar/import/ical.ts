@@ -18,9 +18,11 @@ import {
   type Weekday,
 } from "../recurrence"
 import {
+  DAY_MS,
   EVENT_DESCRIPTION_MAX,
   EVENT_TITLE_MAX,
   MAXIMUM_EVENT_LINKS,
+  MINUTE_MS,
 } from "../shared"
 import { formatDateOnly, resolveEventTimes } from "../time"
 import {
@@ -48,8 +50,6 @@ import {
  * of the original RRULE exactly (see `verifySeries`).
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const MINUTE_MS = 60 * 1000
 const MINIMUM_DURATION_MS = 15 * MINUTE_MS
 const UNTITLED = "(Sem título)"
 /**
@@ -251,9 +251,9 @@ function parseWallString(value: unknown, tzid: unknown): Wall | null {
   }
 }
 
-function parseWall(prop: JProp | undefined, value?: unknown): Wall | null {
+function parseWall(prop: JProp | undefined): Wall | null {
   if (!prop) return null
-  return parseWallString(value ?? prop[3], prop[1].tzid)
+  return parseWallString(prop[3], prop[1].tzid)
 }
 
 function wallMs(wall: Wall) {

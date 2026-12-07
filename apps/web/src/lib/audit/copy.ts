@@ -20,6 +20,7 @@ import {
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { formatTime, parseDateKey, toDateKey } from "@/lib/calendar/dates"
 import { describeLink } from "@/lib/calendar/links"
+import { formatCount } from "@/lib/format"
 
 /**
  * pt-BR copy for the audit log, pure so it can be tested. A row reads as one
@@ -129,17 +130,15 @@ const SCOPES = {
   all: "Toda a série",
 } as const
 
-const counts = new Intl.NumberFormat("pt-BR")
-
 /** "12.345", or null for a count that cannot be one (NaN, negative). */
-function formatCount(count: number): string | null {
-  return Number.isFinite(count) && count >= 0 ? counts.format(count) : null
+function validCount(count: number): string | null {
+  return Number.isFinite(count) && count >= 0 ? formatCount(count) : null
 }
 
 /** What the count is of: "12.345 eventos" for a deleted calendar, else the bare number. */
 function countText(action: string, count: number | undefined): string | null {
   if (count === undefined) return null
-  const text = formatCount(count)
+  const text = validCount(count)
   if (text === null) return null
   return action === "calendar.delete"
     ? `${text} ${count === 1 ? "evento" : "eventos"}`

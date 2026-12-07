@@ -1,3 +1,4 @@
+import { ApiError } from "../http/errors"
 import { canGrant, type PermissionMap } from "../spaces/shared"
 import {
   levelCovers,
@@ -60,6 +61,13 @@ function canWriteIn(calendar: CalendarRow, viewer: Viewer) {
 /** Create an event in a calendar: write access (never the holidays one). */
 export function canCreateEventIn(calendar: CalendarRow, viewer: Viewer) {
   return canWriteIn(calendar, viewer)
+}
+
+/** Throws the 403 for a viewer who cannot create events in `calendar`. */
+export function assertCanCreateIn(calendar: CalendarRow, viewer: Viewer) {
+  if (!canCreateEventIn(calendar, viewer)) {
+    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+  }
 }
 
 /** Anyone may add to a calendar they can see. */

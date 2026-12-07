@@ -23,7 +23,7 @@ import {
   EVENT_RESTORE_WINDOW_MS,
   type EventActivityAction,
 } from "./shared"
-import { formatDateOnly, serializeEventTimes } from "./time"
+import { formatDateOnly, serializeIsoTimes } from "./time"
 
 /**
  * An event's history: what is stored (`StoredChange`, with the descriptions
@@ -287,17 +287,6 @@ export type WireActivity = {
   changes: WireChange[]
 }
 
-function wireTimes(times: StoredTimes): WireTimes {
-  return {
-    allDay: times.allDay,
-    ...serializeEventTimes({
-      allDay: times.allDay,
-      startsAt: new Date(times.startsAt),
-      endsAt: new Date(times.endsAt),
-    }),
-  }
-}
-
 function wireChange(
   change: StoredChange,
   refs: ReadonlyMap<string, CalendarRef>
@@ -318,8 +307,8 @@ function wireChange(
     case "time":
       return {
         field: "time",
-        from: wireTimes(change.from),
-        to: wireTimes(change.to),
+        from: serializeIsoTimes(change.from),
+        to: serializeIsoTimes(change.to),
       }
     default:
       return {
@@ -561,11 +550,8 @@ const FULL_SWEEP_EVERY_MS = 60 * 60 * 1000
  * are only found by walking the whole history, which happens at most once an
  * hour per space.
  */
-export async function purgeOrphans(
-  executor: Executor,
-  organizationId: string,
-  now = Date.now()
-) {
+export async function purgeOrphans(executor: Executor, organizationId: string) {
+  const now = Date.now()
   const cutoff = new Date(now - EVENT_RESTORE_WINDOW_MS)
   const gone = (candidates: SQL | undefined) => {
     const recent = alias(eventActivity, "recent")

@@ -1,5 +1,6 @@
 import { useCallback, type KeyboardEvent } from "react"
 
+import { isDragActive } from "@/components/calendar/use-calendar-shortcuts"
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
@@ -32,11 +33,6 @@ export function eventKeyAction(
     return "delete"
   }
   return null
-}
-
-/** A drag (mouse, finger or keyboard) is in flight: it owns the keys. */
-function isDragActive(): boolean {
-  return document.querySelector("[data-drag], [data-dragging]") !== null
 }
 
 type KeyHandler = (event: KeyboardEvent<HTMLElement>) => void

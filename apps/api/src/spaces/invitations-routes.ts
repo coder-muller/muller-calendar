@@ -33,7 +33,7 @@ import {
 import { findPendingInvitation } from "./queries"
 import {
   ACCESS_PRESET_KEYS,
-  isAccessPreset,
+  presetOrBasic,
   MAX_INVITE_EMAILS,
   MEMBER_ROLE,
   type AccessPresetKey,
@@ -65,10 +65,6 @@ type InviteResult = {
 }
 
 type InviteOutcome = InviteResult & { snapshot?: Record<string, unknown> }
-
-function presetOfInvitation(value: string): AccessPresetKey {
-  return isAccessPreset(value) ? value : "basic"
-}
 
 /** What recreates an invitation: never its link or any token. */
 function invitationSnapshot(row: {
@@ -300,7 +296,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
-    assertCanGivePreset(space, presetOfInvitation(invitation.accessPreset))
+    assertCanGivePreset(space, presetOrBasic(invitation.accessPreset))
 
     // Cooldown and daily cap are judged and recorded under one lock, so two
     // clicks (or two admins) cannot both pass.
@@ -373,7 +369,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
-    const preset = presetOfInvitation(invitation.accessPreset)
+    const preset = presetOrBasic(invitation.accessPreset)
     assertCanGivePreset(space, preset)
 
     await auth.api.cancelInvitation({

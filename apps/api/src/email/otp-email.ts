@@ -1,12 +1,11 @@
 import { OTP_EXPIRES_IN_SECONDS } from "../auth/constants"
+import { APP_NAME, escapeHtml, MONO } from "./layout"
 
 export type OtpEmailType =
   | "email-verification"
   | "sign-in"
   | "forget-password"
   | "change-email"
-
-const APP_NAME = "Müller Calendar"
 
 const COPY: Record<
   OtpEmailType,
@@ -45,17 +44,6 @@ const HAIRLINE = "#e5e5e5"
 const CODE_BOX = "#f5f5f5"
 const FONT =
   "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
-const MONO =
-  "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;")
-}
 
 export function otpEmailSubject(type: OtpEmailType) {
   return COPY[type].subject

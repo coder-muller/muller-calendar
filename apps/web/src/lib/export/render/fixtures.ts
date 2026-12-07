@@ -1,5 +1,7 @@
 import { strFromU8, unzipSync } from "fflate"
 
+import { MS_PER_DAY, pad } from "@/lib/calendar/dates"
+
 import type {
   ExportCalendar,
   ExportDay,
@@ -34,8 +36,6 @@ const WEEKDAYS = [
   "Sábado",
   "Domingo",
 ]
-
-const pad = (value: number) => String(value).padStart(2, "0")
 
 /** Day `offset` of December 2026 (the 7th is a Monday), "YYYY-MM-DD". */
 function dayKey(offset: number) {
@@ -197,7 +197,7 @@ function byDay(entries: ExportEntry[]): ExportDay[] {
       const offset = Math.round(
         (Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8)) -
           Date.UTC(2026, 11, 7)) /
-          86_400_000
+          MS_PER_DAY
       )
       return makeDay(((offset % 28) + 28) % 28, list, { key })
     })
@@ -327,8 +327,8 @@ export const CASES: { name: string; shape: Shape }[] = [
         timeShort: "Dia inteiro",
         timeShortEnd: null,
         continuation: i % 2 === 0 ? `Dia ${i + 1} de 3` : null,
-        startCell: `2026-12-${String(7 + i).padStart(2, "0")}`,
-        endCell: `2026-12-${String(9 + i).padStart(2, "0")}`,
+        startCell: `2026-12-${pad(7 + i)}`,
+        endCell: `2026-12-${pad(9 + i)}`,
       }),
     },
   },

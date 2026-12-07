@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 
 import { auditLog } from "../db/schema"
 import type { StoredChange } from "../calendar/activity"
-import { serializeEventTimes } from "../calendar/time"
+import { serializeIsoTimes } from "../calendar/time"
 import type { SessionEnv } from "../http/session"
 import type { Executor } from "../spaces/db"
 import type { AuditAction, AuditChange, AuditDetails, AuditRef } from "./shared"
@@ -117,17 +117,16 @@ function normalizeJson(value: unknown): unknown {
 
 /**
  * A full record as a compact snapshot: dates as ISO strings, null and
- * undefined keys dropped, `organizationId` (the entry already has it) and
- * `omit` left out.
+ * undefined keys dropped and `organizationId` (the entry already has it) left
+ * out.
  */
 export function snapshotOf(
-  row: Record<string, unknown>,
-  omit: readonly string[] = []
+  row: Record<string, unknown>
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(row)) {
     if (value === null || value === undefined) continue
-    if (key === "organizationId" || omit.includes(key)) continue
+    if (key === "organizationId") continue
     result[key] = normalizeJson(value)
   }
   return result
@@ -163,19 +162,9 @@ export function snapshotDelta(
   return { before: from, after: to }
 }
 
-function auditTimes(times: {
-  allDay: boolean
-  startsAt: string
-  endsAt: string
-}) {
-  return {
-    allDay: times.allDay,
-    ...serializeEventTimes({
-      allDay: times.allDay,
-      startsAt: new Date(times.startsAt),
-      endsAt: new Date(times.endsAt),
-    }),
-  }
+/** A calendar as an audit entry refers to it. */
+export function calendarRef(calendar: AuditRef): AuditRef {
+  return { id: calendar.id, name: calendar.name, color: calendar.color }
 }
 
 /**
@@ -203,8 +192,8 @@ export function auditEventChanges(
       case "time":
         return {
           field: "time",
-          from: auditTimes(change.from),
-          to: auditTimes(change.to),
+          from: serializeIsoTimes(change.from),
+          to: serializeIsoTimes(change.to),
         }
       case "recurrence":
         return change

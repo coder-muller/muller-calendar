@@ -125,12 +125,6 @@ describe("snapshotOf", () => {
       },
     })
   })
-
-  test("omits the given keys", () => {
-    expect(snapshotOf({ id: "e1", secret: "x" }, ["secret"])).toEqual({
-      id: "e1",
-    })
-  })
 })
 
 describe("snapshotDelta", () => {

@@ -20,7 +20,7 @@ import {
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { importKeyAfterMove } from "./import-key"
-import { MAXIMUM_EVENT_DAYS } from "./shared"
+import { DAY_MS, MAXIMUM_EVENT_DAYS } from "./shared"
 import type { Executor } from "../spaces/db"
 import {
   copyHistory,
@@ -779,8 +779,6 @@ export async function deleteSeries(
     )
   )
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * The same as `overrideStarts` for the series of a space that may have an
