@@ -120,13 +120,13 @@ export type VisibleEvent = CalendarEvent & { calendar: Calendar }
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** "YYYY-MM-DD" as LOCAL midnight, shifted by `addDays`. */
-function parseLocalDay(value: string, addDays = 0): Date {
+/** "YYYY-MM-DD" as LOCAL midnight, shifted by `offset` days. */
+function parseLocalDay(value: string, offset = 0): Date {
   const match = DATE_ONLY.exec(value)
   const year = Number(match?.[1])
   const month = Number(match?.[2])
   const day = Number(match?.[3])
-  return new Date(year, month - 1, day + addDays)
+  return new Date(year, month - 1, day + offset)
 }
 
 /**

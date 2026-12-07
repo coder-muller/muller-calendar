@@ -303,13 +303,13 @@ function formatDayMonth(date: Date, withYear: boolean): string {
 function formatDaysSpan(days: Date[], fallback: Date): string {
   const first = days[0] ?? fallback
   const last = days[days.length - 1] ?? first
-  const sameYear = first.getFullYear() === last.getFullYear()
-  const sameMonth = sameYear && first.getMonth() === last.getMonth()
+  const sameYearSpan = sameYear(first, last)
+  const sameMonth = sameYearSpan && first.getMonth() === last.getMonth()
 
   if (sameMonth) {
     return `${first.getDate()} – ${formatDayMonth(last, false)}`
   }
-  return `${formatDayMonth(first, !sameYear)} – ${formatDayMonth(last, !sameYear)}`
+  return `${formatDayMonth(first, !sameYearSpan)} – ${formatDayMonth(last, !sameYearSpan)}`
 }
 
 /**
