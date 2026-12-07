@@ -18,7 +18,7 @@ import type {
 } from "../document"
 import type { ExportField } from "../options"
 import { loadPdfFonts, type PdfFontBytes } from "./fonts"
-import { CALENDAR_SHADES, hexToUnit } from "./palette"
+import { CALENDAR_SHADES, hexToUnit, PRINT } from "./palette"
 import { TextKit } from "./pdf-text"
 import { safeHref, sanitizeLine, sanitizeText } from "./text"
 
@@ -32,16 +32,16 @@ const color = (hex: string): Color => {
   return rgb(r, g, b)
 }
 
-const INK = color("#111111")
-const BODY = color("#3d3d3d")
-const MUTED = color("#6b6b6b")
-const FAINT = color("#8f8f8f")
-const HAIR = color("#e5e5e5")
+const INK = color(PRINT.ink)
+const BODY = color(PRINT.body)
+const MUTED = color(PRINT.muted)
+const FAINT = color(PRINT.faint)
+const HAIR = color(PRINT.hair)
 const SOFT_HAIR = color("#efefef")
-const BAND = color("#f6f6f6")
-const BAND_STRONG = color("#eeeeee")
+const BAND = color(PRINT.band)
+const BAND_STRONG = color(PRINT.bandStrong)
 const PILL = color("#ececec")
-const LINK = color("#2f5f9a")
+const LINK = color(PRINT.link)
 
 const SECTION_BAND = 22
 const DAY_BAND = 18

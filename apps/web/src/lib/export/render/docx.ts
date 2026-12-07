@@ -29,7 +29,7 @@ import type {
   ExportSection,
 } from "../document"
 import type { ExportField } from "../options"
-import { CALENDAR_SHADES } from "./palette"
+import { bareHex, CALENDAR_SHADES, PRINT } from "./palette"
 import { safeHref, sanitizeLine, sanitizeText } from "./text"
 
 /**
@@ -42,14 +42,14 @@ import { safeHref, sanitizeLine, sanitizeText } from "./text"
 
 const FONT = "Calibri"
 const MONO = "Consolas"
-const INK = "111111"
-const BODY = "3D3D3D"
-const MUTED = "6B6B6B"
-const FAINT = "8F8F8F"
-const HAIR = "E5E5E5"
-const BAND = "F6F6F6"
-const BAND_STRONG = "EEEEEE"
-const LINK = "2F5F9A"
+const INK = bareHex(PRINT.ink)
+const BODY = bareHex(PRINT.body)
+const MUTED = bareHex(PRINT.muted)
+const FAINT = bareHex(PRINT.faint)
+const HAIR = bareHex(PRINT.hair)
+const BAND = bareHex(PRINT.band)
+const BAND_STRONG = bareHex(PRINT.bandStrong)
+const LINK = bareHex(PRINT.link)
 
 // A4 in twentieths of a point; docx swaps them itself for landscape.
 const PAGE_WIDTH = 11_906
