@@ -71,7 +71,7 @@ export function LandingHero() {
           {...enter(reduce, 0.09, 8)}
           className="mt-5 max-w-[35rem] text-[17px] leading-relaxed text-pretty text-muted-foreground sm:text-lg"
         >
-          Calendários compartilhados por espaço, acesso por papel e o histórico
+          Calendários compartilhados por espaço, acesso por membro e o histórico
           de cada evento. Simples para quem usa, seguro para quem administra.
         </m.p>
         <m.div
