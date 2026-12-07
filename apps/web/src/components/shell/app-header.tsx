@@ -52,7 +52,7 @@ export function AppHeader() {
         <SpaceSwitcher />
         {/* The search sits beside the avatar: a pill on a desk, an icon on a
             phone. Page actions (the calendar's export) sit between the two. */}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 pr-2 pl-2 md:pl-4">
+        <div className="flex flex-1 items-center justify-end gap-2 pr-2 pl-2 md:pl-4">
           <SearchTrigger />
           <HeaderSlotTarget />
         </div>
