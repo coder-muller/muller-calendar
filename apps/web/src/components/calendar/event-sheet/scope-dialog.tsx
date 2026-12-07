@@ -29,7 +29,7 @@ import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { useCoarsePointer } from "@/components/calendar/event-sheet/use-coarse-pointer"
 import type { SeriesScope } from "@/lib/calendar/types"
 
-type ScopeAction = "edit" | "delete" | "move"
+type ScopeAction = "edit" | "delete" | "move" | "calendar"
 
 type ScopeRequest = {
   action: ScopeAction
@@ -73,6 +73,18 @@ const COPY: Record<
   move: {
     title: "Mover evento recorrente",
     question: "Quais eventos da série serão movidos?",
+    confirm: "Mover",
+    hints: {
+      this: "Move só esta data",
+      following: "Move esta data e as próximas",
+      all: "Move a série inteira",
+    },
+  },
+  // Changing the calendar: the API refuses it for a single date, so callers
+  // offer only "following" and "all" (the `this` hint is never shown).
+  calendar: {
+    title: "Mover para outro calendário",
+    question: "Quais eventos da série mudam de calendário?",
     confirm: "Mover",
     hints: {
       this: "Move só esta data",

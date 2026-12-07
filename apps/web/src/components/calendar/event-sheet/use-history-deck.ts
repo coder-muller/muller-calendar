@@ -9,8 +9,11 @@ import {
 
 /** What the sheet's content can ask of the history card dealt over it. */
 export type HistoryActions = {
-  /** Opens the history; `trigger` is where focus returns when it is left. */
-  show: (trigger: HTMLElement) => void
+  /**
+   * Opens the history; `trigger` is where focus returns when it is left, or
+   * null when it was asked from outside the sheet (the event's context menu).
+   */
+  show: (trigger: HTMLElement | null) => void
 }
 
 export const HistoryContext = createContext<HistoryActions | null>(null)
@@ -36,7 +39,7 @@ export function useHistoryDeck() {
   const trigger = useRef<HTMLElement | null>(null)
   const returning = useRef(false)
 
-  const show = useCallback((from: HTMLElement) => {
+  const show = useCallback((from: HTMLElement | null) => {
     trigger.current = from
     returning.current = false
     setOpen(true)

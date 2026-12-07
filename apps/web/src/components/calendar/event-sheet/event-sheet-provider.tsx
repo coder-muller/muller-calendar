@@ -76,6 +76,16 @@ type Actions = {
   openPeek: (event: VisibleEvent, anchor: HTMLElement | null) => void
   /** Asks, then deletes: the card's and a focused event's Delete key. */
   requestDelete: (event: VisibleEvent) => void
+  /**
+   * The sheet over `event` with its history already dealt: read-only events
+   * too (their details carry the history card as well).
+   */
+  openHistory: (event: VisibleEvent) => void
+  /**
+   * Shows `id` as selected while its context menu is open; null clears it.
+   * Lives here because the selected ring is read from the live context.
+   */
+  markMenuEvent: (id: string | null) => void
 }
 
 type Live = {
@@ -163,6 +173,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<Live>({ draft: null, activeEventId: null })
   const [discardOpen, setDiscardOpen] = useState(false)
   const [peek, setPeek] = useState<PeekState | null>(null)
+  const [menuId, setMenuId] = useState<string | null>(null)
   // A single event waits here for its central "Excluir?"; `from` is the card
   // it was asked from, brought back by "Cancelar".
   const [confirm, setConfirm] = useState<{
@@ -406,9 +417,26 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
     [closePeek, deleteNow]
   )
 
+  const showHistory = history.show
+  const openHistory = useCallback(
+    (event: VisibleEvent) => {
+      // `openEvent` resets the deck, so the history is dealt after it.
+      openEvent(event)
+      showHistory(null)
+    },
+    [openEvent, showHistory]
+  )
+
   const actions = useMemo<Actions>(
-    () => ({ openCreate, openEvent, openPeek, requestDelete }),
-    [openCreate, openEvent, openPeek, requestDelete]
+    () => ({
+      openCreate,
+      openEvent,
+      openPeek,
+      requestDelete,
+      openHistory,
+      markMenuEvent: setMenuId,
+    }),
+    [openCreate, openEvent, openPeek, requestDelete, openHistory]
   )
 
   const writable = useMemo(
@@ -420,7 +448,8 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const historyEvent =
     content && content.mode !== "create" ? content.event : null
 
-  // The card's event is "selected" too, when no sheet event is.
+  // The card's and the context menu's event are "selected" too, when no
+  // sheet event is.
   const peekId = peek?.open ? peek.event.id : null
 
   // The open card follows the cache: another copy of its event replaces the
@@ -459,9 +488,9 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   const merged = useMemo<Live>(
     () => ({
       draft: live.draft,
-      activeEventId: live.activeEventId ?? peekId,
+      activeEventId: live.activeEventId ?? menuId ?? peekId,
     }),
-    [live, peekId]
+    [live, menuId, peekId]
   )
 
   const draftColor = useMemo<CalendarColor | null>(() => {
