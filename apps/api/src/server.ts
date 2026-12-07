@@ -1,36 +1,33 @@
-import { readdirSync } from "node:fs"
-import { stat } from "node:fs/promises"
+import { readdirSync, statSync } from "node:fs"
 import { extname, join, resolve, sep } from "node:path"
-import { brotliCompressSync, constants } from "node:zlib"
-import { Hono, type MiddlewareHandler } from "hono"
+import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { secureHeaders } from "hono/secure-headers"
 
 import { app } from "./app"
+import { compress, JSON_ENCODINGS } from "./http/compression"
+import {
+  ifNoneMatchHits,
+  notModifiedSince,
+  weakEtagOf,
+} from "./http/conditional"
 
 const NO_CACHE = "no-cache"
 const IMMUTABLE = "public, max-age=31536000, immutable"
 
-async function isRegularFile(path: string) {
-  try {
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
-}
-
-type Encoding = "br" | "gzip"
+type Encoding = "zstd" | "br" | "gzip"
+type StaticEncoding = "br" | "gzip"
 type Variants = { br: boolean; gzip: boolean }
 
-const SUFFIX: Record<Encoding, string> = { br: ".br", gzip: ".gz" }
+const SUFFIX: Record<StaticEncoding, string> = { br: ".br", gzip: ".gz" }
 const JSON_MIN_SIZE = 1024
 const NO_BODY_STATUS = new Set([101, 204, 206, 304])
 
 // Picks the best encoding the client accepts: honours q-values (q=0 refuses)
 // and "*", and prefers brotli over gzip on ties.
-function negotiate(
+function negotiate<T extends Encoding>(
   header: string | undefined | null,
-  available: Encoding[]
-): Encoding | null {
+  available: T[]
+): T | null {
   if (!header) return null
   const q = new Map<string, number>()
   for (const part of header.split(",")) {
@@ -46,7 +43,7 @@ function negotiate(
     }
     q.set(name.trim(), value)
   }
-  let best: Encoding | null = null
+  let best: T | null = null
   let bestQ = 0
   for (const encoding of available) {
     const value = q.get(encoding) ?? q.get("*") ?? 0
@@ -58,21 +55,32 @@ function negotiate(
   return best
 }
 
-function scanVariants(root: string) {
+type StaticFile = { size: number; mtimeMs: number }
+
+// One walk at startup: the build output never changes while the server runs,
+// so serving needs no fs.stat per request. Files added later are not served.
+function scanDist(root: string) {
+  const files = new Map<string, StaticFile>()
   const variants = new Map<string, Variants>()
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) {
-        for (const encoding of ["br", "gzip"] as const) {
-          const suffix = SUFFIX[encoding]
-          if (!path.endsWith(suffix)) continue
-          const base = path.slice(0, -suffix.length)
-          const found = variants.get(base) ?? { br: false, gzip: false }
-          found[encoding] = true
-          variants.set(base, found)
-        }
+      if (entry.isDirectory()) {
+        walk(path)
+        continue
+      }
+      // Symlinks count when they point at a regular file, as stat did.
+      const info =
+        entry.isFile() || entry.isSymbolicLink() ? statSync(path) : null
+      if (!info?.isFile()) continue
+      files.set(path, { size: info.size, mtimeMs: info.mtimeMs })
+      for (const encoding of ["br", "gzip"] as const) {
+        const suffix = SUFFIX[encoding]
+        if (!path.endsWith(suffix)) continue
+        const base = path.slice(0, -suffix.length)
+        const found = variants.get(base) ?? { br: false, gzip: false }
+        found[encoding] = true
+        variants.set(base, found)
       }
     }
   }
@@ -81,73 +89,146 @@ function scanVariants(root: string) {
   } catch {
     // Missing dist: nothing to precompress, requests 404 as before.
   }
-  return variants
+  return { files, variants }
 }
 
-function fileResponse(
-  method: string,
-  file: ReturnType<typeof Bun.file>,
-  cacheControl: string,
-  contentType = file.type,
-  variants?: Variants,
+type FileRequest = {
+  method: string
   acceptEncoding?: string
+  ifNoneMatch?: string
+  ifModifiedSince?: string
+}
+
+const fileRequest = (c: Context): FileRequest => ({
+  method: c.req.method,
+  acceptEncoding: c.req.header("Accept-Encoding"),
+  ifNoneMatch: c.req.header("If-None-Match"),
+  ifModifiedSince: c.req.header("If-Modified-Since"),
+})
+
+function fileResponse(
+  request: FileRequest,
+  path: string,
+  files: Map<string, StaticFile>,
+  cacheControl: string,
+  variants?: Variants,
+  contentType?: string
 ) {
+  const meta = files.get(path)!
+  const file = Bun.file(path)
   const headers: Record<string, string> = {
     "Cache-Control": cacheControl,
-    "Content-Type": contentType,
+    "Content-Type": contentType ?? file.type,
   }
+  // Hashed assets never change under their URL; everything else revalidates
+  // with a weak validator (size + mtime) so unchanged files cost a 304.
+  if (cacheControl !== IMMUTABLE) {
+    headers["ETag"] =
+      `W/"${meta.size.toString(36)}-${Math.floor(meta.mtimeMs).toString(36)}"`
+    headers["Last-Modified"] = new Date(meta.mtimeMs).toUTCString()
+  }
+  if (variants) headers["Vary"] = "Accept-Encoding"
+
+  if (headers["ETag"]) {
+    const fresh = request.ifNoneMatch
+      ? ifNoneMatchHits(request.ifNoneMatch, headers["ETag"])
+      : notModifiedSince(request.ifModifiedSince, meta.mtimeMs)
+    if (fresh) return new Response(null, { status: 304, headers })
+  }
+
   let body = file
+  let size = meta.size
   if (variants) {
-    headers["Vary"] = "Accept-Encoding"
-    const available: Encoding[] = []
+    const available: StaticEncoding[] = []
     if (variants.br) available.push("br")
     if (variants.gzip) available.push("gzip")
-    const encoding = negotiate(acceptEncoding, available)
+    const encoding = negotiate(request.acceptEncoding, available)
     if (encoding) {
-      body = Bun.file(file.name + SUFFIX[encoding])
+      const variantPath = path + SUFFIX[encoding]
+      body = Bun.file(variantPath)
+      size = files.get(variantPath)?.size ?? body.size
       headers["Content-Encoding"] = encoding
     }
   }
-  headers["Content-Length"] = String(body.size)
-  return new Response(method === "HEAD" ? null : body, { headers })
+  headers["Content-Length"] = String(size)
+  return new Response(request.method === "HEAD" ? null : body, { headers })
 }
 
-// Compresses buffered JSON responses. Anything else (SSE, streams, small or
-// already-encoded bodies) passes through untouched and is never buffered.
-async function compressJson(
+/**
+ * Conditional GET for API JSON, plus compression. Order matters: the ETag is
+ * the hash of the raw body, so an If-None-Match hit answers 304 before any
+ * compression work, and the same tag is valid for every Content-Encoding.
+ *
+ * Caching reasoning:
+ * - A route's own Cache-Control always wins. A `no-store` response (every
+ *   /api/spaces, /api/account, /api/me and /api/admin one) is never
+ *   downgraded: it still gets an ETag and answers 304 to a client that
+ *   explicitly sends If-None-Match (an in-memory cache in the app can do
+ *   that), but browsers will not store it, so they never revalidate it.
+ * - Without a Cache-Control we set `private, no-cache`: stored only in the
+ *   user's own browser cache and revalidated on every use.
+ * - Content varies by Accept-Encoding and, for the space-scoped routes, by
+ *   the x-space-id header, so both are listed in Vary. The session cookie is
+ *   not: the cache is per browser profile, and after a sign-out/sign-in as
+ *   someone else a 304 can only happen when the new user's body hashes to the
+ *   exact same tag, i.e. identical content, which leaks nothing.
+ * - /api/auth/* and event streams are untouched.
+ */
+const SPACE_HEADER = "x-space-id"
+const NO_ETAG_PREFIX = "/api/auth/"
+
+async function finalizeJson(
   method: string,
-  acceptEncoding: string | undefined,
+  path: string,
+  request: Headers,
   res: Response
 ) {
   const type = res.headers.get("Content-Type") ?? ""
   if (
     method === "HEAD" ||
     !type.startsWith("application/json") ||
-    type.startsWith("text/event-stream") ||
     res.headers.has("Content-Encoding") ||
     NO_BODY_STATUS.has(res.status) ||
     !res.body
   ) {
     return res
   }
-  const encoding = negotiate(acceptEncoding, ["br", "gzip"])
+  const acceptEncoding = request.get("Accept-Encoding")
+  const encoding = negotiate(acceptEncoding, JSON_ENCODINGS)
   const declared = Number(res.headers.get("Content-Length"))
-  if (!encoding || (declared > 0 && declared < JSON_MIN_SIZE)) return res
+  const conditional =
+    method === "GET" &&
+    res.status === 200 &&
+    !path.startsWith(NO_ETAG_PREFIX) &&
+    !res.headers.has("ETag")
+  if (
+    !conditional &&
+    (!encoding || (declared > 0 && declared < JSON_MIN_SIZE))
+  ) {
+    return res
+  }
 
-  const raw = new Uint8Array(await res.arrayBuffer())
+  const raw = await res.bytes()
   const headers = new Headers(res.headers)
   headers.append("Vary", "Accept-Encoding")
+
+  if (conditional) {
+    const etag = weakEtagOf(raw)
+    headers.set("ETag", etag)
+    if (!headers.has("Cache-Control")) {
+      headers.set("Cache-Control", "private, no-cache")
+    }
+    if (path.startsWith("/api/spaces/")) headers.append("Vary", SPACE_HEADER)
+    if (ifNoneMatchHits(request.get("If-None-Match"), etag)) {
+      headers.delete("Content-Type")
+      headers.delete("Content-Length")
+      return new Response(null, { status: 304, headers })
+    }
+  }
+
   let body: Uint8Array = raw
-  if (raw.byteLength >= JSON_MIN_SIZE) {
-    body =
-      encoding === "br"
-        ? brotliCompressSync(raw, {
-            params: {
-              [constants.BROTLI_PARAM_QUALITY]: 5,
-              [constants.BROTLI_PARAM_SIZE_HINT]: raw.byteLength,
-            },
-          })
-        : Bun.gzipSync(raw, { level: 6 })
+  if (encoding && raw.byteLength >= JSON_MIN_SIZE) {
+    body = await compress(encoding, raw)
     headers.set("Content-Encoding", encoding)
   }
   headers.set("Content-Length", String(body.byteLength))
@@ -160,11 +241,7 @@ async function compressJson(
 
 export const compressJsonResponses: MiddlewareHandler = async (c, next) => {
   await next()
-  c.res = await compressJson(
-    c.req.method,
-    c.req.header("Accept-Encoding"),
-    c.res
-  )
+  c.res = await finalizeJson(c.req.method, c.req.path, c.req.raw.headers, c.res)
 }
 
 export function createServer(
@@ -209,7 +286,7 @@ export function createServer(
 
   if (options.webDist) {
     const root = resolve(options.webDist)
-    const variants = scanVariants(root)
+    const { files, variants } = scanDist(root)
 
     server.use("*", async (c, next) => {
       if (c.req.method !== "GET" && c.req.method !== "HEAD") return next()
@@ -229,14 +306,13 @@ export function createServer(
       const target = resolve(root, `.${pathname}`)
       const inside = target === root || target.startsWith(root + sep)
 
-      if (inside && (await isRegularFile(target))) {
+      if (inside && files.has(target)) {
         return fileResponse(
-          c.req.method,
-          Bun.file(target),
+          fileRequest(c),
+          target,
+          files,
           isAsset ? IMMUTABLE : NO_CACHE,
-          undefined,
-          variants.get(target),
-          c.req.header("Accept-Encoding")
+          variants.get(target)
         )
       }
 
@@ -247,13 +323,14 @@ export function createServer(
 
       // SPA fallback so client-side routes work.
       const index = join(root, "index.html")
+      if (!files.has(index)) return c.text("Not Found", 404)
       return fileResponse(
-        c.req.method,
-        Bun.file(index),
+        fileRequest(c),
+        index,
+        files,
         NO_CACHE,
-        "text/html; charset=utf-8",
         variants.get(index),
-        c.req.header("Accept-Encoding")
+        "text/html; charset=utf-8"
       )
     })
   }
