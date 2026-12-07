@@ -3,16 +3,16 @@ import { z } from "zod"
 import { DAY_MS, MAXIMUM_EVENT_DAYS } from "./shared"
 
 /** 0001-01-01T00:00:00Z: the earliest instant an event or query may use. */
-const MIN_INSTANT_MS = -62_135_596_800_000
+export const MIN_INSTANT_MS = -62_135_596_800_000
 /** 9999-12-31T23:59:59.999Z: the latest start. */
 const MAX_INSTANT_MS = 253_402_300_799_999
 /**
  * 10000-01-01T00:00:00Z: ends are exclusive, so an event (or an all-day event
  * on 9999-12-31) may end exactly here.
  */
-const MAX_END_MS = MAX_INSTANT_MS + 1
+export const MAX_END_MS = MAX_INSTANT_MS + 1
 
-function clampInstant(ms: number) {
+export function clampInstant(ms: number) {
   return Math.min(Math.max(ms, MIN_INSTANT_MS), MAX_END_MS)
 }
 const ISO_INSTANT = z.iso.datetime({ offset: true })

@@ -1,4 +1,5 @@
 import { outlastsRepeat } from "./shared"
+import { MAX_END_MS, MIN_INSTANT_MS } from "./time"
 import {
   countBefore,
   dayBefore,
@@ -16,10 +17,6 @@ import {
 
 export const SERIES_SCOPES = ["this", "following", "all"] as const
 export type SeriesScope = (typeof SERIES_SCOPES)[number]
-
-/** Same supported years as `time.ts`: 0001-01-01 up to 10000-01-01 (exclusive). */
-const MIN_INSTANT_MS = -62_135_596_800_000
-const MAX_END_MS = 253_402_300_800_000
 
 /** The stored fields a series is expanded from (a master row has them). */
 export type SeriesFields = {
