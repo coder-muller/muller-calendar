@@ -7,6 +7,12 @@ never `calendar`) and benchmarks the API against it. Run from `apps/api`.
 bun run perf:seed                                   # ~1 min: drop/create calendar_perf, migrate, inflate, VACUUM ANALYZE
 bun run perf:bench --label baseline                 # starts the API itself on :3100, writes ../../perf-results/baseline.json
 bun run perf:bench --label after-fix --iterations 60
+bun run perf:bench --label x --root /tmp/other-checkout   # bench another checkout's API
+
+# Quick loop (~15 s seed, ~15 s bench): a tenth of the history, same density
+# around today, so the screens look the same.
+bun run perf:seed --scale 0.1
+bun run perf:bench --label quick --skip-concurrency --skip-queries --iterations 40 --writes 3
 ```
 
 Bench options: `--iterations N` (default 60, after 5 warmup), `--writes N`
