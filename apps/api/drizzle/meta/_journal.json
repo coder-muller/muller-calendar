@@ -134,6 +134,13 @@
       "when": 1796653903160,
       "tag": "0018_event_import_key",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796660227360,
+      "tag": "0019_member_access",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import {
+  ACCESS_PRESET_KEYS,
   DEFAULT_EVENT_PALETTE,
   EVENT_PALETTES,
   type EventPalette,
@@ -138,7 +139,7 @@ export const organizations = pgTable(
     logo: text("logo"),
     createdAt: timestamp("created_at").notNull(),
     metadata: text("metadata"),
-    /** What the space calls its owner role; null reads as "Dono". */
+    /** What the space calls its owner position; null reads as "Dono". */
     ownerRoleLabel: text("owner_role_label"),
     eventPalette: text("event_palette")
       .$type<EventPalette>()
@@ -153,29 +154,6 @@ export const organizations = pgTable(
         EVENT_PALETTES.map((value) => sql.raw(`'${value}'`)),
         sql`, `
       )})`
-    ),
-  ]
-)
-
-export const organizationRoles = pgTable(
-  "organization_roles",
-  {
-    id: text("id").primaryKey(),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organizations.id, { onDelete: "cascade" }),
-    role: text("role").notNull(),
-    permission: text("permission").notNull(),
-    createdAt: timestamp("created_at").notNull(),
-    updatedAt: timestamp("updated_at").$onUpdate(() => new Date()),
-    label: text("label"),
-  },
-  (table) => [
-    index("organizationRoles_organizationId_idx").on(table.organizationId),
-    index("organizationRoles_role_idx").on(table.role),
-    uniqueIndex("organizationRoles_organizationId_role_uidx").on(
-      table.organizationId,
-      table.role
     ),
   ]
 )
@@ -213,6 +191,8 @@ export const invitations = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
     role: text("role"),
+    /** What the person gets on accepting: "basic" or "full" (see `ACCESS_PRESETS`). */
+    accessPreset: text("access_preset").default("basic").notNull(),
     status: text("status").default("pending").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
     createdAt: timestamp("created_at").notNull(),
@@ -229,6 +209,13 @@ export const invitations = pgTable(
     uniqueIndex("invitations_pending_organizationId_email_uidx")
       .on(table.organizationId, sql`lower(${table.email})`)
       .where(sql`${table.status} = 'pending'`),
+    check(
+      "invitations_access_preset_known",
+      sql`${table.accessPreset} in (${sql.join(
+        ACCESS_PRESET_KEYS.map((value) => sql.raw(`'${value}'`)),
+        sql`, `
+      )})`
+    ),
   ]
 )
 
@@ -269,20 +256,9 @@ export const accountsRelations = relations(accounts, ({ one }) => ({
 }))
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
-  organizationRoles: many(organizationRoles),
   members: many(members),
   invitations: many(invitations),
 }))
-
-export const organizationRolesRelations = relations(
-  organizationRoles,
-  ({ one }) => ({
-    organizations: one(organizations, {
-      fields: [organizationRoles.organizationId],
-      references: [organizations.id],
-    }),
-  })
-)
 
 export const membersRelations = relations(members, ({ one }) => ({
   organizations: one(organizations, {
