@@ -5,6 +5,8 @@ import type {
   CalendarVisibility,
 } from "api/calendar-shared"
 
+import { addDays, toDateKey } from "./dates"
+
 type CalendarKind = "standard" | "holidays"
 
 /** `GET /api/spaces/calendars` items. */
@@ -127,19 +129,6 @@ function parseLocalDay(value: string, addDays = 0): Date {
   return new Date(year, month - 1, day + addDays)
 }
 
-/** The LOCAL calendar day of `date` (shifted by `addDays`) as "YYYY-MM-DD". */
-function formatLocalDay(date: Date, addDays = 0): string {
-  const shifted = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate() + addDays
-  )
-  const year = String(shifted.getFullYear()).padStart(4, "0")
-  const month = String(shifted.getMonth() + 1).padStart(2, "0")
-  const day = String(shifted.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
 /**
  * `WireTimes` in the convention of the screens (see `CalendarEvent`): an
  * all-day span starts at local midnight and ends at local midnight of the
@@ -187,8 +176,8 @@ export function serializeEventInput(input: EventInput) {
     ? {
         ...rest,
         timeZone,
-        start: formatLocalDay(start),
-        end: formatLocalDay(end, -1),
+        start: toDateKey(start),
+        end: toDateKey(addDays(end, -1)),
       }
     : {
         ...rest,

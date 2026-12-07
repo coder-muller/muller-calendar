@@ -319,7 +319,7 @@ export function spanLabel(view: CalendarView, count?: number): string {
 export type RangeSelection = { view: CalendarView; date: Date; count?: number }
 
 /** Whole calendar days from `a` to `b` (DST-safe: compares UTC midnights). */
-function calendarDaysBetween(a: Date, b: Date): number {
+export function calendarDaysBetween(a: Date, b: Date): number {
   const from = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())
   const to = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate())
   return Math.round((to - from) / 86_400_000)

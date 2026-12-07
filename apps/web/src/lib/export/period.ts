@@ -1,6 +1,7 @@
 import {
   addDays,
   addMonths,
+  calendarDaysBetween,
   parseDateKey,
   startOfMonth,
   startOfWeek,
@@ -12,7 +13,6 @@ import {
 import type { ExportPeriod, ExportPeriodPreset } from "./options"
 
 const LOCALE = "pt-BR"
-const MS_PER_DAY = 86_400_000
 
 /** What the calendar shows (and today) when the export panel opens. */
 export type PeriodContext = {
@@ -31,15 +31,6 @@ function makePeriod(
   last: Date
 ): ExportPeriod {
   return { preset, from: toDateKey(first), to: toDateKey(last) }
-}
-
-function utcDay(date: Date): number {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
-/** Whole days from `a` to `b`, by calendar date so a DST day is still one. */
-function wholeDays(a: Date, b: Date): number {
-  return Math.round((utcDay(b) - utcDay(a)) / MS_PER_DAY)
 }
 
 function lastDayOfMonth(date: Date): Date {
@@ -162,7 +153,7 @@ export function periodBounds(value: ExportPeriod): { start: Date; end: Date } {
 /** Days from `from` to `to`, both counted. Whole days, whatever the DST. */
 export function periodDayCount(value: ExportPeriod): number {
   const { start, end } = periodBounds(value)
-  return wholeDays(start, end)
+  return calendarDaysBetween(start, end)
 }
 
 type MonthStyle = "short" | "long"
