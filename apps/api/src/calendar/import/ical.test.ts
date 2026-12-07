@@ -528,6 +528,105 @@ describe("unsupported or mismatching series", () => {
 const override = (sequence: number, title: string) =>
   `UID:s@x\r\nRECURRENCE-ID:20260303T100000Z\r\nDTSTART:20260303T120000Z\r\nDTEND:20260303T130000Z\r\nSEQUENCE:${sequence}\r\nSUMMARY:${title}`
 
+const sp = (body: string) =>
+  wrap(
+    [`UID:r@x\r\n${body}\r\nSUMMARY:R`],
+    ["X-WR-TIMEZONE:America/Sao_Paulo"]
+  )
+
+describe("regressions from the end-to-end check", () => {
+  test.each([
+    ["FREQ=YEARLY", "20160229", "20160301"],
+    ["FREQ=YEARLY;COUNT=3", "20160229", "20160301"],
+    ["FREQ=MONTHLY;COUNT=12", "20260129", "20260130"],
+    ["FREQ=MONTHLY;COUNT=12", "20260130", "20260131"],
+    ["FREQ=MONTHLY", "20260130", "20260131"],
+  ])("%s starting %s keeps only real dates", (rrule, start, end) => {
+    const parsed = parse(
+      sp(
+        `DTSTART;VALUE=DATE:${start}\r\nDTEND;VALUE=DATE:${end}\r\nRRULE:${rrule}`
+      )
+    )
+    expect(parsed.skipped).toEqual([])
+    const [event] = parsed.events
+    if (!event?.recurrence) throw new Error("expected a series")
+    const days = expandSeries(
+      {
+        rule: event.recurrence,
+        start: event.startsAt,
+        end: event.endsAt,
+        allDay: true,
+        timeZone: null,
+      },
+      { from: event.startsAt, to: new Date("2034-01-01T00:00:00Z") }
+    ).map((occurrence) => occurrence.start.toISOString().slice(0, 10))
+    if (rrule.startsWith("FREQ=YEARLY;COUNT=3")) {
+      expect(days).toEqual(["2016-02-29", "2020-02-29", "2024-02-29"])
+    } else if (rrule === "FREQ=YEARLY") {
+      expect(days.slice(0, 3)).toEqual([
+        "2016-02-29",
+        "2020-02-29",
+        "2024-02-29",
+      ])
+    } else {
+      // no February occurrence for the 29th (2026) or the 30th
+      expect(days.some((day) => day.startsWith("2026-02"))).toBe(false)
+      expect(days.every((day) => day.endsWith(start.slice(6)))).toBe(true)
+    }
+  })
+
+  test.each([
+    ["20260301", "SU,TU"], // a Sunday start
+    ["20260303", "SU,TU"], // a Tuesday start
+  ])("WKST=SU biweekly with Sunday (%s) is imported", (start, days) => {
+    const parsed = parse(
+      sp(
+        `DTSTART;TZID=America/Sao_Paulo:${start}T100000\r\nDTEND;TZID=America/Sao_Paulo:${start}T110000\r\nRRULE:FREQ=WEEKLY;WKST=SU;INTERVAL=2;BYDAY=${days}`
+      )
+    )
+    expect(parsed.skipped).toEqual([])
+    expect(parsed.events[0]?.recurrence?.byWeekday).toEqual([0, 2])
+    expect(parsed.events[0]?.recurrence?.interval).toBe(2)
+  })
+
+  test("WKST=MO biweekly with Sunday stays skipped, with the RRULE as written", () => {
+    const parsed = parse(
+      sp(
+        "DTSTART;TZID=America/Sao_Paulo:20260301T100000\r\nDTEND;TZID=America/Sao_Paulo:20260301T110000\r\nRRULE:FREQ=WEEKLY;WKST=MO;INTERVAL=2;BYDAY=SU,TU"
+      )
+    )
+    expect(parsed.events).toEqual([])
+    expect(parsed.skipped[0]?.reason).toBe("recurrence_mismatch")
+    expect(parsed.skipped[0]?.detail).toContain(
+      "FREQ=WEEKLY;WKST=MO;INTERVAL=2;BYDAY=SU,TU"
+    )
+  })
+
+  test("the skip detail prints WKST by name", () => {
+    const parsed = parse(
+      sp(
+        "DTSTART;TZID=America/Sao_Paulo:20260303T100000\r\nDTEND;TZID=America/Sao_Paulo:20260303T110000\r\nRRULE:FREQ=WEEKLY;WKST=SU;BYHOUR=9"
+      )
+    )
+    expect(parsed.skipped[0]?.detail).toContain("WKST=SU")
+  })
+
+  test("a start inside a DST gap keeps its wall-clock length", () => {
+    // Sao Paulo skipped 00:00-01:00 on 2015-10-18
+    const parsed = parse(
+      sp(
+        "DTSTART;TZID=America/Sao_Paulo:20151018T003000\r\nDTEND;TZID=America/Sao_Paulo:20151018T010000"
+      )
+    )
+    expect(parsed.skipped).toEqual([])
+    const [event] = parsed.events
+    expect(event && span(event)).toEqual([
+      "2015-10-18T03:30:00.000Z",
+      "2015-10-18T04:00:00.000Z",
+    ])
+  })
+})
+
 describe("edge cases", () => {
   test("all-day DTEND equal to DTSTART lasts one day; DURATION and missing DTEND", () => {
     const parsed = parse(

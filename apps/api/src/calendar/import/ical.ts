@@ -432,11 +432,13 @@ function resolveTimes(
   })
 
   let endMs: number
+  let endWall: Wall | null = null
   const endProp = rec.props.get("dtend")?.[0]
   const durationProp = rec.props.get("duration")?.[0]
   if (endProp) {
     const end = parseWall(endProp)
     if (!end) return fail("unreadable DTEND")
+    endWall = end
     if (end.date !== allDay) return fail("DTSTART and DTEND differ in kind")
     // A floating end follows the start's own zone, as the spec asks.
     const floatingZone =
@@ -451,6 +453,12 @@ function resolveTimes(
       startMs + (allDay ? Math.ceil(duration / DAY_MS) * DAY_MS : duration)
   } else {
     endMs = allDay ? startMs + DAY_MS : startMs
+  }
+
+  // A start inside a DST gap moves forward past the end: keep the wall length.
+  if (!allDay && endMs < startMs && endWall && !start.utc && !endWall.utc) {
+    const length = wallMs(endWall) - wallMs(start)
+    if (length > 0) endMs = startMs + length
   }
 
   let extended = false
@@ -545,6 +553,11 @@ function recurText(recur: Recur) {
     .map(([part, value]) => {
       const text = asList(value)
         .map((entry) =>
+          part === "wkst" && typeof entry === "number"
+            ? (WEEKDAY_NAMES[entry - 1] ?? String(entry))
+            : entry
+        )
+        .map((entry) =>
           typeof entry === "string" ? entry.replace(/[-:]/g, "") : String(entry)
         )
         .join(",")
@@ -568,8 +581,11 @@ function icalFrequency(value: unknown) {
   }
 }
 
-/** ical.js numbers weekdays 1 (Sunday) .. 7. */
+const WEEKDAY_NAMES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
+
+/** ical.js keeps WKST as a number, 1 (Sunday) .. 7; text names are accepted too. */
 function icalWeekStart(value: unknown) {
+  if (typeof value === "number" && value >= 1 && value <= 7) return value
   const weekday =
     typeof value === "string" ? WEEKDAYS[value.toUpperCase()] : undefined
   return weekday === undefined ? undefined : weekday + 1
@@ -776,7 +792,7 @@ function firstDifference(
 
   // UNTIL is applied here, as an instant, because ical.js would compare a
   // zoned DTSTART with it as if both were UTC.
-  const { until, ...withoutUntil } = recur
+  const { until, count, ...withoutUntil } = recur
   let untilMs = Infinity
   if (until !== undefined) {
     const wall = parseWallString(until, null)
@@ -794,8 +810,18 @@ function firstDifference(
     }
   }
 
+  // ical.js rolls a missing date (Feb 29 of a common year) over to the next
+  // day, where RFC 5545 skips it. Those dates are dropped here, and COUNT is
+  // applied after that, so it counts valid instances only.
+  const freq = typeof recur.freq === "string" ? recur.freq.toUpperCase() : ""
+  const byDate =
+    freq === "YEARLY" ||
+    (freq === "MONTHLY" && asList(recur.byday).length === 0)
+  const maxCount = count === undefined ? Infinity : Number(count)
   const expected: number[] = []
-  const iterator = toIcalRecur(withoutUntil).iterator(
+  const iterator = toIcalRecur(
+    byDate ? withoutUntil : { ...withoutUntil, count }
+  ).iterator(
     ICAL.Time.fromData({
       year: start.year,
       month: start.month,
@@ -806,9 +832,18 @@ function firstDifference(
       isDate: start.date,
     })
   )
-  for (let index = 0; index < VERIFY_LIMIT + 5; index++) {
+  for (let index = 0; index < VERIFY_LIMIT * 3; index++) {
     const time = iterator.next()
     if (!time) break
+    if (
+      byDate &&
+      index > 0 &&
+      (time.day !== start.day ||
+        (freq === "YEARLY" && time.month !== start.month))
+    ) {
+      continue
+    }
+    if (expected.length >= maxCount) break
     const wall = utcMs(
       time.year,
       time.month,
