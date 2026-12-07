@@ -314,7 +314,7 @@ export function AccessDemo({ reduce }: { reduce: boolean }) {
 
       <p
         aria-live="polite"
-        className="mx-auto mt-6 grid max-w-[36rem] text-center text-sm text-balance text-muted-foreground"
+        className="mx-auto mt-6 grid min-h-10 max-w-[36rem] text-center text-sm text-balance text-muted-foreground"
       >
         <AnimatePresence initial={false} mode="popLayout">
           {story && storyLevel ? (

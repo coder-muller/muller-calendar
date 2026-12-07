@@ -245,7 +245,7 @@ function Slider({
       onPointerCancel={() => {
         dragging.current = false
       }}
-      className="group/slider relative h-11 cursor-grab touch-none rounded-md outline-none select-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+      className="group/slider relative h-11 cursor-grab touch-pan-y rounded-md outline-none select-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
     >
       <span className="absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-border" />
       <span
@@ -309,7 +309,29 @@ export function HistoryDemo({ reduce }: { reduce: boolean }) {
   }, [seen, touched, reduce, latest, storyId])
 
   const version = versions[at]
-  if (!story || !version) return null
+  if (!story || !version) {
+    // Every event was deleted up in the hero: keep the chapter, point back.
+    return (
+      <Section
+        id="historico"
+        title="Nada se perde."
+        body="Cada mudança guarda quem fez, quando e o que era antes."
+      >
+        <div
+          className={cn(
+            DEMO_CARD,
+            "flex min-h-60 flex-col items-center justify-center gap-1 p-8 text-center"
+          )}
+        >
+          <p className="text-sm font-medium">A semana ficou vazia</p>
+          <p className="max-w-[24rem] text-[13px] text-pretty text-muted-foreground">
+            Crie um evento na agenda lá em cima, ou restaure a semana, para ver
+            o histórico dele aqui.
+          </p>
+        </div>
+      </Section>
+    )
+  }
   const shot = version.snapshot
   const calendar = calendarById(shot.calendar)
   const color = calendarColorStyle(calendar.color)
@@ -364,7 +386,7 @@ export function HistoryDemo({ reduce }: { reduce: boolean }) {
                   }}
                   style={{ height: (shot.minutes / 60) * HOUR_PX - 3 }}
                   className={cn(
-                    "absolute inset-x-1.5 top-px z-10 overflow-hidden rounded-[6px] border-l-[3px] bg-card px-1.5 py-1 transition-[border-color] duration-200",
+                    "absolute inset-x-1.5 top-px z-10 overflow-hidden rounded-[6px] border-l-[3px] bg-card px-1.5 py-0.5 transition-[border-color] duration-200",
                     color.accent
                   )}
                 >
@@ -377,9 +399,12 @@ export function HistoryDemo({ reduce }: { reduce: boolean }) {
                   <span className="relative block truncate text-[11px] leading-tight font-semibold">
                     {shot.title}
                   </span>
-                  <span className="relative block truncate font-mono text-[10px] leading-tight text-muted-foreground tabular-nums">
-                    {formatMinutes(shot.start)}
-                  </span>
+                  {/* Under 90 minutes the block only fits its title. */}
+                  {shot.minutes >= 90 ? (
+                    <span className="relative block truncate font-mono text-[10px] leading-tight text-muted-foreground tabular-nums">
+                      {formatMinutes(shot.start)}
+                    </span>
+                  ) : null}
                 </m.div>
               </div>
             </div>
