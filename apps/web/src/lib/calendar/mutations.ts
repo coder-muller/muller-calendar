@@ -1,10 +1,25 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query"
 import { sameRule } from "api/calendar-rule"
 import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
 import { useCallback } from "react"
 
 import { api, apiErrorMessage, unwrap } from "@/lib/api"
+import { findCachedEvent } from "@/lib/calendar/cached-event"
 import { addDays, MS_PER_DAY } from "@/lib/calendar/dates"
+import {
+  planEdit,
+  reinsertRemoved,
+  rememberPreview,
+  restoreChanged,
+  restoreFromPreview,
+  type EventUndo,
+  type RestoreFor,
+  type Transform,
+} from "@/lib/calendar/event-undo"
 import { spaceRequest } from "@/lib/calendar/queries"
 import {
   parseEvent,
@@ -207,17 +222,6 @@ export function useShowOnlyCalendar() {
   })
 }
 
-/** What an optimistic edit changed, to undo exactly that and nothing else. */
-type EventUndo = {
-  /** The event as it was, in each cached window that held it. */
-  changed: { key: readonly unknown[]; previous: CalendarEvent }[]
-  /** Every removed event, where it was in its window. */
-  removed: { key: readonly unknown[]; index: number; event: CalendarEvent }[]
-}
-
-/** `undefined` leaves the event alone, `null` removes it. */
-type Transform = (event: CalendarEvent) => CalendarEvent | null | undefined
-
 /** Shared by the event mutations: optimistic edit of every cached window. */
 function useEventsCache() {
   const queryClient = useQueryClient()
@@ -230,42 +234,17 @@ function useEventsCache() {
 
   return {
     cancel: () => queryClient.cancelQueries({ queryKey: prefix }),
-    find(id: string): CalendarEvent | undefined {
-      for (const [, events] of windows()) {
-        const found = events?.find((event) => event.id === id)
-        if (found) return found
-      }
-      return undefined
-    },
+    /** The newest cached copy, not the first window that happens to hold it. */
+    find: (id: string) => findCachedEvent(queryClient, spaceId, id),
     /**
      * Runs `transform` over every cached event. When the cache already holds
-     * a preview of an event, `restore` is what that event goes back to on
-     * rollback instead of the preview.
+     * a preview of an event, `restoreFor` gives, per window, what that event
+     * goes back to on rollback instead of the preview.
      */
-    apply(transform: Transform, restore?: CalendarEvent): EventUndo {
-      const undo: EventUndo = { changed: [], removed: [] }
-      for (const [key, events] of windows()) {
-        if (!events) continue
-        const next: CalendarEvent[] = []
-        let touched = false
-        events.forEach((event, index) => {
-          const result = transform(event)
-          if (result === undefined) {
-            next.push(event)
-            return
-          }
-          touched = true
-          if (result === null) {
-            undo.removed.push({ key, index, event })
-            return
-          }
-          undo.changed.push({
-            key,
-            previous: restore?.id === event.id ? restore : event,
-          })
-          next.push(result)
-        })
-        if (touched) queryClient.setQueryData<CalendarEvent[]>(key, next)
+    apply(transform: Transform, restoreFor?: RestoreFor): EventUndo {
+      const { writes, undo } = planEdit(windows(), transform, restoreFor)
+      for (const { key, events } of writes) {
+        queryClient.setQueryData<CalendarEvent[]>(key, events)
       }
       return undo
     },
@@ -274,19 +253,14 @@ function useEventsCache() {
       if (!undo) return
       for (const { key, previous } of undo.changed) {
         queryClient.setQueryData<CalendarEvent[]>(key, (events) =>
-          events?.map((event) => (event.id === previous.id ? previous : event))
+          restoreChanged(events, previous)
         )
       }
       // Ascending index per window, so each splice lands where it was.
       for (const { key, index, event } of undo.removed) {
-        queryClient.setQueryData<CalendarEvent[]>(key, (events) => {
-          if (!events || events.some((other) => other.id === event.id)) {
-            return events
-          }
-          const next = [...events]
-          next.splice(Math.min(index, next.length), 0, event)
-          return next
-        })
+        queryClient.setQueryData<CalendarEvent[]>(key, (events) =>
+          reinsertRemoved(events, index, event)
+        )
       }
     },
     /**
@@ -323,7 +297,9 @@ export function usePreviewEvent() {
       // A refetch in flight would draw the old position over the preview.
       void queryClient.cancelQueries({ queryKey: prefix })
 
-      const held: { key: readonly unknown[]; previous: CalendarEvent }[] = []
+      // The newest copy, taken before the preview overwrites every window.
+      const original = findCachedEvent(queryClient, spaceId, id)
+      const held: { key: QueryKey; previous: CalendarEvent }[] = []
       for (const [key, events] of queryClient.getQueriesData<CalendarEvent[]>({
         queryKey: prefix,
       })) {
@@ -337,8 +313,10 @@ export function usePreviewEvent() {
         )
       }
 
+      if (original) rememberPreview(original, held)
+
       return {
-        original: held[0]?.previous,
+        original,
         restore() {
           for (const { key, previous } of held) {
             queryClient.setQueryData<CalendarEvent[]>(key, (current) =>
@@ -498,7 +476,7 @@ export function useUpdateEvent() {
           return shift(event)
         }
         return undefined
-      }, rollbackTo)
+      }, restoreFromPreview(rollbackTo))
     },
     onError: (_error, _input, undo) => cache.rollback(undo),
     onSettled: () => cache.settle(),

@@ -130,6 +130,51 @@ export function rememberRecent(
   return next
 }
 
+/** Replaces the stored list (refreshed snapshots, dropped ones pruned). */
+export function writeRecents(
+  userId: string,
+  spaceId: string,
+  recents: RecentEvent[],
+  storage: Store | null = browserStorage()
+) {
+  try {
+    storage?.setItem(recentsKey(userId, spaceId), JSON.stringify(recents))
+  } catch {
+    // Private mode or a full disk: the list just is not kept.
+  }
+}
+
+/** What the calendar knows of a recent: its fresh copy, gone, or not loaded yet. */
+export type RecentLookup =
+  | { state: "found"; event: CalendarEvent }
+  | { state: "missing" }
+  | { state: "pending" }
+
+export type ReconciledRecent = { recent: RecentEvent; event: CalendarEvent }
+
+/**
+ * A recent is a snapshot from the day it was opened; the event may have moved
+ * calendar, been renamed or rescheduled since. Each one becomes the fresh copy
+ * when the calendar holds it, goes away when the event is known to be gone
+ * (deleted, or moved where I cannot see it) and stays as it was while the
+ * lookup is still pending.
+ */
+export function reconcileRecents(
+  recents: RecentEvent[],
+  lookup: (recent: RecentEvent) => RecentLookup,
+  // Lets the caller hand back the same object every time for a snapshot.
+  snapshot: (recent: RecentEvent) => CalendarEvent = recentToEvent
+): ReconciledRecent[] {
+  return recents.flatMap((recent): ReconciledRecent[] => {
+    const found = lookup(recent)
+    if (found.state === "missing") return []
+    if (found.state === "found") {
+      return [{ recent: toRecent(found.event), event: found.event }]
+    }
+    return [{ recent, event: snapshot(recent) }]
+  })
+}
+
 /**
  * What an opened recent stands for. Only used when the cached event cannot be
  * found: the fields the row never stored are the most cautious ones (no one's
