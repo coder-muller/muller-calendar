@@ -153,12 +153,14 @@ export function CalendarList() {
   }
 
   function renderRows(items: Calendar[]) {
+    const layoutKey = items.map((calendar) => calendar.id).join(",")
     return (
       <AnimatePresence initial={false} mode="popLayout" custom={false}>
         {items.map((calendar) => (
           <CalendarRow
             key={calendar.id}
             calendar={calendar}
+            layoutKey={layoutKey}
             deleteBlock={deleteBlockFor(calendar, shared.length)}
             reduce={reduce}
             variants={variants}

@@ -56,6 +56,7 @@ import { toast } from "@/lib/toast"
  */
 export function CalendarRow({
   calendar,
+  layoutKey,
   deleteBlock,
   reduce,
   variants,
@@ -64,6 +65,12 @@ export function CalendarRow({
   onToggleSolo,
 }: {
   calendar: Calendar
+  /**
+   * The ids of the rows in this group, in order. Layout is only measured when
+   * it changes, so a shift above the list (the mini month, a refetch) never
+   * slides the rows in from a stale position.
+   */
+  layoutKey: string
   /** Why this calendar cannot be deleted, or null when it can. */
   deleteBlock: string | null
   reduce: boolean
@@ -205,6 +212,7 @@ export function CalendarRow({
     <m.li
       ref={rowRef}
       layout={reduce ? false : "position"}
+      layoutDependency={layoutKey}
       transition={LAYOUT_TRANSITION}
       variants={variants}
       initial="hidden"
