@@ -181,9 +181,10 @@ const API_MESSAGES: Record<string, string> = {
   FORBIDDEN: "Você não tem permissão para fazer isso.",
   NOT_FOUND: "Não encontramos o que você procura. Atualize a página.",
   NO_ACTIVE_SPACE: "Escolha um espaço para continuar.",
-  ROLE_NOT_ASSIGNABLE: "Você não pode conceder este cargo.",
-  ROLE_IN_USE: "Há membros ou convites usando este cargo. Troque-os antes.",
-  ROLE_LABEL_TAKEN: "Já existe um cargo com este nome.",
+  PERMISSION_NOT_GRANTABLE: "Você não pode conceder uma permissão que não tem.",
+  CANNOT_EDIT_SELF: "Você não pode alterar o próprio acesso.",
+  CANNOT_EDIT_OWNER:
+    "O dono do espaço tem acesso total e não pode ser alterado.",
   CANNOT_CHANGE_OWNER: "O dono do espaço não pode ser alterado.",
   CANNOT_REMOVE_SELF: "Para sair, use Sair do espaço.",
   INVALID_CODE: "Código inválido ou expirado. Peça um novo código.",

@@ -10,7 +10,6 @@ import type {
   InvitationPreview,
   MyInvitation,
   SpaceMembers,
-  SpaceRoles,
 } from "@/lib/spaces/types"
 
 /** The active space and what I may do in it. Disabled until there is one. */
@@ -24,24 +23,13 @@ export function useCurrentSpace() {
   })
 }
 
-/** Members and pending (not expired) invitations of the active space. */
+/** Members (with their access) and pending invitations of the active space. */
 export function useSpaceMembers() {
   const spaceId = useActiveSpaceId()
 
   return useQuery({
     queryKey: queryKeys.members(spaceId),
     queryFn: (): Promise<SpaceMembers> => unwrap(api.api.spaces.members.$get()),
-    enabled: spaceId !== null,
-  })
-}
-
-/** Roles (with `assignable` for me) and the permission catalog. */
-export function useSpaceRoles() {
-  const spaceId = useActiveSpaceId()
-
-  return useQuery({
-    queryKey: queryKeys.roles(spaceId),
-    queryFn: (): Promise<SpaceRoles> => unwrap(api.api.spaces.roles.$get()),
     enabled: spaceId !== null,
   })
 }

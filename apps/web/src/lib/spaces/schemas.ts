@@ -1,7 +1,8 @@
 import {
+  ACCESS_PRESET_KEYS,
   MAX_INVITE_EMAILS,
-  ROLE_LABEL_MAX,
-  ROLE_LABEL_MIN,
+  OWNER_LABEL_MAX,
+  OWNER_LABEL_MIN,
 } from "api/spaces-shared"
 import { z } from "zod"
 
@@ -20,14 +21,17 @@ export const spaceNameSchema = z
   .max(SPACE_NAME_MAX, `O nome deve ter no máximo ${SPACE_NAME_MAX} caracteres`)
   .transform((value) => value.replace(/\s+/g, " "))
 
-export const roleLabelSchema = z
-  .string("Informe o nome do cargo")
+export const ownerLabelSchema = z
+  .string("Informe o nome do dono")
   .trim()
   .min(
-    ROLE_LABEL_MIN,
-    `O nome deve ter pelo menos ${ROLE_LABEL_MIN} caracteres`
+    OWNER_LABEL_MIN,
+    `O nome deve ter pelo menos ${OWNER_LABEL_MIN} caracteres`
   )
-  .max(ROLE_LABEL_MAX, `O nome deve ter no máximo ${ROLE_LABEL_MAX} caracteres`)
+  .max(
+    OWNER_LABEL_MAX,
+    `O nome deve ter no máximo ${OWNER_LABEL_MAX} caracteres`
+  )
 
 const emailValidator = z.email()
 
@@ -50,5 +54,5 @@ const inviteEmailsSchema = z
 
 export const inviteSchema = z.object({
   emails: inviteEmailsSchema,
-  role: z.string("Escolha um cargo").min(1, "Escolha um cargo"),
+  preset: z.enum(ACCESS_PRESET_KEYS, "Escolha o acesso"),
 })
