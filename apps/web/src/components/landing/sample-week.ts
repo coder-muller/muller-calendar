@@ -4,8 +4,8 @@ import { at } from "@/components/demo-week"
 
 /**
  * One sample week of a law office, drawn and edited by the landing page's
- * demos. Static on purpose: the page is for guests, so it never reads real
- * data, and whatever a visitor changes lives only in memory.
+ * illustrations. Static on purpose: the page is for guests, so it never reads
+ * real data.
  */
 
 export type CalendarId =
@@ -45,17 +45,16 @@ export type SampleEvent = {
   /** A video call link is attached. */
   meeting?: boolean
   repeats?: boolean
-  description?: string
 }
 
 /** The week of 7–11 Dec 2026; "today" is Tuesday 8, at 09:32. */
 export const WEEK = {
   days: [
-    { short: "seg", long: "segunda", date: 7 },
-    { short: "ter", long: "terça", date: 8 },
-    { short: "qua", long: "quarta", date: 9 },
-    { short: "qui", long: "quinta", date: 10 },
-    { short: "sex", long: "sexta", date: 11 },
+    { short: "seg", date: 7 },
+    { short: "ter", date: 8 },
+    { short: "qua", date: 9 },
+    { short: "qui", date: 10 },
+    { short: "sex", date: 11 },
   ],
   today: 1,
   now: at(9, 32),
@@ -63,9 +62,6 @@ export const WEEK = {
   /** The grid ends at 18:00. */
   lastHour: 18,
 } as const
-
-/** The event the page follows until the visitor picks or creates another. */
-export const STORY_ID = "conciliacao"
 
 /** In reading order (day, then time): the entrance wave follows this order. */
 export const EVENTS: readonly SampleEvent[] = [
@@ -79,14 +75,13 @@ export const EVENTS: readonly SampleEvent[] = [
     repeats: true,
   },
   {
-    id: STORY_ID,
+    id: "conciliacao",
     title: "Audiência de conciliação",
     day: 0,
     start: at(14),
     minutes: 90,
     calendar: "audiencias",
     meeting: true,
-    description: "Processo 1008342-17.2026 — Souza x Banco Horizonte",
   },
   {
     id: "vertice",
@@ -192,12 +187,6 @@ export const ALL_DAY: readonly {
     calendar: "prazos",
   },
 ]
-
-/** "Segunda, 7 de dez." */
-export function describeDay(day: number): string {
-  const info = WEEK.days[day] ?? WEEK.days[0]
-  return `${info.long.charAt(0).toUpperCase()}${info.long.slice(1)}, ${info.date} de dez.`
-}
 
 /**
  * Columns for overlapping events of one day, like the real grid: events that

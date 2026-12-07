@@ -28,7 +28,6 @@ import { cn } from "@workspace/ui/lib/utils"
 import { StartButton } from "@/components/start-button"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
-import { HeroHint } from "./hero-hint"
 import { WeekWindow } from "./week-window"
 
 /** Fade + rise for the copy blocks; reduced motion is a plain 150ms fade. */
@@ -94,7 +93,18 @@ export function LandingHero() {
 
       <WeekWindow reduce={reduce} />
 
-      <HeroHint reduce={reduce} />
+      <m.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{
+          duration: reduce ? 0.15 : 0.5,
+          delay: reduce ? 0 : 1.1,
+          ease: EASE_OUT_STRONG,
+        }}
+        className="mx-auto mt-10 max-w-[30rem] text-center text-sm text-balance text-muted-foreground"
+      >
+        Feito para escritórios, clínicas e equipes que vivem de agenda.
+      </m.p>
     </div>
   )
 }
