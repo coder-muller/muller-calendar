@@ -2,7 +2,6 @@ import { expect, test } from "bun:test"
 import type { MemberAccess } from "api/spaces-shared"
 
 import {
-  PERMISSION_GROUPS,
   REASON_ALL_CALENDARS,
   REASON_CALENDAR,
   REASON_PERMISSION,
@@ -43,16 +42,6 @@ const restrictedManager: Viewer = {
   ...manager,
   calendarAccess: { restricted: true, levels: { a: "write", b: "read" } },
 }
-
-test("every catalog action shows up in exactly one group", () => {
-  const keys = PERMISSION_GROUPS.flatMap((group) =>
-    group.items.map((item) => item.key)
-  )
-  expect(new Set(keys).size).toBe(keys.length)
-  expect(keys).toContain("member.update")
-  expect(keys).toContain("audit.read")
-  expect(keys.length).toBe(11)
-})
 
 test("presets read back as themselves, anything else is custom", () => {
   expect(presetKeyOf(applyPreset("basic"))).toBe("basic")

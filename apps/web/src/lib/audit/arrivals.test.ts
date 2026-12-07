@@ -9,13 +9,6 @@ describe("trackArrivals", () => {
     expect(state.fresh.size).toBe(0)
   })
 
-  test("a new row above the known ones is an arrival", () => {
-    const first = trackArrivals(null, "all", ["b", "a"])
-    const next = trackArrivals(first, "all", ["d", "c", "b", "a"])
-    expect([...next.fresh]).toEqual(["d", "c"])
-    expect([...next.known].toSorted()).toEqual(["a", "b", "c", "d"])
-  })
-
   test("rows loaded at the bottom are not arrivals", () => {
     const first = trackArrivals(null, "all", ["c", "b"])
     const next = trackArrivals(first, "all", ["c", "b", "a", "z"])

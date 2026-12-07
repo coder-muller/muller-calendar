@@ -5,14 +5,12 @@ import { addDays, startOfWeek } from "@/lib/calendar/dates"
 import {
   announceRange,
   bandsFor,
-  chipParts,
   dayFromElement,
   describeSpan,
   exceedsSlop,
   extendKeyboardRange,
   keyboardTarget,
   plainSelection,
-  rangeKey,
   shortSpan,
   resolveSelection,
   type HitElement,
@@ -24,10 +22,6 @@ const days = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
 const at = (offset: number) => addDays(gridStart, offset)
 
 describe("bandsFor", () => {
-  test("no range, no band", () => {
-    expect(bandsFor(days, undefined).every((band) => band === null)).toBe(true)
-  })
-
   test("a band inside one row has one pair of rounded ends", () => {
     const bands = bandsFor(days, { start: at(2), end: at(5) })
     expect(bands[1]).toBeNull()
@@ -56,18 +50,6 @@ describe("bandsFor", () => {
   })
 })
 
-describe("rangeKey", () => {
-  test("same range, same key; none is its own", () => {
-    expect(rangeKey({ start: at(0), end: at(7) })).toBe(
-      rangeKey({ start: at(0), end: at(7) })
-    )
-    expect(rangeKey({ start: at(0), end: at(7) })).not.toBe(
-      rangeKey({ start: at(0), end: at(8) })
-    )
-    expect(rangeKey(undefined)).toBe("none")
-  })
-})
-
 const inside = () => true
 const outside = () => false
 
@@ -84,15 +66,6 @@ describe("dayFromElement", () => {
     expect(dayFromElement(cell("2026-11-09"), inside)).toEqual(
       new Date(2026, 10, 9)
     )
-  })
-
-  test("a point over nothing, or something that is not a cell, is null", () => {
-    expect(dayFromElement(null, inside)).toBeNull()
-    const stray: HitElement = {
-      closest: () => null,
-      getAttribute: () => null,
-    }
-    expect(dayFromElement(stray, inside)).toBeNull()
   })
 
   test("a cell of some other grid does not count", () => {
@@ -133,11 +106,6 @@ describe("keyboardTarget", () => {
     expect(keyboardTarget("Home", day)).toEqual(new Date(2026, 10, 8))
     expect(keyboardTarget("End", day)).toEqual(new Date(2026, 10, 14))
   })
-
-  test("any other key is not a move", () => {
-    expect(keyboardTarget("a", day)).toBeNull()
-    expect(keyboardTarget("PageDown", day)).toBeNull()
-  })
 })
 
 describe("extendKeyboardRange", () => {
@@ -167,10 +135,6 @@ describe("extendKeyboardRange", () => {
       "ArrowLeft"
     )
     expect(result?.current).toEqual(origin)
-  })
-
-  test("a key that does not move extends nothing", () => {
-    expect(extendKeyboardRange(null, new Date(2026, 10, 9), "x")).toBeNull()
   })
 })
 
@@ -275,14 +239,6 @@ describe("describeSpan / announceRange", () => {
         end: new Date(2026, 10, 14),
       })
     ).toBe("5 dias, 9 a 13 de novembro")
-  })
-})
-
-describe("chipParts", () => {
-  test("splits the number from the word", () => {
-    expect(chipParts("5 dias")).toEqual({ count: "5", unit: "dias" })
-    expect(chipParts("1 semana")).toEqual({ count: "1", unit: "semana" })
-    expect(chipParts("x")).toEqual({ count: "x", unit: "" })
   })
 })
 

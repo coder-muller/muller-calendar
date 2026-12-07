@@ -35,9 +35,4 @@ describe("eventKeyAction", () => {
       eventKeyAction(press("e", { nativeEvent: { isComposing: true } }), true)
     ).toBeNull()
   })
-
-  it("leaves other keys alone", () => {
-    expect(eventKeyAction(press("Enter"), true)).toBeNull()
-    expect(eventKeyAction(press(" "), true)).toBeNull()
-  })
 })

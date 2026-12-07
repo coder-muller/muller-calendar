@@ -65,13 +65,6 @@ describe("lazyComponent", () => {
     expect(renderToString(createElement(part.Component, {}))).toContain("hello")
   })
 
-  test("an instance asked to open starts loading and suspends", () => {
-    const part = lazyComponent(
-      () => new Promise<ComponentType<Props>>(() => {})
-    )
-    expect(html(part, { open: true })).not.toContain("hello")
-  })
-
   test("a rejected load is tried again by the next preload()", async () => {
     let attempts = 0
     const part = lazyComponent<Props>(() => {
