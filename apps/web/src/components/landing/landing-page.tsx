@@ -1,6 +1,7 @@
 import { LazyMotion, domAnimation, useReducedMotion } from "motion/react"
 
 import { AccessDemo } from "./access-demo"
+import { ExportDemo } from "./export-demo"
 import { HistoryDemo } from "./history-demo"
 import { LandingCta } from "./landing-cta"
 import { LandingHero } from "./landing-hero"
@@ -39,6 +40,7 @@ function Page() {
         <AccessDemo reduce={reduce} />
         <SearchDemo reduce={reduce} />
         <HistoryDemo reduce={reduce} />
+        <ExportDemo reduce={reduce} />
         <LandingCta />
       </main>
     </div>
