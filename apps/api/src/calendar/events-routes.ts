@@ -91,7 +91,6 @@ import {
   eventColumns,
   isMaster,
   type MasterRow,
-  overrideStarts,
   overrideStartsInRange,
   requireScope,
   type EventRow,
@@ -808,6 +807,15 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               event: eventColumns,
               authorName: users.name,
               recurrenceEndsAt: events.recurrenceEndsAt,
+              // The original starts of the series' overrides, as epoch
+              // milliseconds: they exclude occurrences, and reading them with
+              // the series saves a round trip after it (served by
+              // events_seriesId_originalStart_unique).
+              overrideStarts: sql<number[] | null>`(
+                select array_agg(round(extract(epoch from "override_starts"."original_start") * 1000)::float8)
+                from ${events} as "override_starts"
+                where "override_starts"."series_id" = ${events.id}
+              )`,
             })
             .from(events)
             .leftJoin(users, eq(users.id, events.createdBy))
@@ -828,9 +836,11 @@ export const eventsRoutes = new Hono<SpaceEnv>()
             .limit(SEARCH_MAX_SERIES),
     ])
 
-    const overridden = await overrideStarts(
-      db,
-      seriesRows.map(({ event }) => event.id)
+    const overridden = new Map(
+      seriesRows.map(({ event, overrideStarts }) => [
+        event.id,
+        new Set((overrideStarts ?? []).map(Number)),
+      ])
     )
 
     // Results are ranked before any response object exists (`Ranked.item` is
@@ -891,10 +901,10 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       authorName: string | null
       recurrenceEndsAt: Date | null
     }[] = []
-    for (const { event, ...rest } of seriesRows) {
+    for (const { event, authorName, recurrenceEndsAt } of seriesRows) {
       const calendar = calendarById.get(event.calendarId)
       if (calendar && isMaster(event)) {
-        masterRows.push({ event, calendar, ...rest })
+        masterRows.push({ event, calendar, authorName, recurrenceEndsAt })
       }
     }
     const resultOf = (

@@ -780,16 +780,6 @@ export async function deleteSeries(
   )
 }
 
-/** Original starts that have an override, per series. */
-export async function overrideStarts(executor: Executor, seriesIds: string[]) {
-  if (seriesIds.length === 0) return new Map<string, Set<number>>()
-  const rows = await executor
-    .select({ seriesId: events.seriesId, originalStart: events.originalStart })
-    .from(events)
-    .where(inArray(events.seriesId, seriesIds))
-  return groupStarts(rows)
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
