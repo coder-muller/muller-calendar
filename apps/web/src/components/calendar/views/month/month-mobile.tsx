@@ -22,7 +22,7 @@ import {
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
 import { RepeatGlyph } from "../repeat-glyph"
 import { useEventKeys } from "../use-event-keys"
-import { useToday } from "../use-today"
+import { useToday } from "@/components/calendar/use-calendar-nav"
 import { useMonthDrag } from "./month-drag"
 import { formatAgendaTimes, itemsForDay } from "./month-items"
 import type { MonthItem } from "./month-items"

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   parseDateKey,
   shiftAnchor,
+  startOfDay,
   toDateKey,
   visibleDays,
   visibleRange,
@@ -21,7 +22,6 @@ import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import { MonthView } from "./month/month-view"
 import { SwipePager } from "./swipe-pager"
 import { TimeGridView } from "./time-grid/time-grid-view"
-import { currentDay } from "./use-today"
 
 /** Only show the progress hairline when a load is slower than this. */
 const HAIRLINE_DELAY_MS = 300
@@ -69,7 +69,7 @@ export function CalendarViews({
   // the day it names.
   const anchorKey = toDateKey(anchor)
   const day = useMemo(
-    () => parseDateKey(anchorKey) ?? currentDay(),
+    () => parseDateKey(anchorKey) ?? startOfDay(new Date()),
     [anchorKey]
   )
   const days = useMemo(

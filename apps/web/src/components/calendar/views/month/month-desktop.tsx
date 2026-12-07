@@ -4,7 +4,7 @@ import { addDays, atMinutes, formatWeekdayShort } from "@/lib/calendar/dates"
 
 import { useCanCreateEvent } from "../../event-sheet/use-can-create-event"
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
-import { useToday } from "../use-today"
+import { useToday } from "@/components/calendar/use-calendar-nav"
 import {
   CELL_HEADER,
   CELL_PADDING,
