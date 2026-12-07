@@ -52,6 +52,12 @@ import {
 import { brazilHolidaysBetween, isHolidayCategory } from "./holidays"
 import { importKeyAfterMove } from "./import-key"
 import { sanitizeLinks } from "./links"
+import {
+  LOOKUP_ID_MAX,
+  LOOKUP_MAX_IDS,
+  parseLookupIds,
+  type LookupTarget,
+} from "./lookup"
 import { expandSeries, recurrenceRuleSchema } from "./recurrence"
 import {
   audienceOf,
@@ -129,6 +135,14 @@ const searchQuery = z.object({
     .min(1)
     .max(SEARCH_MAX_LIMIT)
     .default(SEARCH_DEFAULT_LIMIT),
+})
+
+const lookupQuery = z.object({
+  // `?ids=a&ids=b`: one id arrives as a string, several as an array.
+  ids: z.preprocess(
+    (value) => (typeof value === "string" ? [value] : value),
+    z.array(z.string().min(1).max(LOOKUP_ID_MAX)).min(1).max(LOOKUP_MAX_IDS)
+  ),
 })
 
 const eventBody = z.object({
@@ -230,6 +244,13 @@ function toDto(
     canDelete: canDeleteEvent(calendar, row, viewer),
     series,
   }
+}
+
+type Dto = ReturnType<typeof toDto>
+
+/** A built event ranked by its start, for the search's paging. */
+function rank(dto: Dto, startsAt: Date): Ranked<() => Dto> {
+  return { start: startsAt.getTime(), id: dto.id, item: () => dto }
 }
 
 /** Validates the body's times and links into what is stored. */
@@ -831,15 +852,9 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
     // Results are ranked before any response object exists (`Ranked.item` is
     // the builder), so only the page itself is ever built.
-    type Dto = ReturnType<typeof toDto>
     type Result = Ranked<() => Dto>
     const upcoming: Result[] = []
     const past: Result[] = []
-    const rank = (dto: Dto, startsAt: Date): Result => ({
-      start: startsAt.getTime(),
-      id: dto.id,
-      item: () => dto,
-    })
 
     for (const [rows, bucket] of [
       [upcomingRows, upcoming],
@@ -1000,6 +1015,195 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       events: items.map((build) => build()),
       hasMore: hasMore || capped,
     })
+  })
+
+  // The current state of a few events by the ids the list answers with (a
+  // search result remembered earlier, say), wherever they are in time now.
+  // Same rows, rules and shape as `GET /`: an id that is deleted, hidden from
+  // the viewer, cancelled, past its series' end or malformed is just absent.
+  .get("/lookup", queryParams(lookupQuery), async (c) => {
+    const { organizationId } = c.var.space
+    const viewer = viewerOf(c)
+    const targets = parseLookupIds(c.req.valid("query").ids)
+    const db = getDb()
+    const masters = alias(events, "masters")
+
+    const singleIds: string[] = []
+    const occurrenceTargets: Extract<LookupTarget, { kind: "occurrence" }>[] =
+      []
+    const holidayTargets: Extract<LookupTarget, { kind: "holiday" }>[] = []
+    for (const target of targets) {
+      if (target.kind === "event") singleIds.push(target.id)
+      else if (target.kind === "occurrence") occurrenceTargets.push(target)
+      else holidayTargets.push(target)
+    }
+
+    // A single event is its row (never a series or an exception, whose ids
+    // are occurrence keys); an exception row is found by its series and the
+    // original start the key carries.
+    const stored = or(
+      singleIds.length > 0
+        ? and(
+            inArray(events.id, singleIds),
+            isNull(events.seriesId),
+            isNull(events.recurrence)
+          )
+        : undefined,
+      ...occurrenceTargets.map((target) =>
+        and(
+          eq(events.seriesId, target.seriesId),
+          eq(events.originalStart, target.originalStart)
+        )
+      )
+    )
+    const seriesIds = [
+      ...new Set(occurrenceTargets.map((target) => target.seriesId)),
+    ]
+
+    const [singles, seriesRows, overrideRows, holidaysCalendar, calendarRows] =
+      await Promise.all([
+        stored
+          ? db
+              .select({
+                event: { ...rangeColumns, originalStart: events.originalStart },
+                authorName: users.name,
+                master: {
+                  id: masters.id,
+                  recurrence: masters.recurrence,
+                  timeZone: masters.timeZone,
+                  startsAt: masters.startsAt,
+                },
+              })
+              .from(events)
+              .innerJoin(calendars, eq(calendars.id, events.calendarId))
+              .leftJoin(users, eq(users.id, events.createdBy))
+              .leftJoin(masters, eq(masters.id, events.seriesId))
+              .where(
+                and(
+                  eq(events.organizationId, organizationId),
+                  visibleTo(organizationId, viewer),
+                  stored
+                )
+              )
+          : [],
+        seriesIds.length > 0
+          ? db
+              .select({ event: rangeMasterColumns, authorName: users.name })
+              .from(events)
+              .innerJoin(calendars, eq(calendars.id, events.calendarId))
+              .leftJoin(users, eq(users.id, events.createdBy))
+              .where(
+                and(
+                  eq(events.organizationId, organizationId),
+                  visibleTo(organizationId, viewer),
+                  inArray(events.id, seriesIds),
+                  isNotNull(events.recurrence)
+                )
+              )
+          : [],
+        // Every exception of those series, seen or not: one the viewer cannot
+        // see (moved into a private calendar) still replaces its occurrence,
+        // which must not reappear from the rule.
+        seriesIds.length > 0
+          ? db
+              .select({
+                seriesId: events.seriesId,
+                originalStart: events.originalStart,
+              })
+              .from(events)
+              .where(
+                and(
+                  eq(events.organizationId, organizationId),
+                  inArray(events.seriesId, seriesIds)
+                )
+              )
+          : [],
+        holidayTargets.length > 0
+          ? findHolidaysCalendar(organizationId, viewer)
+          : null,
+        db
+          .select(calendarColumns)
+          .from(calendars)
+          .where(visibleTo(organizationId, viewer)),
+      ])
+    const calendarById = new Map(calendarRows.map((row) => [row.id, row]))
+
+    const found: { sortStart: number; id: string; dto: Dto }[] = []
+    const replaced = new Set(
+      overrideRows.flatMap(({ seriesId, originalStart }) =>
+        seriesId && originalStart
+          ? [occurrenceKey(seriesId, originalStart)]
+          : []
+      )
+    )
+    for (const { event, authorName, master } of singles) {
+      const calendar = calendarById.get(event.calendarId)
+      if (!calendar) continue
+      const series =
+        master?.recurrence && event.originalStart
+          ? seriesDto(
+              { ...master, recurrence: master.recurrence },
+              event.originalStart,
+              true
+            )
+          : null
+      const dto = toDto(
+        event,
+        authorOf(event, authorName),
+        calendar,
+        viewer,
+        series
+      )
+      found.push({ sortStart: event.startsAt.getTime(), id: dto.id, dto })
+    }
+
+    // An occurrence with no stored exception is generated from its series,
+    // unless the series cancelled it (an exdate), ended before it or is gone.
+    const seriesById = new Map(seriesRows.map((row) => [row.event.id, row]))
+    for (const { seriesId, originalStart } of occurrenceTargets) {
+      if (replaced.has(occurrenceKey(seriesId, originalStart))) continue
+      const row = seriesById.get(seriesId)
+      if (!row || row.event.recurrence === null) continue
+      const event = { ...row.event, recurrence: row.event.recurrence }
+      const calendar = calendarById.get(event.calendarId)
+      if (!calendar) continue
+      const at = originalStart.getTime()
+      if (event.exdates.some((date) => date.getTime() === at)) continue
+      const occurrence = expandSeries(
+        seriesInputOf(event),
+        { from: originalStart, to: new Date(at + 1) },
+        { limit: LOOKUP_MAX_IDS }
+      ).find((candidate) => candidate.occurrence.getTime() === at)
+      if (!occurrence) continue
+      const dto = toDto(
+        { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
+        authorOf(event, row.authorName),
+        calendar,
+        viewer,
+        seriesDto(event, occurrence.occurrence, false)
+      )
+      found.push({ sortStart: occurrence.start.getTime(), id: dto.id, dto })
+    }
+
+    // Holidays are generated, not stored: rebuilt for their own day.
+    if (holidaysCalendar) {
+      for (const { id, date } of holidayTargets) {
+        const startsAt = new Date(`${date}T00:00:00.000Z`)
+        const holiday = holidayItems(holidaysCalendar, {
+          startsAt,
+          endsAt: new Date(startsAt.getTime() + DAY_MS),
+        }).find((item) => item.id === id)
+        if (holiday) {
+          found.push({
+            sortStart: holiday.startsAt.getTime(),
+            id: holiday.id,
+            dto: holiday.dto,
+          })
+        }
+      }
+    }
+
+    return c.json({ events: found.toSorted(byStart).map(({ dto }) => dto) })
   })
 
   .post("/", jsonBody(createBody), async (c) => {
