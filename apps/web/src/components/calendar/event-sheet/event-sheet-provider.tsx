@@ -9,7 +9,7 @@ import {
   Suspense,
   type ReactNode,
 } from "react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "api/calendar-shared"
 
 import {
@@ -51,8 +51,8 @@ import {
 } from "@/components/calendar/event-sheet/use-history-deck"
 import { addDays, addMinutes, startOfDay } from "@/lib/calendar/dates"
 import { NO_WRITABLE_CALENDAR } from "@/components/calendar/event-sheet/use-can-create-event"
+import { findCachedEvent } from "@/lib/calendar/cached-event"
 import { useCalendars } from "@/lib/calendar/queries"
-import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 import {
   useDeleteRunner,
@@ -151,22 +151,6 @@ function sameDraft(a: EventDraft | null, b: EventDraft | null) {
     a.start.getTime() === b.start.getTime() &&
     a.end.getTime() === b.end.getTime()
   )
-}
-
-/** The newest copy of an event in any cached window of the space. */
-function findCachedEvent(
-  queryClient: QueryClient,
-  spaceId: string | null,
-  id: string
-): CalendarEvent | undefined {
-  const lists = queryClient.getQueriesData<CalendarEvent[]>({
-    queryKey: queryKeys.events(spaceId),
-  })
-  for (const [, list] of lists) {
-    const found = list?.find((event) => event.id === id)
-    if (found) return found
-  }
-  return undefined
 }
 
 export function EventSheetProvider({ children }: { children: ReactNode }) {

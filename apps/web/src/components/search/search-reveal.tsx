@@ -5,9 +5,9 @@ import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
 import { useRevealRequest } from "@/components/search/search-provider"
+import { findCachedEvent } from "@/lib/calendar/cached-event"
 import { useCalendars } from "@/lib/calendar/queries"
-import type { CalendarEvent, VisibleEvent } from "@/lib/calendar/types"
-import { queryKeys } from "@/lib/query-keys"
+import type { VisibleEvent } from "@/lib/calendar/types"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** How long the event's element may take to appear after the jump. */
@@ -76,24 +76,17 @@ export function SearchReveal() {
     let lastTop = Number.NaN
     let lastLeft = Number.NaN
 
-    /** The copy the calendar holds is the newest; the search's is the fallback. */
     /** The event to open, and whether the calendar itself still holds it. */
     function visibleEvent(): { event: VisibleEvent; known: boolean } | null {
+      // The calendar copy is the newest; the search's is the fallback. The
+      // calendar is the one of the copy used: the search's may be stale.
+      const cached = findCachedEvent(queryClient, spaceId, event.id)
+      const base = cached ?? event
       const calendar = latest.current.calendars?.find(
-        (candidate) => candidate.id === event.calendarId
+        (candidate) => candidate.id === base.calendarId
       )
       if (!calendar) return null
-      let cached: CalendarEvent | undefined
-      for (const [, list] of queryClient.getQueriesData<CalendarEvent[]>({
-        queryKey: queryKeys.events(spaceId),
-      })) {
-        cached = list?.find((candidate) => candidate.id === event.id)
-        if (cached) break
-      }
-      return {
-        event: { ...(cached ?? event), calendar },
-        known: cached !== undefined,
-      }
+      return { event: { ...base, calendar }, known: cached !== undefined }
     }
 
     function tick() {
