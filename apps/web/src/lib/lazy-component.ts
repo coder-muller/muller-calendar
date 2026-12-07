@@ -1,4 +1,12 @@
-import { createElement, lazy, useState, type ComponentType } from "react"
+import {
+  createElement,
+  lazy,
+  useRef,
+  useSyncExternalStore,
+  type ComponentType,
+} from "react"
+
+import { isFirstScreenReady, onFirstScreenReady } from "@/lib/idle"
 
 /**
  * A component whose code loads on demand, for what only opens on a click or a
@@ -6,6 +14,12 @@ import { createElement, lazy, useState, type ComponentType } from "react"
  * `preload()` has finished it renders at once, with no Suspense round trip,
  * so a preloaded surface opens exactly as a bundled one does. Before that it
  * suspends like `lazy` (put it under a `<Suspense>`).
+ *
+ * A mounted but unloaded instance does not fetch its code while the first
+ * screen is still loading (a dialog or card rendered closed on every page
+ * would otherwise compete with the screen's own chunks and data); it renders
+ * nothing until `markFirstScreenReady()` (lib/idle), unless it is asked to
+ * show itself (`open` is true), which loads at once.
  *
  * Call `preload()` after first paint (see `whenIdle`) and on intent (hover,
  * focus, the shortcut's key), so the code is there by the time it is used.
@@ -36,9 +50,19 @@ export function lazyComponent<P extends object>(
   )
 
   function Component(props: P) {
+    const ready = useSyncExternalStore(
+      onFirstScreenReady,
+      isFirstScreenReady,
+      isFirstScreenReady
+    )
     // Chosen once per mounted instance: a swap later would remount it.
-    const [Impl] = useState<ComponentType<P>>(() => loaded ?? Lazy)
-    return createElement(Impl, props)
+    const chosen = useRef<ComponentType<P> | null>(null)
+    if (chosen.current === null) {
+      const requested = (props as { open?: unknown }).open === true
+      if (loaded === null && !ready && !requested) return null
+      chosen.current = loaded ?? Lazy
+    }
+    return createElement(chosen.current, props)
   }
 
   return {

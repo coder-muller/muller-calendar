@@ -58,10 +58,15 @@ export function prefetchCalendar(
       compact
     )
 
+    // The window on screen goes first and alone (see `afterFirstEvents`);
+    // the mini month's follows once it has arrived.
+    const [shown, miniMonth] = ranges
     void queryClient.prefetchQuery(calendarsQueryOptions(spaceId))
-    for (const range of ranges) {
-      void queryClient.prefetchQuery(eventsQueryOptions(spaceId, range))
-    }
+    void queryClient
+      .prefetchQuery(eventsQueryOptions(spaceId, shown))
+      .finally(() => {
+        void queryClient.prefetchQuery(eventsQueryOptions(spaceId, miniMonth))
+      })
   } catch {
     // A prefetch is only a head start.
   }

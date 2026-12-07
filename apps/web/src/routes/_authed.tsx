@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 
 import { AppProviders } from "@/components/providers/app-providers"
 import { safeNext } from "@/lib/auth/safe-next"
+import { loadPrefetch } from "@/lib/calendar/load-prefetch"
 import { getActiveSpaceId } from "@/lib/auth/session"
 import { resolveSpaceGate } from "@/lib/spaces/gate"
 import { useSpaceChangedRefresh } from "@/lib/spaces/refresh"
@@ -53,15 +54,16 @@ export const Route = createFileRoute("/_authed")({
       setBelievedSpaceId(spaceId)
 
       // Start the calendar's requests now instead of when its code has
-      // loaded and mounted. Dynamic import keeps the API client out of the
-      // guest bundle; nothing here is awaited or can fail the navigation.
+      // loaded and mounted. The module is already loading (main.tsx), and
+      // keeps the API client out of the guest bundle; it can never fail the
+      // navigation. Awaited only so the requests leave before the page mounts.
       if (
         hasSpace &&
         spaceId !== null &&
         location.pathname.replace(/\/+$/, "") === CALENDAR_PATH
       ) {
         const search = location.search as Record<string, unknown>
-        void import("@/lib/calendar/prefetch")
+        await loadPrefetch()
           .then((module) => module.prefetchCalendar(spaceId, search))
           .catch(() => {})
       }

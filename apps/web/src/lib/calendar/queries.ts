@@ -16,6 +16,7 @@ import type {
   VisibleEvent,
   WireEvent,
 } from "@/lib/calendar/types"
+import { markFirstScreenReady } from "@/lib/idle"
 import { queryKeys } from "@/lib/query-keys"
 import { getBelievedSpaceId, SPACE_HEADER } from "@/lib/spaces/space-header"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -61,6 +62,29 @@ export function useCalendars() {
   return useQuery(calendarsQueryOptions(useActiveSpaceId()))
 }
 
+let firstEvents: Promise<void> | null = null
+
+/**
+ * Only the first events request of a page load goes out at once; the others
+ * (the mini month, the neighbouring weeks) wait for it to settle. They share
+ * the connection's bandwidth, and on a slow network the window on screen
+ * would otherwise arrive last, behind data nobody is looking at yet.
+ */
+function afterFirstEvents<T>(run: () => Promise<T>, signal?: AbortSignal) {
+  if (firstEvents === null) {
+    const first = run()
+    firstEvents = first.then(
+      () => undefined,
+      () => undefined
+    )
+    return first
+  }
+  return firstEvents.then(() => {
+    signal?.throwIfAborted()
+    return run()
+  })
+}
+
 /**
  * Events overlapping `range` (at most 62 days). The server pads the window by
  * a day, so `useVisibleEvents` is what trims it to the exact range.
@@ -71,15 +95,19 @@ export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
 
   return queryOptions({
     queryKey: queryKeys.eventsRange(spaceId, from, to),
-    queryFn: async ({ signal }): Promise<CalendarEvent[]> => {
-      const { events } = await unwrap(
-        api.api.spaces.events.$get(
-          { query: { from, to } },
-          spaceRequest(spaceId, signal)
+    queryFn: ({ signal }): Promise<CalendarEvent[]> =>
+      afterFirstEvents(async () => {
+        const { events } = await unwrap(
+          api.api.spaces.events.$get(
+            { query: { from, to } },
+            spaceRequest(spaceId, signal)
+          )
         )
-      )
-      return events.map((event: WireEvent) => parseEvent(event))
-    },
+        const parsed = events.map((event: WireEvent) => parseEvent(event))
+        // The first screen has its data: deferred preloads may start now.
+        markFirstScreenReady()
+        return parsed
+      }, signal),
     // Dates defeat TanStack's own sharing: keep the objects of unchanged events.
     structuralSharing: shareEvents,
     enabled: spaceId !== null,
