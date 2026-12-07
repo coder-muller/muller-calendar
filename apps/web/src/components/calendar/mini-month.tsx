@@ -124,9 +124,10 @@ function Readout({ band }: { band: ResolvedBand }) {
 /**
  * A month to jump around in. `highlightRange` (end exclusive) is drawn as a
  * soft band with rounded ends that breaks at each row, `selected` is a ring
- * (ink fill when it is also today), today is the ink circle, and a dot under
- * a day says it has events. Moving between months slides the grid 14px from
- * the side it is going toward, in 180ms; keys never wait on it.
+ * (ink fill when it is also today), today is the ink circle, and a dot at the
+ * foot of a day (inside its circle, so inside the band) says it has events.
+ * Moving between months slides the grid 14px from the side it is going
+ * toward, in 180ms; keys never wait on it.
  *
  * Keyboard: one tab stop (the selected day, else today, else the 1st); the
  * arrows move by day and week across month edges, Home/End go to the row's
@@ -681,7 +682,12 @@ export function MiniMonth({
                             {marked ? (
                               <span
                                 aria-hidden
-                                className="absolute -bottom-[3px] left-1/2 size-[3px] -translate-x-1/2 rounded-full bg-muted-foreground/70"
+                                className={cn(
+                                  "absolute bottom-[3px] left-1/2 size-[3px] -translate-x-1/2 rounded-full",
+                                  ink
+                                    ? "bg-primary-foreground/70"
+                                    : "bg-muted-foreground/70"
+                                )}
                               />
                             ) : null}
                           </button>
