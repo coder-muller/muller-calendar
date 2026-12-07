@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 
 import type { CalendarEvent } from "@/lib/calendar/types"
@@ -7,28 +7,13 @@ import { countExportEvents } from "@/lib/export/model"
 import type { ExportPeriod } from "@/lib/export/options"
 import { checkPeriod, periodBounds } from "@/lib/export/period"
 import { queryKeys } from "@/lib/query-keys"
+import { useDebounced } from "@/hooks/use-debounced"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** Typed dates settle this long before they are fetched. */
 const TYPING_DEBOUNCE_MS = 250
 // Fresh on every opening: an event edited since the last one must be in the file.
 const STALE_MS = 0
-
-type Days = { from: string; to: string }
-
-/** Follows `value` after a pause; `immediate` skips the wait. */
-function useSettled(value: Days, immediate: boolean): Days {
-  const [settled, setSettled] = useState(value)
-
-  useEffect(() => {
-    const timer = immediate
-      ? undefined
-      : window.setTimeout(() => setSettled(value), TYPING_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [value, immediate])
-
-  return immediate ? value : settled
-}
 
 /**
  * The events of the chosen period, fetched while the panel is open, and how
@@ -56,7 +41,11 @@ export function useExportData({
     [period.from, period.to]
   )
   // Presets change in one step; only typed days need to settle.
-  const settled = useSettled(days, period.preset !== "custom")
+  const settled = useDebounced(
+    days,
+    TYPING_DEBOUNCE_MS,
+    period.preset !== "custom"
+  )
   const synced = settled.from === days.from && settled.to === days.to
   const fetchable =
     valid && synced && checkPeriod(settled.from, settled.to) === "ok"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { IconSearch } from "@tabler/icons-react"
 import {
   AnimatePresence,
@@ -33,22 +33,13 @@ import {
 import { apiErrorMessage } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
+import { useDebounced } from "@/hooks/use-debounced"
 import { AdminHeader } from "./admin-header"
 import { BanDialog, type BanChoice } from "./ban-dialog"
 import { BAN_DURATION_LABELS, banUntilLong, devicesLabel } from "./format"
 import { UserRow } from "./user-row"
 
 const SEARCH_DELAY_MS = 250
-
-/** The search sent to the server, once typing pauses. */
-function useSettled(value: string) {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), SEARCH_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [value])
-  return settled
-}
 
 type Pending =
   | { kind: "ban"; user: AdminUser; choice: BanChoice }
@@ -68,7 +59,7 @@ export function AdminPage() {
   const variants = useMemo(() => rowVariants(reduce), [reduce])
 
   const [query, setQuery] = useState("")
-  const q = useSettled(query.trim())
+  const q = useDebounced(query.trim(), SEARCH_DELAY_MS)
   const usersQuery = useAdminUsers(q)
 
   const ban = useBanUser()
