@@ -17,7 +17,9 @@ import { publishChange, publishRevoke } from "../realtime/publish"
 import type { Executor } from "../spaces/db"
 import { deleteSpace } from "../spaces/ownership"
 import { hasOwnerRole } from "../spaces/permissions"
-import { loadRoles, roleRefOf } from "../spaces/roles"
+import { loadOneMemberAccess } from "../calendar/member-access"
+import { accessSnapshot } from "../spaces/member-audit"
+import { presetOf } from "../spaces/shared"
 import {
   ADMIN_PAGE_SIZE,
   ADMIN_ROLE,
@@ -399,8 +401,8 @@ export const adminRoutes = new Hono<SessionEnv>()
 
         // The spaces that outlive the account say who left them; the platform
         // admin stays out of their log (no actor), like a system action.
-        // Same entry as a member removed by the space, role and snapshot
-        // included, so the space can invite them again with that role.
+        // Same entry as a member removed by the space, access and snapshot
+        // included, so the space can invite them again with that access.
         const remaining = await tx
           .select({
             id: members.id,
@@ -415,14 +417,18 @@ export const adminRoutes = new Hono<SessionEnv>()
         )
         for (const membership of kept) {
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-          const roles = await loadRoles(tx, membership.organizationId)
+          const access = await loadOneMemberAccess(
+            tx,
+            membership.organizationId,
+            membership.id
+          )
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
           await recordAudit(tx, {
             organizationId: membership.organizationId,
             actor: null,
             action: "member.remove",
             target: { id: locked.id, label: locked.name },
-            details: { role: roleRefOf(membership.role, roles) },
+            details: { accessPreset: presetOf(access) },
             snapshot: {
               before: snapshotOf({
                 id: membership.id,
@@ -430,6 +436,7 @@ export const adminRoutes = new Hono<SessionEnv>()
                 role: membership.role,
                 createdAt: membership.createdAt,
                 user: { name: locked.name, email: locked.email },
+                access: accessSnapshot(access),
               }),
             },
           })

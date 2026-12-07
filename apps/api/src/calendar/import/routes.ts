@@ -17,7 +17,7 @@ import {
   type Viewer,
 } from "../access"
 import { createCalendarWithCaps } from "../calendars-routes"
-import { audienceOf, findVisibleCalendar, loadViewer } from "../queries"
+import { audienceOf, findVisibleCalendar, viewerOf } from "../queries"
 import { isValidTimeZone } from "../recurrence"
 import {
   CALENDAR_COLORS,
@@ -116,7 +116,7 @@ export const importRoutes = new Hono<SpaceEnv>().post(
   jsonBody(importBody),
   async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const dest = body.destination
     const db = getDb()

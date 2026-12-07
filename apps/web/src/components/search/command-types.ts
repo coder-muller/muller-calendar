@@ -11,14 +11,12 @@ export type CommandIntent =
   | "export"
   | "toggle-sidebar"
   | "invite-member"
-  | "new-role"
   | "add-passkey"
   | "create-space"
 
 type SettingsPath =
   | "/settings/space"
   | "/settings/members"
-  | "/settings/roles"
   | "/settings/audit"
   | "/settings/account"
   | "/settings/invitations"

@@ -1,24 +1,95 @@
 import { and, eq } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 
+import {
+  FULL_ACCESS,
+  loadCalendarGrants,
+  resolveCalendarAccess,
+  type CalendarAccess,
+} from "../calendar/member-access"
 import { getDb } from "../db"
-import { members } from "../db/schema"
+import { memberAccess, members } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { SessionEnv } from "../http/session"
-import { hasOwnerRole, resolvePermissions } from "./permissions"
-import { loadRoles } from "./roles"
-import { canGrant, type RolePermissions } from "./shared"
+import type { Executor } from "./db"
+import { hasOwnerRole } from "./permissions"
+import {
+  ALL_PERMISSIONS,
+  canGrant,
+  managesCalendars,
+  sanitizePermissions,
+  type PermissionMap,
+} from "./shared"
 
 export type SpaceContext = {
   organizationId: string
   memberId: string
-  role: string
   isOwner: boolean
-  permissions: RolePermissions
+  /** What the caller may do in the space (everything for the owner). */
+  permissions: PermissionMap
+  /** The shared calendars the caller reaches. */
+  calendarAccess: CalendarAccess
 }
 
 export type SpaceEnv = {
   Variables: SessionEnv["Variables"] & { space: SpaceContext }
+}
+
+/**
+ * What one member holds right now, read from the stored rows: the owner holds
+ * everything, anyone else what `member_access` says (nothing stored reads as
+ * "Básico"). The grants query only runs for a restricted member who does not
+ * manage calendars.
+ */
+export async function resolveMemberContext(
+  executor: Executor,
+  organizationId: string,
+  member: { id: string; role: string }
+): Promise<SpaceContext> {
+  const base = { organizationId, memberId: member.id }
+  if (hasOwnerRole(member.role)) {
+    return {
+      ...base,
+      isOwner: true,
+      permissions: ALL_PERMISSIONS,
+      calendarAccess: FULL_ACCESS,
+    }
+  }
+
+  const [row] = await executor
+    .select({
+      permissions: memberAccess.permissions,
+      calendarsRestricted: memberAccess.calendarsRestricted,
+    })
+    .from(memberAccess)
+    .where(eq(memberAccess.memberId, member.id))
+    .limit(1)
+  return contextFromRow(executor, base, row)
+}
+
+async function contextFromRow(
+  executor: Executor,
+  base: { organizationId: string; memberId: string },
+  row: { permissions: unknown; calendarsRestricted: boolean } | null | undefined
+): Promise<SpaceContext> {
+  const permissions = sanitizePermissions(row?.permissions)
+  const restricted = row?.calendarsRestricted ?? false
+  const needsGrants = restricted && !managesCalendars(permissions)
+  const grants = needsGrants
+    ? ((
+        await loadCalendarGrants(executor, base.organizationId, [base.memberId])
+      ).get(base.memberId) ?? {})
+    : {}
+  return {
+    ...base,
+    isOwner: false,
+    permissions,
+    calendarAccess: resolveCalendarAccess({
+      isOwner: false,
+      permissions,
+      calendarAccess: { restricted, levels: grants },
+    }),
+  }
 }
 
 /**
@@ -36,8 +107,14 @@ async function loadSpaceContext(
 
   const db = getDb()
   const [member] = await db
-    .select({ id: members.id, role: members.role })
+    .select({
+      id: members.id,
+      role: members.role,
+      permissions: memberAccess.permissions,
+      calendarsRestricted: memberAccess.calendarsRestricted,
+    })
     .from(members)
+    .leftJoin(memberAccess, eq(memberAccess.memberId, members.id))
     .where(
       and(
         eq(members.organizationId, organizationId),
@@ -48,20 +125,25 @@ async function loadSpaceContext(
 
   if (!member) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
 
-  const isOwner = hasOwnerRole(member.role)
-  // The owner holds everything, so its roles are never read.
-  const stored = isOwner ? new Map() : await loadRoles(db, organizationId)
-  const byKey = new Map(
-    [...stored].map(([key, role]) => [key, role.permissions])
-  )
-
-  return {
-    organizationId,
-    memberId: member.id,
-    role: member.role,
-    isOwner,
-    permissions: resolvePermissions(member.role, byKey),
+  if (hasOwnerRole(member.role)) {
+    return {
+      organizationId,
+      memberId: member.id,
+      isOwner: true,
+      permissions: ALL_PERMISSIONS,
+      calendarAccess: FULL_ACCESS,
+    }
   }
+  return contextFromRow(
+    db,
+    { organizationId, memberId: member.id },
+    member.permissions === null
+      ? null
+      : {
+          permissions: member.permissions,
+          calendarsRestricted: member.calendarsRestricted ?? false,
+        }
+  )
 }
 
 /** Needs `requireSession` first. */
@@ -75,10 +157,7 @@ export const requireSpace = createMiddleware<SpaceEnv>(async (c, next) => {
 })
 
 /** Throws FORBIDDEN unless the caller holds every listed action. */
-export function requirePermission(
-  space: SpaceContext,
-  request: RolePermissions
-) {
+export function requirePermission(space: SpaceContext, request: PermissionMap) {
   if (!canGrant(space.permissions, request)) {
     throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
   }
@@ -87,19 +166,5 @@ export function requirePermission(
 export function requireOwner(space: SpaceContext) {
   if (!space.isOwner) {
     throw new ApiError(403, "FORBIDDEN", "Only the owner can do this")
-  }
-}
-
-/**
- * The privilege rule: a non-owner can only hand out (or touch something that
- * holds) permissions that are a subset of their own. The owner holds all.
- */
-export function assertCanGrant(space: SpaceContext, target: RolePermissions) {
-  if (!canGrant(space.permissions, target)) {
-    throw new ApiError(
-      403,
-      "ROLE_NOT_ASSIGNABLE",
-      "You cannot grant permissions you do not have"
-    )
   }
 }

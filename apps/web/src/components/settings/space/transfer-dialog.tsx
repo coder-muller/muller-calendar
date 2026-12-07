@@ -1,36 +1,71 @@
-import { useMemo, useState, type ReactNode } from "react"
-import { IconSearch } from "@tabler/icons-react"
+import { useMemo, useState, type ComponentType, type ReactNode } from "react"
+import {
+  IconArrowsExchange,
+  IconCrown,
+  IconSearch,
+  IconUsers,
+} from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from "@workspace/ui/components/drawer"
 import { Input } from "@workspace/ui/components/input"
-import { cn } from "@workspace/ui/lib/utils"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
 import {
   AnimatedHeight,
   StepTransition,
   type StepDirection,
 } from "@/components/auth/step-transition"
+import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
+import { ConfirmWithCodeDialog } from "@/components/spaces/confirm-with-code-dialog"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { RoleSelect } from "@/components/spaces/role-select"
-import type { SpaceMember, SpaceRole } from "@/lib/spaces/types"
+import { useTransferOwnership } from "@/lib/spaces/member-mutations"
+import type { SpaceMember } from "@/lib/spaces/types"
+import { toast } from "@/lib/toast"
 
-type Step = "member" | "after"
+type Step = "member" | "intro" | "after"
 
-export type TransferChoice = {
-  member: SpaceMember
-  after: { type: "keep"; role: string } | { type: "leave" }
+/** What happens to the previous owner: keeps full access, or leaves. */
+type TransferAfter = "full" | "leave"
+
+export type TransferChoice = { member: SpaceMember; after: TransferAfter }
+
+type TextProps = { className?: string; children: ReactNode }
+
+type Parts = {
+  Title: ComponentType<TextProps>
+  Description: ComponentType<TextProps>
+}
+
+const MODAL_PARTS: Parts = {
+  Title: (props) => <DialogTitle {...props} />,
+  Description: (props) => <DialogDescription {...props} />,
+}
+const SHEET_PARTS: Parts = {
+  Title: (props) => <DrawerTitle {...props} />,
+  Description: (props) => <DrawerDescription {...props} />,
 }
 
 const ROW =
   "relative flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors duration-150 ease-out-strong has-checked:border-foreground/40 has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60 hover:bg-muted/60 motion-reduce:transition-none"
+
+const CHOICE =
+  "group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5 text-left transition-[background-color,border-color,scale] duration-150 ease-out-strong select-none [-webkit-tap-highlight-color:transparent] hover:bg-muted active:scale-[0.99] has-checked:border-foreground/40 has-checked:bg-muted/60 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 motion-reduce:transition-none"
+
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] ?? name
+}
 
 function MemberChoice({
   members,
@@ -82,7 +117,8 @@ function MemberChoice({
       <div
         role="radiogroup"
         aria-label="Quem assume o espaço"
-        className="-mx-1 grid max-h-64 gap-1.5 overflow-y-auto px-1 py-1"
+        {...SWIPE_IGNORE}
+        className="-mx-1 grid max-h-64 gap-1.5 overflow-y-auto overscroll-contain px-1 py-1"
       >
         {visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
@@ -117,9 +153,6 @@ function MemberChoice({
                   {member.email}
                 </span>
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {member.roleLabel}
-              </span>
             </label>
           ))
         )}
@@ -128,246 +161,354 @@ function MemberChoice({
   )
 }
 
-function AfterChoice({
-  roles,
-  mode,
-  role,
-  onModeChange,
-  onRoleChange,
+function Point({
+  icon: Icon,
+  children,
 }: {
-  roles: SpaceRole[] | undefined
-  mode: "keep" | "leave"
-  role: string
-  onModeChange: (mode: "keep" | "leave") => void
-  onRoleChange: (role: string) => void
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+  children: ReactNode
 }) {
+  return (
+    <li className="flex items-start gap-3 text-sm text-pretty">
+      <span
+        aria-hidden
+        className="mt-px flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 pt-1 [overflow-wrap:anywhere]">{children}</span>
+    </li>
+  )
+}
+
+function AfterChoice({
+  name,
+  value,
+  onChange,
+}: {
+  name: string
+  value: TransferAfter
+  onChange: (next: TransferAfter) => void
+}) {
+  const options: { value: TransferAfter; label: string; hint: string }[] = [
+    {
+      value: "full",
+      label: "Continuar com acesso total",
+      hint: `Você fica no espaço com todas as permissões. ${name} pode ajustar depois.`,
+    },
+    {
+      value: "leave",
+      label: "Sair do espaço",
+      hint: "Seus calendários pessoais (Só eu) serão excluídos.",
+    },
+  ]
+
   return (
     <div
       role="radiogroup"
       aria-label="Depois da transferência"
-      className="grid gap-2"
+      className="flex flex-col gap-2"
     >
-      <div
-        className={cn(
-          ROW,
-          "flex-col items-stretch gap-3 py-3",
-          mode === "keep" && "border-foreground/40 bg-muted"
-        )}
-      >
-        {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control */}
-        <label
-          htmlFor="transfer-after-keep"
-          className="flex min-h-6 cursor-pointer items-start gap-3"
-        >
+      {options.map((option) => (
+        // oxlint-disable-next-line jsx-a11y/label-has-associated-control
+        <label key={option.value} className={CHOICE}>
           <input
-            id="transfer-after-keep"
             type="radio"
             name="transfer-after"
-            checked={mode === "keep"}
-            onChange={() => onModeChange("keep")}
-            className="mt-1 size-4 accent-foreground"
+            value={option.value}
+            checked={value === option.value}
+            onChange={() => onChange(option.value)}
+            className="peer sr-only"
           />
-          <span className="grid gap-0.5">
-            <span className="text-sm font-medium">Continuar no espaço</span>
-            <span className="text-xs text-muted-foreground">
-              Você fica no espaço com o cargo que escolher abaixo.
+          <span
+            aria-hidden
+            className="grid size-4 shrink-0 place-items-center rounded-full border border-input transition-colors duration-150 ease-out-strong peer-checked:border-foreground"
+          >
+            <span className="size-2 scale-50 rounded-full bg-foreground opacity-0 transition-[scale,opacity] duration-150 ease-out-strong group-has-checked:scale-100 group-has-checked:opacity-100 motion-reduce:scale-100" />
+          </span>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-sm font-medium">{option.label}</span>
+            <span className="text-xs text-pretty [overflow-wrap:anywhere] text-muted-foreground">
+              {option.hint}
             </span>
           </span>
         </label>
-        <RoleSelect
-          roles={roles}
-          value={role}
-          onValueChange={onRoleChange}
-          disabled={mode !== "keep"}
-          aria-label="Seu cargo depois da transferência"
-        />
-      </div>
-      {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control */}
-      <label
-        htmlFor="transfer-after-leave"
-        className={cn(
-          ROW,
-          "items-start py-3",
-          mode === "leave" && "border-foreground/40 bg-muted"
-        )}
-      >
-        <input
-          id="transfer-after-leave"
-          type="radio"
-          name="transfer-after"
-          checked={mode === "leave"}
-          onChange={() => onModeChange("leave")}
-          className="mt-1 size-4 accent-foreground"
-        />
-        <span className="grid gap-0.5">
-          <span className="text-sm font-medium">Sair do espaço</span>
-          <span className="text-xs text-muted-foreground">
-            Você perde o acesso assim que a transferência for concluída.
-          </span>
-        </span>
-      </label>
+      ))}
     </div>
   )
 }
 
-/**
- * Steps one and two of an ownership transfer: who receives the space, then
- * what happens to me. The third step (confirm with the e-mailed code) is
- * `ConfirmWithCodeDialog`, opened by `onContinue`. The panes swap like the
- * auth steps: 12px slide, height follows, no stagger.
- */
-export function TransferDialog({
-  open,
-  onOpenChange,
-  ...rest
-}: TransferDialogProps) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        {/* Mounted only while open, so every opening starts from the props. */}
-        <TransferBody {...rest} close={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-type TransferDialogProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  spaceName: string
-  /** Everyone but me (the owner). */
-  members: SpaceMember[]
-  roles: SpaceRole[] | undefined
-  initialMemberId: string | null
-  onContinue: (choice: TransferChoice) => void
-}
-
 function TransferBody({
-  close,
-  spaceName,
+  parts,
   members,
-  roles,
+  ownerLabel,
+  spaceName,
   initialMemberId,
+  onClose,
   onContinue,
-}: Omit<TransferDialogProps, "open" | "onOpenChange"> & {
-  close: () => void
+}: {
+  parts: Parts
+  members: SpaceMember[]
+  ownerLabel: string
+  spaceName: string
+  initialMemberId: string | null
+  onClose: () => void
+  onContinue: (choice: TransferChoice) => void
 }) {
-  const [step, setStep] = useState<Step>("member")
+  const { Title, Description } = parts
+  const owner = ownerLabel.toLocaleLowerCase("pt-BR")
+  const startStep: Step = initialMemberId ? "intro" : "member"
+
+  const [step, setStep] = useState<Step>(startStep)
   const [direction, setDirection] = useState<StepDirection>(1)
   const [memberId, setMemberId] = useState(initialMemberId ?? "")
-  const [mode, setMode] = useState<"keep" | "leave">("keep")
-  const [pickedRole, setPickedRole] = useState("")
-
-  // Default to "admin", the natural role for a former owner, else the first
-  // one I can hand out.
-  const assignable = (roles ?? []).filter(
-    (item) => !item.isOwner && item.assignable
-  )
-  const role =
-    pickedRole ||
-    (assignable.find((item) => item.role === "admin") ?? assignable[0])?.role ||
-    ""
+  const [after, setAfter] = useState<TransferAfter>("full")
 
   const member = members.find((item) => item.id === memberId) ?? null
-  const canContinue =
-    step === "member" ? member !== null : mode === "leave" || role !== ""
+  const name = member ? firstName(member.name) : ""
 
   function go(next: Step, dir: StepDirection) {
     setDirection(dir)
     setStep(next)
   }
 
-  function submit() {
-    if (!member || !canContinue) return
-    if (step === "member") return go("after", 1)
-    onContinue({
-      member,
-      after: mode === "leave" ? { type: "leave" } : { type: "keep", role },
-    })
+  function back() {
+    if (step === startStep) onClose()
+    else go(step === "after" ? "intro" : "member", -1)
   }
 
-  const pane: Record<Step, { title: string; description: ReactNode }> = {
+  const copy: Record<Step, { title: ReactNode; description: ReactNode }> = {
     member: {
       title: "Quem assume o espaço?",
       description: (
         <>
-          Escolha um membro de <strong>{spaceName}</strong>. A pessoa escolhida
-          passa a ter controle total do espaço.
+          Escolha um membro de{" "}
+          <strong className="font-medium [overflow-wrap:anywhere]">
+            {spaceName}
+          </strong>
+          .
         </>
       ),
     },
-    after: {
-      title: "E você, depois disso?",
-      description: member ? (
+    intro: {
+      title: (
         <>
-          <strong className="[overflow-wrap:anywhere]">{member.name}</strong>{" "}
-          vai assumir a propriedade. Escolha o que acontece com a sua
-          participação.
+          Tornar <span className="[overflow-wrap:anywhere]">{name}</span>{" "}
+          {owner} do espaço?
         </>
-      ) : null,
+      ),
+      description: "Veja o que muda antes de seguir.",
+    },
+    after: {
+      title: "E você?",
+      description: "Escolha o que acontece com a sua participação no espaço.",
     },
   }
 
   return (
-    <>
-      <form
-        noValidate
-        className="grid gap-6"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <AnimatedHeight>
-          <StepTransition stepKey={step} direction={direction}>
-            <div className="grid gap-5">
-              <DialogHeader className="pr-8">
-                <DialogTitle className="text-base leading-snug text-balance">
-                  {pane[step].title}
-                </DialogTitle>
-                <DialogDescription className="text-pretty">
-                  {pane[step].description}
-                </DialogDescription>
-              </DialogHeader>
-              {step === "member" ? (
-                <MemberChoice
-                  members={members}
-                  value={memberId}
-                  onChange={setMemberId}
-                />
-              ) : (
-                <AfterChoice
-                  roles={roles}
-                  mode={mode}
-                  role={role}
-                  onModeChange={setMode}
-                  onRoleChange={setPickedRole}
-                />
-              )}
+    <form
+      noValidate
+      className="grid gap-6"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!member) return
+        if (step === "member") go("intro", 1)
+        else if (step === "intro") go("after", 1)
+        else onContinue({ member, after })
+      }}
+    >
+      <AnimatedHeight>
+        <StepTransition stepKey={step} direction={direction}>
+          <div className="grid gap-5">
+            <div className="flex flex-col gap-2 pr-8 text-left">
+              <Title className="text-base leading-snug font-medium text-balance">
+                {copy[step].title}
+              </Title>
+              <Description className="text-left text-sm text-pretty text-muted-foreground">
+                {copy[step].description}
+              </Description>
             </div>
-          </StepTransition>
-        </AnimatedHeight>
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="h-11 rounded-lg sm:h-10"
-            onClick={() => (step === "member" ? close() : go("member", -1))}
-          >
-            {step === "member" ? "Cancelar" : "Voltar"}
-          </Button>
-          <Button
-            type="submit"
-            size="lg"
-            className="h-11 rounded-lg sm:h-10"
-            disabled={!canContinue}
-          >
-            Continuar
-          </Button>
-        </DialogFooter>
-      </form>
+            {step === "member" ? (
+              <MemberChoice
+                members={members}
+                value={memberId}
+                onChange={setMemberId}
+              />
+            ) : step === "intro" ? (
+              <ul className="grid gap-3">
+                <Point icon={IconCrown}>
+                  {name} passa a ter tudo e pode excluir o espaço.
+                </Point>
+                <Point icon={IconArrowsExchange}>
+                  Você deixa de ser {owner}.
+                </Point>
+                <Point icon={IconUsers}>
+                  Só pode haver um {owner} por vez.
+                </Point>
+              </ul>
+            ) : (
+              <AfterChoice name={name} value={after} onChange={setAfter} />
+            )}
+          </div>
+        </StepTransition>
+      </AnimatedHeight>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="h-11 rounded-lg sm:h-10"
+          onClick={back}
+        >
+          {step === startStep ? "Cancelar" : "Voltar"}
+        </Button>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-11 rounded-lg sm:h-10"
+          disabled={!member}
+        >
+          Continuar
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export type TransferFlowProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  spaceName: string
+  /** The owner position's (renamable) label. */
+  ownerLabel: string
+  /** Everyone but me (the owner). */
+  members: SpaceMember[]
+  /** Starts at "what changes" with this member; null starts with the picker. */
+  initialMemberId: string | null
+  /** Runs once the space has been handed over. */
+  onTransferred?: () => void
+  /** Where focus lands when the flow closes (the opener may be gone). */
+  finalFocus?: () => HTMLElement | null
+}
+
+/**
+ * The ownership transfer, shared by the member panel and Espaço settings:
+ * who (only when not already chosen), what changes, what happens to me, then
+ * the confirmation with a passkey or the e-mailed code. A dialog on a
+ * desktop, a bottom drawer on a phone, chosen when it opens so a rotation
+ * cannot swap the container mid-flow.
+ */
+export function TransferFlow({
+  open,
+  onOpenChange,
+  spaceName,
+  ownerLabel,
+  members,
+  initialMemberId,
+  onTransferred,
+  finalFocus,
+}: TransferFlowProps) {
+  const focus = finalFocus ? { finalFocus } : {}
+  const mobile = useIsMobile()
+  const transfer = useTransferOwnership()
+  const [drawer, setDrawer] = useState(mobile)
+  const [wasOpen, setWasOpen] = useState(open)
+  const [choice, setChoice] = useState<TransferChoice | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setDrawer(mobile)
+  }
+
+  const leaves = choice?.after === "leave"
+  const owner = ownerLabel.toLocaleLowerCase("pt-BR")
+
+  const body = (
+    <TransferBody
+      parts={drawer ? SHEET_PARTS : MODAL_PARTS}
+      members={members}
+      ownerLabel={ownerLabel}
+      spaceName={spaceName}
+      initialMemberId={initialMemberId}
+      onClose={() => onOpenChange(false)}
+      onContinue={(next) => {
+        setChoice(next)
+        onOpenChange(false)
+        setConfirmOpen(true)
+      }}
+    />
+  )
+
+  const steps: ReactNode = drawer ? (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent {...focus}>
+        <div className="px-4 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
+          {body}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  ) : (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md" {...focus}>
+        {body}
+      </DialogContent>
+    </Dialog>
+  )
+
+  return (
+    <>
+      {steps}
+
+      {choice ? (
+        <ConfirmWithCodeDialog
+          {...focus}
+          open={confirmOpen}
+          onOpenChange={(next) => {
+            setConfirmOpen(next)
+            // Unmounts the dialog, so the next transfer starts from scratch.
+            if (!next) setChoice(null)
+          }}
+          action="transfer-ownership"
+          title={`Transferir ${spaceName} para ${choice.member.name}?`}
+          description={
+            leaves
+              ? `Você sai do espaço assim que a transferência for concluída e perde o acesso a ele. Só quem assumir como ${owner} pode desfazer isso.`
+              : `Você continua no espaço com acesso total, mas deixa de ser ${owner}. Só quem assumir como ${owner} pode desfazer isso.`
+          }
+          confirmLabel="Transferir espaço"
+          onConfirm={async ({ proof }) => {
+            const result = await transfer.mutateAsync({
+              memberId: choice.member.id,
+              after: { type: choice.after },
+              ...proof,
+            })
+            toast.success(
+              result.left
+                ? `${choice.member.name} agora é ${owner} do espaço. Você saiu do espaço.`
+                : `${choice.member.name} agora é ${owner} do espaço.`
+            )
+            onTransferred?.()
+          }}
+        >
+          <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
+            <MemberAvatar
+              name={choice.member.name}
+              image={choice.member.image}
+            />
+            <span className="grid min-w-0">
+              <span className="truncate text-sm font-medium">
+                {choice.member.name}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">
+                {choice.member.email}
+              </span>
+            </span>
+          </div>
+        </ConfirmWithCodeDialog>
+      ) : null}
     </>
   )
 }

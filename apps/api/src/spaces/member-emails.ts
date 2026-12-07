@@ -1,5 +1,5 @@
 import { maskEmail } from "./invitations"
-import { canGrant, type RolePermissions } from "./shared"
+import { canGrant, type PermissionMap } from "./shared"
 
 /** Whoever manages people (members or invitations) needs the real addresses. */
 const MANAGING = [
@@ -7,9 +7,9 @@ const MANAGING = [
   { member: ["delete"] },
   { invitation: ["create"] },
   { invitation: ["cancel"] },
-] satisfies RolePermissions[]
+] satisfies PermissionMap[]
 
-export function canSeeMemberEmails(permissions: RolePermissions) {
+export function canSeeMemberEmails(permissions: PermissionMap) {
   return MANAGING.some((request) => canGrant(permissions, request))
 }
 

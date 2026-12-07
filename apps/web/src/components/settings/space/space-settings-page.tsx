@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react"
 import { LazyMotion, domMax } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -16,10 +17,11 @@ import {
   HolidaysSection,
   HolidaysSkeleton,
 } from "@/components/settings/space/holidays-section"
+import { TransferFlow } from "@/components/settings/space/transfer-dialog"
 import { TransferSection } from "@/components/settings/space/transfer-section"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
-import { useCurrentSpace } from "@/lib/spaces/queries"
+import { useCurrentSpace, useSpaceMembers } from "@/lib/spaces/queries"
 
 function SpaceSettingsSkeleton() {
   return (
@@ -47,6 +49,16 @@ function SpaceSettingsSkeleton() {
 export function SpaceSettingsPage() {
   const query = useCurrentSpace()
   const current = query.data
+  const membersQuery = useSpaceMembers()
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [transferTo, setTransferTo] = useState<string | null>(null)
+  const startTransfer = useCallback((memberId: string | null) => {
+    setTransferTo(memberId)
+    setTransferOpen(true)
+  }, [])
+  const candidates = (membersQuery.data?.members ?? []).filter(
+    (member) => !member.isOwner && !member.isMe
+  )
   const canEdit =
     current !== undefined &&
     (current.me.isOwner ||
@@ -66,7 +78,11 @@ export function SpaceSettingsPage() {
 
         {current ? (
           <div className="grid gap-10">
-            <GeneralSection space={current.space} canEdit={canEdit} />
+            <GeneralSection
+              space={current.space}
+              canEdit={canEdit}
+              isOwner={current.me.isOwner}
+            />
             <div id="aparencia" className="scroll-mt-24">
               <AppearanceSection
                 palette={current.space.eventPalette}
@@ -79,7 +95,10 @@ export function SpaceSettingsPage() {
             {current.me.isOwner ? (
               <>
                 <div id="transfer" className="scroll-mt-24">
-                  <TransferSection spaceName={current.space.name} />
+                  <TransferSection
+                    ownerLabel={current.space.ownerLabel}
+                    onStart={startTransfer}
+                  />
                 </div>
                 <div id="excluir-espaco" className="scroll-mt-24">
                   <DangerZone spaceName={current.space.name} />
@@ -113,6 +132,23 @@ export function SpaceSettingsPage() {
           <SpaceSettingsSkeleton />
         )}
       </PageContainer>
+
+      {/* Outside the owner-only sections: the transfer makes me stop being
+          the owner, and the flow must still finish and close. */}
+      {current ? (
+        <TransferFlow
+          open={transferOpen}
+          onOpenChange={setTransferOpen}
+          spaceName={current.space.name}
+          ownerLabel={current.space.ownerLabel}
+          members={candidates}
+          initialMemberId={transferTo}
+          finalFocus={() =>
+            document.querySelector<HTMLElement>("#transfer button") ??
+            document.querySelector<HTMLElement>("main h1")
+          }
+        />
+      ) : null}
     </LazyMotion>
   )
 }

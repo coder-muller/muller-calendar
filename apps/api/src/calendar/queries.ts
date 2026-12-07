@@ -4,9 +4,7 @@ import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { SpaceContext, SpaceEnv } from "../spaces/context"
 import type { Executor } from "../spaces/db"
-import { getDb } from "../db"
 import { canSeeCalendar, type Viewer } from "./access"
-import { loadCalendarAccess } from "./role-access"
 
 /** What a calendar row needs for access checks and responses. */
 export const calendarColumns = {
@@ -33,25 +31,21 @@ export function audienceOf(...calendarsTouched: { visibility: string }[]) {
 }
 
 /**
- * The caller as the access rules see them. Loads their roles' calendar
- * access (a query or two), so only the calendar, event and holiday routes
- * call it, never the global space middleware.
+ * The caller as the access rules see them: their permissions and the shared
+ * calendars they reach, both resolved once by the space middleware.
  */
-export async function loadViewer(
-  c: { var: SpaceEnv["Variables"] },
-  executor: Executor = getDb()
-): Promise<Viewer> {
+export function viewerOf(c: { var: SpaceEnv["Variables"] }): Viewer {
   const space: SpaceContext = c.var.space
   return {
     userId: c.var.user.id,
     permissions: space.permissions,
-    access: await loadCalendarAccess(executor, space),
+    access: space.calendarAccess,
   }
 }
 
 /**
- * Rows the viewer may see: their own private ones plus the shared ones their
- * roles reach (all of them unless the roles are restricted).
+ * Rows the viewer may see: their own private ones plus the shared ones they
+ * reach (all of them unless their access is restricted).
  */
 export function visibleTo(
   organizationId: string,

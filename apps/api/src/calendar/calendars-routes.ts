@@ -16,7 +16,7 @@ import {
   calendars,
   events,
   organizations,
-  roleCalendarAccess,
+  memberCalendarAccess,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
@@ -36,7 +36,7 @@ import {
   audienceOf,
   calendarColumns,
   findVisibleCalendar,
-  loadViewer,
+  viewerOf,
   visibleTo,
 } from "./queries"
 import {
@@ -271,7 +271,7 @@ export async function createCalendarWithCaps(
 export const calendarsRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const db = getDb()
 
     const selectRows = () =>
@@ -324,7 +324,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .post("/", jsonBody(createBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const body = c.req.valid("json")
 
     if (!canCreateCalendar(body.visibility, viewer)) {
@@ -348,7 +348,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .patch("/:id", jsonBody(updateBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const db = getDb()
 
@@ -422,7 +422,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
   })
 
   .put("/:id/hidden", jsonBody(hiddenBody), async (c) => {
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const { hidden } = c.req.valid("json")
     const db = getDb()
 
@@ -451,7 +451,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .put("/visibility", jsonBody(visibilityBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const { onlyId } = c.req.valid("json")
     const db = getDb()
 
@@ -488,7 +488,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
 
   .delete("/:id", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
 
     const deleted = await getDb().transaction(async (tx) => {
       const calendar = await findVisibleCalendar(
@@ -530,7 +530,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
         }
       }
       // Read before the cascade takes them away: the events (overrides of a
-      // series included) and what each restricted role reached here.
+      // series included) and what each restricted member reached here.
       const [removed, [removedCount]] = await Promise.all([
         tx
           .select(eventColumns)
@@ -546,11 +546,11 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
       const eventCount = removedCount?.count ?? removed.length
       const access = await tx
         .select({
-          roleId: roleCalendarAccess.roleId,
-          level: roleCalendarAccess.level,
+          memberId: memberCalendarAccess.memberId,
+          level: memberCalendarAccess.level,
         })
-        .from(roleCalendarAccess)
-        .where(eq(roleCalendarAccess.calendarId, calendar.id))
+        .from(memberCalendarAccess)
+        .where(eq(memberCalendarAccess.calendarId, calendar.id))
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
       await recordCalendarAudit(tx, c, {
         action: "calendar.delete",

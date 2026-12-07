@@ -16,8 +16,9 @@ import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
 import { lockBucket, recordSends, refundSends, sendTimes } from "../send-events"
-import { assertCanGrantCalendarAccess } from "../calendar/role-access"
-import { assertCanGrant, requirePermission, type SpaceEnv } from "./context"
+import { holdsFullAccess } from "../calendar/member-access"
+import { withInvitationPreset } from "../auth/invitation-preset"
+import { requirePermission, type SpaceContext, type SpaceEnv } from "./context"
 import {
   INVITE_EMAILS_PER_USER_WINDOW,
   INVITE_WINDOW_SECONDS,
@@ -29,14 +30,33 @@ import {
   resendBlock,
   type InviteStatus,
 } from "./invitations"
-import { permissionsFor, findPendingInvitation } from "./queries"
-import { loadRoles, roleRefOf } from "./roles"
-import { MAX_INVITE_EMAILS, OWNER_ROLE } from "./shared"
+import { findPendingInvitation } from "./queries"
+import {
+  ACCESS_PRESET_KEYS,
+  isAccessPreset,
+  MAX_INVITE_EMAILS,
+  MEMBER_ROLE,
+  type AccessPresetKey,
+} from "./shared"
 
 const inviteBody = z.object({
   emails: z.array(z.string().max(320)).min(1).max(MAX_INVITE_EMAILS),
-  role: z.string().trim().min(1).max(100),
+  preset: z.enum(ACCESS_PRESET_KEYS),
 })
+
+/**
+ * Inviting (or touching an invitation) with full access hands out every
+ * permission and every calendar, so only someone who holds all of it may.
+ */
+function assertCanGivePreset(space: SpaceContext, preset: AccessPresetKey) {
+  if (preset === "full" && !holdsFullAccess(space)) {
+    throw new ApiError(
+      403,
+      "PERMISSION_NOT_GRANTABLE",
+      "Only someone with full access can invite with full access"
+    )
+  }
+}
 
 type InviteResult = {
   email: string
@@ -46,11 +66,15 @@ type InviteResult = {
 
 type InviteOutcome = InviteResult & { snapshot?: Record<string, unknown> }
 
+function presetOfInvitation(value: string): AccessPresetKey {
+  return isAccessPreset(value) ? value : "basic"
+}
+
 /** What recreates an invitation: never its link or any token. */
 function invitationSnapshot(row: {
   id: string
   email: string
-  role?: string | null
+  accessPreset?: string | null
   status?: string
   expiresAt: Date | string
   createdAt?: Date | string
@@ -59,7 +83,7 @@ function invitationSnapshot(row: {
   return snapshotOf({
     id: row.id,
     email: row.email,
-    role: row.role,
+    accessPreset: row.accessPreset,
     status: row.status,
     expiresAt: row.expiresAt,
     createdAt: row.createdAt,
@@ -98,24 +122,11 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     const space = c.var.space
     requirePermission(space, { invitation: ["create"] })
 
-    const { emails, role } = c.req.valid("json")
-    if (role === OWNER_ROLE) {
-      throw new ApiError(
-        403,
-        "ROLE_NOT_ASSIGNABLE",
-        "The owner role is only given by transferring ownership"
-      )
-    }
+    const { emails, preset } = c.req.valid("json")
+    assertCanGivePreset(space, preset)
 
     const db = getDb()
     const userId = c.var.user.id
-    const roles = await loadRoles(db, space.organizationId)
-    const target = roles.get(role)
-    if (!target) throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
-    if (!space.isOwner) {
-      assertCanGrant(space, target.permissions)
-      await assertCanGrantCalendarAccess(db, space, target.key)
-    }
 
     const normalized = normalizeEmails(emails)
     const valid = normalized.filter(isValidEmail)
@@ -241,7 +252,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
           c.req.raw.headers,
           space.organizationId,
           email,
-          role
+          preset
         )
         const { snapshot, ...publicResult } = result
         results.push(publicResult)
@@ -254,7 +265,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
             actor: actorOf(c),
             action: "invitation.create",
             target: { id: result.invitationId, label: email },
-            details: { role: roleRefOf(role, roles) },
+            details: { accessPreset: preset },
             snapshot: { after: snapshot },
           })
           // Starts the invitation's own resend cooldown.
@@ -289,11 +300,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
-    const roles = await loadRoles(getDb(), space.organizationId)
-    if (!space.isOwner) {
-      assertCanGrant(space, permissionsFor(invitation.role, roles))
-      await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
-    }
+    assertCanGivePreset(space, presetOfInvitation(invitation.accessPreset))
 
     // Cooldown and daily cap are judged and recorded under one lock, so two
     // clicks (or two admins) cannot both pass.
@@ -328,7 +335,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
         headers: c.req.raw.headers,
         body: {
           email: invitation.email,
-          role: invitation.role ?? "member",
+          role: MEMBER_ROLE,
           organizationId: space.organizationId,
           resend: true,
         },
@@ -366,11 +373,8 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
     if (!invitation)
       throw new ApiError(404, "NOT_FOUND", "Invitation not found")
 
-    const roles = await loadRoles(getDb(), space.organizationId)
-    if (!space.isOwner) {
-      assertCanGrant(space, permissionsFor(invitation.role, roles))
-      await assertCanGrantCalendarAccess(getDb(), space, invitation.role ?? "")
-    }
+    const preset = presetOfInvitation(invitation.accessPreset)
+    assertCanGivePreset(space, preset)
 
     await auth.api.cancelInvitation({
       headers: c.req.raw.headers,
@@ -381,7 +385,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       actor: actorOf(c),
       action: "invitation.cancel",
       target: { id: invitation.id, label: invitation.email },
-      details: { role: roleRefOf(invitation.role, roles) },
+      details: { accessPreset: preset },
       snapshot: { before: invitationSnapshot(invitation) },
     })
 
@@ -393,18 +397,22 @@ async function invite(
   headers: Headers,
   organizationId: string,
   email: string,
-  role: string
+  preset: AccessPresetKey
 ): Promise<InviteOutcome> {
   try {
-    const created = await auth.api.createInvitation({
-      headers,
-      body: { email, role, organizationId },
-    })
+    // The preset reaches the `beforeCreateInvitation` hook through the async
+    // context: browsers cannot set it (`input: false`), only this route can.
+    const created = await withInvitationPreset(preset, () =>
+      auth.api.createInvitation({
+        headers,
+        body: { email, role: MEMBER_ROLE, organizationId },
+      })
+    )
     return {
       email,
       status: "invited",
       invitationId: created.id,
-      snapshot: invitationSnapshot(created),
+      snapshot: invitationSnapshot({ ...created, accessPreset: preset }),
     }
   } catch (error) {
     // A race with another invite or join: the answer is still per email.

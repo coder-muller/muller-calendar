@@ -7,7 +7,6 @@ import {
   IconHistory,
   IconMail,
   IconMenu2,
-  IconShieldCheck,
   IconUser,
   IconUsers,
 } from "@tabler/icons-react"
@@ -33,7 +32,6 @@ type SettingsPath =
   | "/settings/space"
   | "/settings/members"
   | "/settings/import"
-  | "/settings/roles"
   | "/settings/audit"
   | "/settings/account"
   | "/settings/invitations"
@@ -42,7 +40,7 @@ type NavEntry = {
   to: SettingsPath
   label: string
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
-  /** Hidden from people whose role cannot open the screen. */
+  /** Hidden from people who cannot open the screen. */
   visible?: (me: CurrentSpace["me"]) => boolean
   badge?: "invitations"
 }
@@ -63,12 +61,6 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
       { to: "/settings/members", label: "Membros", icon: IconUsers },
       // Anyone can bring events into a "Só eu" calendar, so no permission gate.
       { to: "/settings/import", label: "Importar", icon: IconFileImport },
-      {
-        to: "/settings/roles",
-        label: "Cargos",
-        icon: IconShieldCheck,
-        visible: (me) => can(me, "ac", "read"),
-      },
       {
         to: "/settings/audit",
         label: "Auditoria",

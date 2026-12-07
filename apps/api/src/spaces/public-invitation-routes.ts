@@ -1,19 +1,13 @@
-import { and, eq } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 import { Hono } from "hono"
 
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import {
-  invitations,
-  organizationRoles,
-  organizations,
-  users,
-} from "../db/schema"
+import { invitations, organizations, users } from "../db/schema"
 import { parseImageUrl } from "../images/policy"
 import { signedImageUrl } from "../images/service"
-import { displayRoleLabel } from "./db"
 import { maskEmail } from "./invitations"
-import { roleParts } from "./permissions"
+import { isAccessPreset, type AccessPresetKey } from "./shared"
 
 type InvitationStatus =
   | "pending"
@@ -27,7 +21,8 @@ type InvitationPreview = {
   status: InvitationStatus
   space?: { name: string; logo: string | null }
   inviterName?: string
-  roleLabel?: string
+  /** What the person gets on accepting. */
+  preset?: AccessPresetKey
   emailHint?: string
   expiresAt?: Date
   /** null when signed out; otherwise whether the session email is the invitee. */
@@ -71,26 +66,17 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
   const [row] = await getDb()
     .select({
       email: invitations.email,
-      role: invitations.role,
+      accessPreset: invitations.accessPreset,
       status: invitations.status,
       expiresAt: invitations.expiresAt,
       organizationId: invitations.organizationId,
       spaceName: organizations.name,
       spaceLogo: organizations.logo,
       inviterName: users.name,
-      roleLabel: organizationRoles.label,
-      ownerRoleLabel: organizations.ownerRoleLabel,
     })
     .from(invitations)
     .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
     .innerJoin(users, eq(users.id, invitations.inviterId))
-    .leftJoin(
-      organizationRoles,
-      and(
-        eq(organizationRoles.organizationId, invitations.organizationId),
-        eq(organizationRoles.role, invitations.role)
-      )
-    )
     .where(eq(invitations.id, id))
     .limit(1)
 
@@ -110,12 +96,11 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
   const upload = parseImageUrl(row.spaceLogo)
   const logo = upload ? (await signedImageUrl(upload)).url : row.spaceLogo
 
-  const key = roleParts(row.role ?? "")[0] ?? ""
   const preview: InvitationPreview = {
     status,
     space: { name: row.spaceName, logo },
     inviterName: row.inviterName,
-    roleLabel: displayRoleLabel(key, row.roleLabel, row.ownerRoleLabel),
+    preset: isAccessPreset(row.accessPreset) ? row.accessPreset : "basic",
     emailHint: maskEmail(row.email),
     expiresAt: row.expiresAt,
     forMe,

@@ -1,30 +1,55 @@
 import { and, eq, inArray } from "drizzle-orm"
 
-import { deletePrivateCalendars } from "../calendar/db"
-import { assertCanGrantCalendarAccess } from "../calendar/role-access"
 import {
   actorOf,
   recordAudit,
   snapshotDelta,
   snapshotOf,
 } from "../audit/record"
-import { members, organizationRoles, users } from "../db/schema"
+import type { AuditChange } from "../audit/shared"
+import { deletePrivateCalendars } from "../calendar/db"
+import {
+  assertCanTouch,
+  calendarAccessToWire,
+  loadOneMemberAccess,
+  planMemberAccess,
+  resolveCalendarAccess,
+  writeMemberAccess,
+} from "../calendar/member-access"
+import { isCalendarColor } from "../calendar/shared"
+import { calendars, members, users } from "../db/schema"
 import { ApiError } from "../http/errors"
-import { assertCanGrant, requirePermission, type SpaceContext } from "./context"
+import {
+  requirePermission,
+  resolveMemberContext,
+  type SpaceContext,
+} from "./context"
 import { repairActiveSpace, type Executor } from "./db"
-import { hasOwnerRole, resolvePermissions } from "./permissions"
-import { permissionsFor, roleLabelFor } from "./queries"
-import { loadRoles, roleRefOf } from "./roles"
-import { OWNER_ROLE } from "./shared"
+import {
+  accessCalendars,
+  accessSnapshot,
+  calendarAccessChange,
+  type AuditedCalendar,
+} from "./member-audit"
+import { hasOwnerRole } from "./permissions"
+import {
+  diffPermissions,
+  presetOf,
+  type MemberAccess,
+  type MemberCalendarAccess,
+} from "./shared"
 
 export type AuditActor = ReturnType<typeof actorOf>
 
 /**
  * Locks the caller's and the target's membership rows (always in id order, so
  * two requests cannot deadlock) and judges everything from what is stored
- * now. The route's earlier read may be stale: an ownership transfer that
- * committed in between would otherwise let the write below leave the space
- * ownerless or change an owner.
+ * now. The route's earlier read may be stale: an ownership transfer or an
+ * access change that committed in between would otherwise let the write below
+ * leave the space ownerless, change an owner or run on old privileges.
+ *
+ * Every write of a member's access takes the member's row first, so it also
+ * serializes saves of one member's access.
  */
 async function lockCallerAndTarget(
   tx: Executor,
@@ -53,17 +78,7 @@ async function lockCallerAndTarget(
   const target = rows.find((row) => row.id === targetMemberId)
   if (!target) throw new ApiError(404, "NOT_FOUND", "Member not found")
 
-  const roles = await loadRoles(tx, space.organizationId)
-  const isOwner = hasOwnerRole(caller.role)
-  const fresh: SpaceContext = {
-    ...space,
-    role: caller.role,
-    isOwner,
-    permissions: resolvePermissions(
-      caller.role,
-      new Map([...roles].map(([key, stored]) => [key, stored.permissions]))
-    ),
-  }
+  const fresh = await resolveMemberContext(tx, space.organizationId, caller)
   const [person] = await tx
     .select({ name: users.name, email: users.email })
     .from(users)
@@ -73,85 +88,134 @@ async function lockCallerAndTarget(
     target,
     targetName: person?.name ?? "",
     targetEmail: person?.email ?? "",
-    roles,
     fresh,
   }
 }
 
-export async function changeMemberRole(
+/** The shared calendars of a space, locked so none disappears mid-save. */
+async function lockSharedCalendars(tx: Executor, organizationId: string) {
+  const rows = await tx
+    .select({
+      id: calendars.id,
+      name: calendars.name,
+      color: calendars.color,
+      kind: calendars.kind,
+    })
+    .from(calendars)
+    .where(
+      and(
+        eq(calendars.organizationId, organizationId),
+        eq(calendars.visibility, "space")
+      )
+    )
+    .orderBy(calendars.id)
+    .for("share")
+  return rows.map((row): AuditedCalendar => ({
+    id: row.id,
+    name: row.name,
+    color: isCalendarColor(row.color) ? row.color : "blue",
+    kind: row.kind,
+  }))
+}
+
+/** What an access reaches today (a `calendar.*` permission reaches all). */
+function reachOf(access: MemberAccess): MemberCalendarAccess {
+  return calendarAccessToWire(
+    resolveCalendarAccess({ isOwner: false, ...access })
+  )
+}
+
+/**
+ * Replaces another member's permissions and calendar access. The privilege
+ * rule is judged as a diff against what is stored (see `planMemberAccess`),
+ * under the locks above, and the change is audited in the same transaction.
+ */
+export async function changeMemberAccess(
   tx: Executor,
   space: SpaceContext,
   actor: AuditActor,
   targetMemberId: string,
-  role: string
+  next: MemberAccess
 ) {
-  const { target, targetName, roles, fresh } = await lockCallerAndTarget(
+  const { target, targetName, fresh } = await lockCallerAndTarget(
     tx,
     space,
     targetMemberId
   )
   requirePermission(fresh, { member: ["update"] })
 
-  // Owner and self first: neither can be changed through this route.
-  if (hasOwnerRole(target.role)) {
-    throw new ApiError(403, "CANNOT_CHANGE_OWNER", "The owner's role is fixed")
-  }
   if (target.id === space.memberId) {
     throw new ApiError(
-      403,
-      "CANNOT_CHANGE_SELF",
-      "You cannot change your own role"
+      400,
+      "CANNOT_EDIT_SELF",
+      "You cannot change your own access"
     )
   }
-  // Only the transfer flow can make someone owner.
-  if (role === OWNER_ROLE) {
+  if (hasOwnerRole(target.role)) {
     throw new ApiError(
-      403,
-      "ROLE_NOT_ASSIGNABLE",
-      "The owner role is only given by transferring ownership"
+      400,
+      "CANNOT_EDIT_OWNER",
+      "The owner's access cannot be changed"
     )
   }
 
-  const next = roles.get(role)
-  if (!next) throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
+  const shared = await lockSharedCalendars(tx, space.organizationId)
+  const before = await loadOneMemberAccess(tx, space.organizationId, target.id)
+  const planned = planMemberAccess({
+    actor: fresh,
+    shared,
+    before,
+    next,
+  })
 
-  if (!fresh.isOwner) {
-    // Neither hand out more than you hold, nor touch someone above you.
-    assertCanGrant(fresh, next.permissions)
-    assertCanGrant(fresh, permissionsFor(target.role, roles))
-    await assertCanGrantCalendarAccess(tx, fresh, next.key)
-    await assertCanGrantCalendarAccess(tx, fresh, target.role)
+  const beforeCalendars = reachOf(before)
+  const afterCalendars = reachOf(planned)
+
+  const changes: AuditChange[] = []
+  const { added, removed } = diffPermissions(
+    before.permissions,
+    planned.permissions
+  )
+  if (added.length > 0 || removed.length > 0) {
+    changes.push({ field: "permissions", added, removed })
   }
+  const calendarChange = calendarAccessChange(
+    shared,
+    beforeCalendars,
+    afterCalendars
+  )
+  if (calendarChange) changes.push(calendarChange)
 
-  // Shared lock: a concurrent role delete waits for this change to commit and
-  // then sees the member using the role.
-  const locked = await tx
-    .select({ id: organizationRoles.id })
-    .from(organizationRoles)
-    .where(eq(organizationRoles.id, next.id))
-    .for("share")
-  // Deleted between the read above and the lock.
-  if (locked.length === 0) {
-    throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
-  }
+  const delta = snapshotDelta(accessSnapshot(before), accessSnapshot(planned))
+  if (!delta && changes.length === 0) return { access: planned, changed: false }
 
-  await tx.update(members).set({ role }).where(eq(members.id, target.id))
+  await writeMemberAccess(tx, space.organizationId, target.id, planned)
   await recordAudit(tx, {
     organizationId: space.organizationId,
     actor,
-    action: "member.update",
+    action: "member.access",
     target: { id: target.userId, label: targetName },
+    calendars: [
+      ...(calendarChange && calendarChange.field === "calendarAccess"
+        ? calendarChange.calendars.map(({ calendar }) => ({
+            id: calendar.id,
+            visibility: "space",
+            ownerId: null,
+          }))
+        : []),
+      // The snapshot holds every grant, so every one gates the entry.
+      ...accessCalendars(beforeCalendars, afterCalendars),
+    ],
     details: {
-      changes: [
-        {
-          field: "role",
-          from: roleLabelFor(target.role, roles),
-          to: next.label,
-        },
-      ],
+      changes,
+      accessPreset: presetOf({
+        permissions: planned.permissions,
+        calendarAccess: afterCalendars,
+      }),
     },
-    snapshot: snapshotDelta({ role: target.role }, { role }),
+    snapshot: delta,
   })
+  return { access: planned, changed: true }
 }
 
 export async function removeMember(
@@ -160,8 +224,11 @@ export async function removeMember(
   actor: AuditActor,
   targetMemberId: string
 ) {
-  const { target, targetName, targetEmail, roles, fresh } =
-    await lockCallerAndTarget(tx, space, targetMemberId)
+  const { target, targetName, targetEmail, fresh } = await lockCallerAndTarget(
+    tx,
+    space,
+    targetMemberId
+  )
   requirePermission(fresh, { member: ["delete"] })
 
   if (hasOwnerRole(target.role)) {
@@ -179,10 +246,8 @@ export async function removeMember(
       "You cannot remove yourself; leave the space instead"
     )
   }
-  if (!fresh.isOwner) {
-    assertCanGrant(fresh, permissionsFor(target.role, roles))
-    await assertCanGrantCalendarAccess(tx, fresh, target.role)
-  }
+  const access = await loadOneMemberAccess(tx, space.organizationId, target.id)
+  if (!fresh.isOwner) assertCanTouch(fresh, access)
 
   await tx.delete(members).where(eq(members.id, target.id))
   await deletePrivateCalendars(tx, space.organizationId, target.userId)
@@ -193,8 +258,10 @@ export async function removeMember(
     actor,
     action: "member.remove",
     target: { id: target.userId, label: targetName },
-    details: { role: roleRefOf(target.role, roles) },
-    // Enough to invite the person again with the same role.
+    // The snapshot holds the removed person's grants: they gate the entry.
+    calendars: accessCalendars(access.calendarAccess),
+    details: { accessPreset: presetOf(access) },
+    // Enough to invite the person again and give them the same access.
     snapshot: {
       before: snapshotOf({
         id: target.id,
@@ -202,6 +269,7 @@ export async function removeMember(
         role: target.role,
         createdAt: target.createdAt,
         user: { name: targetName, email: targetEmail },
+        access: accessSnapshot(access),
       }),
     },
   })

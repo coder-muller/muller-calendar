@@ -12,7 +12,17 @@
  */
 /* oxlint-disable eslint/no-await-in-loop -- steps of a scenario run in order */
 import { afterAll, beforeAll, expect, test } from "bun:test"
+import { eq } from "drizzle-orm"
 import { z } from "zod"
+
+import {
+  loadOneMemberAccess,
+  writeMemberAccess,
+} from "../calendar/member-access"
+import { getDb } from "../db"
+import { memberAccess, memberCalendarAccess, members } from "../db/schema"
+import { transferOwnership } from "../spaces/ownership"
+import { ACCESS_PRESETS } from "../spaces/shared"
 
 import {
   call,
@@ -22,6 +32,7 @@ import {
   startApi,
   stringAt,
   terminateBackends,
+  type Actor,
   type ApiProcess,
   type Fixtures,
 } from "./integration-support"
@@ -117,7 +128,7 @@ function eventBody(calendarId: string, title: string, description?: string) {
 
 async function createEvent(
   api: ApiProcess,
-  actor: { cookie: string; userId: string; memberIds: Map<string, string> },
+  actor: Actor,
   calendarId: string,
   options: { origin?: string; title?: string; description?: string } = {}
 ) {
@@ -155,7 +166,7 @@ test("auth: 401 without cookie, 409 on a space mismatch, 200 event-stream with r
   connections.push(ok)
   expect(ok.status).toBe(200)
   expect(ok.headers.get("content-type")).toContain("text/event-stream")
-  expect(ok.headers.get("cache-control")).toContain("no-cache")
+  expect(ok.headers.get("cache-control")).toContain("no-store")
   const ready = await ok.waitFor((frame) => frame.event === "ready", 5_000)
   expect(ready.event).toBe("ready")
   expect(ok.frames[0]?.event).toBe("ready")
@@ -470,6 +481,184 @@ test("revoke: removing a member sends `revoked` and closes their stream; the own
   memberStream.close()
 }, 30_000)
 
+// 6b ---------------------------------------------------------------------
+const NO_CALENDAR_LIMIT = { restricted: false, levels: {} }
+
+const access = (permissions: object, calendarAccess = NO_CALENDAR_LIMIT) => ({
+  permissions,
+  calendarAccess,
+})
+
+test("access: a saved access reaches the member's streams and the privilege rule holds over HTTP", async () => {
+  const manager = await fx.addMember(fx.s1, "member")
+  const target = await fx.addMember(fx.s1, "member")
+  // Someone from another space, to be invited and to accept.
+  const joiner = await fx.addMember(fx.s2, "member")
+  const managerId = manager.memberIds.get(fx.s1)
+  const targetId = target.memberIds.get(fx.s1)
+  const ownerId = fx.owner.memberIds.get(fx.s1)
+  const put = (actor: typeof manager, id: string | undefined, body: unknown) =>
+    call(a, actor, "PUT", `/api/spaces/members/${id}/access`, {
+      space: fx.s1,
+      body,
+    })
+
+  // Nobody without member.update changes anyone's access.
+  expect((await put(manager, targetId, access({}))).status).toBe(403)
+
+  // The owner lets the manager change access, but only holding member.update.
+  const watcher = await stream(b, target, fx.s1)
+  const mark = watcher.frames.length
+  const given = await put(
+    fx.owner,
+    managerId,
+    access({ member: ["update"], audit: ["read"] })
+  )
+  expect(given.status).toBe(200)
+  const me = await call(a, manager, "GET", "/api/spaces/current", {
+    space: fx.s1,
+  })
+  expect(me.json).toMatchObject({
+    me: {
+      isOwner: false,
+      permissions: { member: ["update"], audit: ["read"] },
+      calendarAccess: { restricted: false },
+    },
+  })
+
+  // The manager hands out what they hold, and the member's stream hears it.
+  const granted = await put(manager, targetId, access({ audit: ["read"] }))
+  expect(granted.status).toBe(200)
+  await watcher.waitFor(changeOn("space"), FANOUT_MS, mark)
+
+  // ...but not what they lack, nor what the target holds above them.
+  const tooMuch = await put(
+    manager,
+    targetId,
+    access({ audit: ["read"], event: ["delete"] })
+  )
+  expect(tooMuch.status).toBe(403)
+  expect(tooMuch.json).toMatchObject({ code: "PERMISSION_NOT_GRANTABLE" })
+  await put(fx.owner, targetId, access({ event: ["delete"] }))
+  const removeAbove = await put(manager, targetId, access({}))
+  expect(removeAbove.status).toBe(403)
+  expect(removeAbove.json).toMatchObject({ code: "PERMISSION_NOT_GRANTABLE" })
+
+  // Not themselves, not the owner.
+  const self = await put(manager, managerId, access({}))
+  expect(self.status).toBe(400)
+  expect(self.json).toMatchObject({ code: "CANNOT_EDIT_SELF" })
+  const owner = await put(manager, ownerId, access({}))
+  expect(owner.status).toBe(400)
+  expect(owner.json).toMatchObject({ code: "CANNOT_EDIT_OWNER" })
+
+  // Restricted calendars: a list the manager reaches is fine, one they do not is not.
+  const limited = await put(
+    fx.owner,
+    targetId,
+    access({}, { restricted: true, levels: { [fx.sharedCalendar]: "read" } })
+  )
+  expect(limited.status).toBe(200)
+  const listing = await call(a, fx.owner, "GET", "/api/spaces/members", {
+    space: fx.s1,
+  })
+  expect(listing.json).toMatchObject({
+    members: expect.arrayContaining([
+      expect.objectContaining({
+        id: targetId,
+        access: {
+          permissions: {},
+          calendarAccess: {
+            restricted: true,
+            levels: { [fx.sharedCalendar]: "read" },
+          },
+        },
+      }),
+    ]),
+  })
+  // better-auth lets any "member" reach its space update, so our hook must
+  // gate it on the member's own permission.
+  const rename = (actor: Actor) =>
+    call(a, actor, "POST", "/api/auth/organization/update", {
+      body: { organizationId: fx.s1, data: { name: `Renamed ${fx.prefix}` } },
+      headers: { origin: new URL(process.env.BETTER_AUTH_URL ?? "").origin },
+    })
+  expect((await rename(manager)).status).toBe(403)
+  await put(
+    fx.owner,
+    managerId,
+    access({ member: ["update"], audit: ["read"], organization: ["update"] })
+  )
+  expect((await rename(manager)).status).toBe(200)
+
+  // Inviting needs invitation.create; "full" also needs every permission.
+  const invitePath = "/api/spaces/invitations"
+  const inviteBody = (preset: string) => ({
+    emails: [joiner.email],
+    preset,
+  })
+  const noInvite = await call(a, manager, "POST", invitePath, {
+    space: fx.s1,
+    body: inviteBody("basic"),
+  })
+  expect(noInvite.status).toBe(403)
+  await put(
+    fx.owner,
+    managerId,
+    access({ member: ["update"], audit: ["read"], invitation: ["create"] })
+  )
+  const fullInvite = await call(a, manager, "POST", invitePath, {
+    space: fx.s1,
+    body: inviteBody("full"),
+  })
+  expect(fullInvite.status).toBe(403)
+  expect(fullInvite.json).toMatchObject({ code: "PERMISSION_NOT_GRANTABLE" })
+
+  // The owner invites with full access; accepting stores exactly that.
+  const sent = await call(a, fx.owner, "POST", invitePath, {
+    space: fx.s1,
+    body: inviteBody("full"),
+  })
+  expect(sent.status).toBe(200)
+  const invitationId = stringAt(sent.json, "results", "0", "invitationId")
+  const listed = await call(a, fx.owner, "GET", "/api/spaces/members", {
+    space: fx.s1,
+  })
+  expect(listed.json).toMatchObject({
+    invitations: [{ id: invitationId, preset: "full" }],
+  })
+  const accepted = await call(
+    a,
+    joiner,
+    "POST",
+    "/api/auth/organization/accept-invitation",
+    {
+      body: { invitationId },
+      headers: { origin: new URL(process.env.BETTER_AUTH_URL ?? "").origin },
+    }
+  )
+  expect(accepted.status).toBe(200)
+  const after = await call(a, fx.owner, "GET", "/api/spaces/members", {
+    space: fx.s1,
+  })
+  expect(after.json).toMatchObject({
+    members: expect.arrayContaining([
+      expect.objectContaining({
+        userId: joiner.userId,
+        isOwner: false,
+        access: {
+          permissions: expect.objectContaining({
+            member: ["update", "delete"],
+          }),
+          calendarAccess: { restricted: false, levels: {} },
+        },
+      }),
+    ]),
+  })
+
+  watcher.close()
+}, 30_000)
+
 // 7 ----------------------------------------------------------------------
 test("resync: killing B's LISTEN backend makes its streams resync, and changes still arrive", async () => {
   const watcher = await stream(b, fx.owner, fx.s1)
@@ -531,6 +720,63 @@ test("capacity: a person's 11th stream in one process gets 503 REALTIME_FULL", a
   again.close()
   for (const connection of open) connection.close()
 }, 30_000)
+
+// 12 ---------------------------------------------------------------------
+test("transfer: with `full` the previous owner stays a member with everything, and the new owner keeps no stored access", async () => {
+  const heir = await fx.addMember(fx.s2, "member")
+  const heirId = heir.memberIds.get(fx.s2) ?? ""
+  const previousId = fx.other.memberIds.get(fx.s2) ?? ""
+  const db = getDb()
+  // The heir had a restricted access, which must not outlive becoming owner.
+  await db.transaction((tx) =>
+    writeMemberAccess(tx, fx.s2, heirId, {
+      permissions: { audit: ["read"] },
+      calendarAccess: {
+        restricted: true,
+        levels: { [fx.s2Calendar]: "read" },
+      },
+    })
+  )
+
+  await db.transaction((tx) =>
+    transferOwnership(tx, {
+      organizationId: fx.s2,
+      currentUserId: fx.other.userId,
+      actor: { id: fx.other.userId, name: "Realtime other" },
+      targetMemberId: heirId,
+      after: { type: "full" },
+    })
+  )
+
+  const rows = await db
+    .select({ id: members.id, role: members.role })
+    .from(members)
+    .where(eq(members.organizationId, fx.s2))
+  expect(
+    Object.fromEntries(rows.map((row) => [row.id, row.role]))
+  ).toMatchObject({ [heirId]: "owner", [previousId]: "member" })
+  expect(await loadOneMemberAccess(db, fx.s2, previousId)).toEqual(
+    ACCESS_PRESETS.full
+  )
+  expect(await loadOneMemberAccess(db, fx.s2, heirId)).toEqual(
+    ACCESS_PRESETS.basic
+  )
+  expect(
+    await db.$count(
+      memberCalendarAccess,
+      eq(memberCalendarAccess.memberId, heirId)
+    )
+  ).toBe(0)
+  expect(await db.$count(memberAccess, eq(memberAccess.memberId, heirId))).toBe(
+    0
+  )
+
+  // The new owner holds everything, whatever is stored.
+  const me = await call(a, heir, "GET", "/api/spaces/current", { space: fx.s2 })
+  expect(me.json).toMatchObject({
+    me: { isOwner: true, calendarAccess: { restricted: false } },
+  })
+})
 
 // 10 ---------------------------------------------------------------------
 test("every change frame seen during the run is exactly topics, at and origin", () => {

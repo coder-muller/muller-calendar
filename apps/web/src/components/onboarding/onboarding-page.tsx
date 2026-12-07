@@ -1,4 +1,5 @@
 import { useState } from "react"
+import type { AccessPresetKey } from "api/spaces-shared"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
 import { LazyMotion, domAnimation } from "motion/react"
 
@@ -67,7 +68,11 @@ export function OnboardingPage() {
     logo: string | null
   } | null>(null)
   const [results, setResults] = useState<InviteResult[] | null>(null)
-  const [retry, setRetry] = useState<string[]>([])
+  // What the invite step shows again after going back or fixing a failure.
+  const [retry, setRetry] = useState<{
+    emails: string[]
+    preset: AccessPresetKey
+  }>({ emails: [], preset: "basic" })
 
   const pending = invitations.data ?? []
   const inviting = search.step === "invite" && spaceId !== null
@@ -161,17 +166,19 @@ export function OnboardingPage() {
 
             {step === "invite" ? (
               <InviteStep
-                initialEmails={retry}
-                onBack={(emails) => {
+                initialEmails={retry.emails}
+                initialPreset={retry.preset}
+                onBack={(emails, preset) => {
                   setDirection(-1)
-                  setRetry(emails)
+                  setRetry({ emails, preset })
                   void navigate({
                     to: "/onboarding",
                     search: { step: "calendar" },
                   })
                 }}
-                onSent={(sent) => {
+                onSent={(sent, preset) => {
                   setDirection(1)
+                  setRetry((last) => ({ ...last, preset }))
                   setResults(sent)
                 }}
                 onSkip={() => void finish()}
@@ -183,7 +190,7 @@ export function OnboardingPage() {
                 results={results}
                 onFix={(emails) => {
                   setDirection(-1)
-                  setRetry(emails)
+                  setRetry((last) => ({ ...last, emails }))
                   setResults(null)
                 }}
                 onFinish={() => void finish()}

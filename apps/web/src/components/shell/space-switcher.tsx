@@ -49,7 +49,8 @@ export function SpaceSwitcher() {
   const known = spaces.data?.find((space) => space.id === activeId)
   const name = current.data?.space.name ?? known?.name
   const logo = current.data ? current.data.space.logo : known?.logo
-  const role = current.data?.me.roleLabel
+  // Only the owner holds a position of its own; everyone else is just a member.
+  const role = current.data?.me.isOwner ? current.data.space.ownerLabel : null
 
   async function select(spaceId: string) {
     setOpen(false)
@@ -128,7 +129,7 @@ export function SpaceSwitcher() {
                         {space.name}
                       </span>
                       {/* The item's own check (on the trailing edge) marks
-                          the active space; the role sits just before it. */}
+                          the active space; the owner label sits just before it. */}
                       {active ? (
                         <>
                           {role ? (

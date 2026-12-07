@@ -15,7 +15,7 @@ import {
 } from "@/lib/spaces/logo-api"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
 import { getBelievedSpaceId } from "@/lib/spaces/space-header"
-import type { ConfirmationProof, TransferAfter } from "@/lib/spaces/types"
+import type { ConfirmationProof } from "@/lib/spaces/types"
 
 /**
  * better-auth requires a slug; the server only fills it in when absent, so we
@@ -93,6 +93,22 @@ export function useUpdateSpace() {
         queryClient.invalidateQueries({ queryKey: queryKeys.spaceScope }),
         queryClient.invalidateQueries({ queryKey: queryKeys.mySpaces }),
       ]),
+  })
+}
+
+/**
+ * Renames the owner's position (owner only). It shows in the members list,
+ * the switcher and the invitations, so the whole space scope refreshes.
+ */
+export function useRenameOwnerLabel() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: { label: string }) =>
+      (await unwrap(api.api.spaces["owner-label"].$patch({ json: input })))
+        .ownerLabel,
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.spaceScope }),
   })
 }
 
@@ -192,6 +208,9 @@ export function useLeaveSpace() {
       // With none left, the guards go to onboarding.
       try {
         await activate(result.nextSpaceId)
+      } catch {
+        // Done on the server: a failed switch must not read as a failure.
+        // The refresh below and the space guards recover.
       } finally {
         await refresh()
       }
@@ -213,35 +232,9 @@ export function useDeleteSpace() {
       // one fails, or the screen would keep showing a deleted space.
       try {
         await activate(result.nextSpaceId)
-      } finally {
-        await refresh()
-      }
-      return result
-    },
-  })
-}
-
-/**
- * Hands the active space to another member, after the e-mailed code or a passkey. `after`
- * says what happens to me: keep a role, or leave.
- */
-export function useTransferOwnership() {
-  const refresh = useRefreshSpaces()
-
-  return useMutation({
-    mutationFn: async (
-      input: {
-        memberId: string
-        after: TransferAfter
-      } & ConfirmationProof
-    ) => {
-      const result = await unwrap(
-        api.api.spaces["transfer-ownership"].$post({ json: input })
-      )
-      // The transfer is done on the server: refresh whatever happens next.
-      try {
-        // Left: the active space is gone from my list, move to the next one.
-        if (result.left) await activate(result.nextSpaceId)
+      } catch {
+        // Done on the server: a failed switch must not read as a failure.
+        // The refresh below and the space guards recover.
       } finally {
         await refresh()
       }

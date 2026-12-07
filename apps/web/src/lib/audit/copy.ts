@@ -40,7 +40,7 @@ export const DOMAIN_LABELS: Record<AuditDomain, string> = {
   space: "Espaço",
   member: "Membros",
   invitation: "Convites",
-  role: "Cargos",
+  role: "Cargos (histórico)",
 }
 
 // ---------------------------------------------------------------------------
@@ -64,6 +64,7 @@ const VERBS = {
   "member.join": "entrou no espaço",
   "member.leave": "saiu do espaço",
   "member.update": "mudou o cargo de",
+  "member.access": "alterou o acesso de",
   "member.remove": "removeu",
   "invitation.create": "convidou",
   "invitation.resend": "reenviou o convite para",
@@ -229,6 +230,12 @@ const PERMISSION_LABELS: ReadonlyMap<string, string> = new Map(
 
 const PALETTES: Record<string, string> = { soft: "Suaves", vivid: "Vivas" }
 
+const PRESETS: Record<string, string> = {
+  basic: "Básico",
+  full: "Acesso total",
+  custom: "Personalizado",
+}
+
 const ACCESS: Record<string, string> = {
   all: "Todos os calendários",
   restricted: "Só alguns calendários",
@@ -261,8 +268,11 @@ function viewsOf(change: AuditChange, now: Date): ChangeView[] {
     case "title":
       return [swap("Título", change.from, change.to, "Sem título")]
     case "name":
-    case "label":
       return [swap("Nome", change.from, change.to)]
+    case "label":
+      // The owner's position today; a role's name in older entries, so the
+      // label names neither.
+      return [swap("Nome exibido", change.from, change.to)]
     case "email":
       return [swap("E-mail", change.from, change.to)]
     case "role":
@@ -429,6 +439,12 @@ export function describeFacts(
   }
   if (details.email && details.email !== entry.target?.label) {
     facts.push({ label: "E-mail", value: details.email })
+  }
+  if (details.accessPreset) {
+    facts.push({
+      label: "Acesso",
+      value: PRESETS[details.accessPreset] ?? details.accessPreset,
+    })
   }
   if (details.role) facts.push({ label: "Cargo", value: details.role.label })
   if (details.note === "left") {

@@ -69,6 +69,8 @@ function errorCode(error: unknown): string | undefined {
 export type ConfirmWithCodeDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Where focus goes on close when the opener is gone. */
+  finalFocus?: () => HTMLElement | null
   /** Which e-mail the server sends: it also scopes the code to this action. */
   action: ConfirmationAction
   /** Names the action and its object: "Excluir o espaço Casa?". */
@@ -120,6 +122,7 @@ export type ConfirmWithCodeDialogProps = {
 export function ConfirmWithCodeDialog({
   open,
   onOpenChange,
+  finalFocus,
   ...rest
 }: ConfirmWithCodeDialogProps) {
   const [pending, setPending] = useState(false)
@@ -139,6 +142,7 @@ export function ConfirmWithCodeDialog({
         showCloseButton={!pending}
         // The name field comes first when asked for; otherwise the default.
         initialFocus={() => nameRef.current}
+        {...(finalFocus ? { finalFocus } : {})}
         className="sm:max-w-md"
       >
         <LazyMotion features={domAnimation} strict>

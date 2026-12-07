@@ -1,6 +1,6 @@
 import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
-import { eq } from "drizzle-orm"
+import { and, eq, or } from "drizzle-orm"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { admin } from "better-auth/plugins/admin"
@@ -20,27 +20,31 @@ import {
   insertDefaultCalendar,
   insertHolidaysCalendar,
 } from "../calendar/db"
+import {
+  loadOneMemberAccess,
+  writeMemberAccess,
+} from "../calendar/member-access"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
 import { sendOtpEmail } from "../email/send-otp-email"
 import { getEnv } from "../env"
 import { publishChange } from "../realtime/publish"
-import {
-  findOldestSpaceId,
-  insertDefaultRoles,
-  isMember,
-  repairActiveSpace,
-} from "../spaces/db"
+import { resolveMemberContext } from "../spaces/context"
+import { findOldestSpaceId, isMember, repairActiveSpace } from "../spaces/db"
 import { defaultSpaceLogo } from "../spaces/logo"
-import { loadRoleLabel, loadRoles, roleRefOf } from "../spaces/roles"
+import { hasOwnerRole } from "../spaces/permissions"
 import {
   ac,
+  ACCESS_PRESETS,
+  canGrant,
   DEFAULT_EVENT_PALETTE,
   INVITATION_EXPIRES_IN_DAYS,
-  MAXIMUM_ROLES_PER_SPACE,
+  isAccessPreset,
+  memberRole,
   owner,
   OWNER_ROLE,
+  presetOf,
 } from "../spaces/shared"
 import { assignSlug } from "../spaces/slug"
 import {
@@ -69,6 +73,7 @@ import {
   requireValidPasskeyName,
 } from "./passkey-hooks"
 import { relyingParty } from "../account/passkey-confirmation"
+import { invitationPresetInScope } from "./invitation-preset"
 import {
   ACCEPT_INVITATION_PATH,
   rememberActiveSpace,
@@ -115,6 +120,17 @@ function checkUserFields<T extends Record<string, unknown>>(user: T) {
   const imaged = checkUserImage(row)
   const data = imaged?.data ?? named?.data
   return data ? { data: { ...row, ...data } } : undefined
+}
+
+function forbidden() {
+  return APIError.from("FORBIDDEN", {
+    code: "FORBIDDEN",
+    message: "You are not allowed to do this",
+  })
+}
+
+function presetFrom(value: unknown) {
+  return isAccessPreset(value) ? value : "basic"
 }
 
 function createAuth() {
@@ -486,22 +502,23 @@ function createAuth() {
       }),
       organization({
         ac,
-        // Only the owner is fixed in code; every other role lives per space.
-        roles: { owner },
+        /**
+         * Only the owner is a distinct position; everyone else is "member",
+         * and what a member may do lives in `member_access` (our routes check
+         * it). Dynamic access control is off, so no endpoint can create or
+         * change roles; the role endpoints stay in `disabledPaths` as well.
+         */
+        roles: { owner, member: memberRole },
         creatorRole: OWNER_ROLE,
         organizationLimit: SPACE_LIMIT_PER_USER,
         invitationExpiresIn: INVITATION_EXPIRES_IN_DAYS * SECONDS_PER_DAY,
-        dynamicAccessControl: {
-          enabled: true,
-          maximumRolesPerOrganization: MAXIMUM_ROLES_PER_SPACE,
-        },
         schema: {
           organization: {
             additionalFields: {
               /**
-               * What the space calls its owner role; null reads as "Dono".
+               * What the space calls its owner; null reads as "Dono".
                * `input: false` like `eventPalette`: only
-               * `PATCH /api/spaces/roles/owner` sets it.
+               * `PATCH /api/spaces/owner-label` sets it.
                */
               ownerRoleLabel: {
                 type: "string",
@@ -522,10 +539,20 @@ function createAuth() {
               },
             },
           },
-          organizationRole: {
+          invitation: {
             additionalFields: {
-              /** What people see; `role` stays the fixed key members point to. */
-              label: { type: "string", required: true },
+              /**
+               * What the person gets on accepting: "basic" or "full" (see
+               * `ACCESS_PRESETS`). `input: false` keeps clients from setting
+               * it (the invitation routes are closed to browsers anyway); our
+               * route passes it through `withInvitationPreset`.
+               */
+              accessPreset: {
+                type: "string",
+                required: false,
+                defaultValue: "basic",
+                input: false,
+              },
             },
           },
         },
@@ -544,7 +571,7 @@ function createAuth() {
             email: invitation.email,
             inviterName: inviter.user.name,
             spaceName: space.name,
-            roleLabel: await loadRoleLabel(space.id, invitation.role),
+            preset: presetFrom(Reflect.get(invitation, "accessPreset")),
             expiresAt: new Date(invitation.expiresAt),
           })
         },
@@ -553,7 +580,6 @@ function createAuth() {
             data: { ...draft, logo: draft.logo || defaultSpaceLogo() },
           }),
           afterCreateOrganization: async ({ organization: created, user }) => {
-            await insertDefaultRoles(getDb(), created.id)
             await insertDefaultCalendar(getDb(), created.id, user.id)
             await insertHolidaysCalendar(getDb(), created.id)
             await recordAuditSafely(async () => ({
@@ -586,7 +612,18 @@ function createAuth() {
           }) => {
             // `next` is only the incoming fields; the id lives on the member.
             const organizationId = member?.organizationId
-            if (!organizationId) return
+            if (!member || !organizationId) throw forbidden()
+            // better-auth lets every "member" through (their access is ours to
+            // judge), so the space update is gated here, on the member's own
+            // permissions, before anything is written.
+            const context = await resolveMemberContext(
+              getDb(),
+              organizationId,
+              member
+            )
+            if (!canGrant(context.permissions, { organization: ["update"] })) {
+              throw forbidden()
+            }
             try {
               const [current] = await getDb()
                 .select({
@@ -624,6 +661,13 @@ function createAuth() {
             }
           },
           /**
+           * The invitation's access preset is stored by the invitation route
+           * (see `withInvitationPreset`), never taken from a request body.
+           */
+          beforeCreateInvitation: async () => ({
+            data: { accessPreset: invitationPresetInScope() },
+          }),
+          /**
            * A second membership in the same space (an invitation accepted by
            * someone who joined another way meanwhile) is refused; the unique
            * index on members is the backstop for races.
@@ -652,17 +696,71 @@ function createAuth() {
           afterAcceptInvitation: async ({
             organization: space,
             member,
+            invitation,
             user,
           }) => {
+            // Whoever accepts gets what the invitation carried. If this write
+            // fails the person stays with basic access (the safe side).
+            const invited = presetFrom(Reflect.get(invitation, "accessPreset"))
+            let preset = invited
+            try {
+              // Under the member's row lock, like every other access write,
+              // so an edit made at the same moment takes turns with this one.
+              await getDb().transaction(async (tx) => {
+                // The new member's row and the inviter's, in id order like
+                // every other member lock, so they cannot deadlock.
+                const locked = await tx
+                  .select({
+                    id: schema.members.id,
+                    userId: schema.members.userId,
+                    role: schema.members.role,
+                  })
+                  .from(schema.members)
+                  .where(
+                    and(
+                      eq(schema.members.organizationId, space.id),
+                      or(
+                        eq(schema.members.id, member.id),
+                        eq(schema.members.userId, invitation.inviterId)
+                      )
+                    )
+                  )
+                  .orderBy(schema.members.id)
+                  .for("update")
+                // Full access is only handed out by someone who still holds
+                // it: an inviter removed or demoted since sending the
+                // invitation no longer vouches for it, so it becomes basic.
+                if (invited === "full") {
+                  const inviter = locked.find(
+                    (row) => row.userId === invitation.inviterId
+                  )
+                  const stillFull =
+                    inviter !== undefined &&
+                    (hasOwnerRole(inviter.role) ||
+                      presetOf(
+                        await loadOneMemberAccess(tx, space.id, inviter.id)
+                      ) === "full")
+                  if (!stillFull) preset = "basic"
+                }
+                await writeMemberAccess(
+                  tx,
+                  space.id,
+                  member.id,
+                  ACCESS_PRESETS[preset]
+                )
+              })
+            } catch (error) {
+              console.error(
+                "[spaces] could not apply the invitation access",
+                error
+              )
+            }
             await recordAuditSafely(async () => ({
               organizationId: space.id,
               actor: { id: user.id, name: user.name },
               action: "member.join",
               details: {
-                role: roleRefOf(
-                  member.role,
-                  await loadRoles(getDb(), space.id)
-                ),
+                accessPreset: presetOf(ACCESS_PRESETS[preset]),
                 email: user.email,
               },
               snapshot: {
@@ -687,9 +785,8 @@ function createAuth() {
               action: "invitation.reject",
               target: { id: invitation.id, label: invitation.email },
               details: {
-                role: roleRefOf(
-                  invitation.role,
-                  await loadRoles(getDb(), space.id)
+                accessPreset: presetFrom(
+                  Reflect.get(invitation, "accessPreset")
                 ),
               },
               // No token or link: only what recreates the invitation.
@@ -697,7 +794,9 @@ function createAuth() {
                 before: snapshotOf({
                   id: invitation.id,
                   email: invitation.email,
-                  role: invitation.role,
+                  accessPreset: presetFrom(
+                    Reflect.get(invitation, "accessPreset")
+                  ),
                   status: invitation.status,
                   expiresAt: invitation.expiresAt,
                   createdAt: invitation.createdAt,

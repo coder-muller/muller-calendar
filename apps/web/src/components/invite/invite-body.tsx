@@ -11,6 +11,7 @@ import {
   type Icon,
 } from "@tabler/icons-react"
 
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   AlertDialog,
@@ -28,9 +29,9 @@ import { AuthTextButton } from "@/components/auth/auth-link"
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError } from "@/components/auth/text-field"
 import { clearAllRecents } from "@/components/search/recent-events"
-import { RoleBadge } from "@/components/spaces/role-badge"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage, unwrapAuth } from "@/lib/api"
+import { PRESET_LABEL } from "@/lib/spaces/member-access"
 import { authClient } from "@/lib/auth/client"
 import { invalidateSession } from "@/lib/auth/session"
 import { queryKeys } from "@/lib/query-keys"
@@ -262,11 +263,11 @@ function Pending({
       </div>
 
       <dl className="divide-y rounded-xl border bg-card text-sm">
-        {preview.roleLabel ? (
+        {preview.preset ? (
           <div className="flex items-center justify-between gap-4 px-4 py-3">
-            <dt className="text-muted-foreground">Cargo</dt>
+            <dt className="text-muted-foreground">Acesso</dt>
             <dd>
-              <RoleBadge label={preview.roleLabel} />
+              <Badge variant="secondary">{PRESET_LABEL[preview.preset]}</Badge>
             </dd>
           </div>
         ) : null}

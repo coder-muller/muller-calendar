@@ -41,8 +41,7 @@ export function keysForTopics(
       keys.push(
         queryKeys.current(spaceId),
         queryKeys.members(spaceId),
-        queryKeys.roles(spaceId),
-        // A role decides which calendars a search may read.
+        // A member's access decides which calendars a search may read.
         queryKeys.eventSearches(spaceId),
         // A history names members, with their avatars.
         queryKeys.eventActivities(spaceId),

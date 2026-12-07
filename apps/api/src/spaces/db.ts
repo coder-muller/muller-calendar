@@ -1,34 +1,12 @@
 import { and, asc, eq, sql } from "drizzle-orm"
 
 import { getDb } from "../db"
-import { members, organizationRoles, sessions } from "../db/schema"
-import { DEFAULT_ROLES, OWNER_ROLE, OWNER_ROLE_LABEL } from "./shared"
+import { members, organizations, sessions } from "../db/schema"
+import { OWNER_ROLE_LABEL } from "./shared"
 
 type Db = ReturnType<typeof getDb>
 /** Either the pool or a transaction: both expose the same query builders. */
 export type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0]
-
-/** Every space starts with the Administrador and Membro roles. */
-export async function insertDefaultRoles(
-  executor: Executor,
-  organizationId: string
-) {
-  const now = new Date()
-  await executor
-    .insert(organizationRoles)
-    .values(
-      DEFAULT_ROLES.map((role) => ({
-        id: crypto.randomUUID(),
-        organizationId,
-        role: role.key,
-        label: role.label,
-        permission: JSON.stringify(role.permissions),
-        createdAt: now,
-        updatedAt: now,
-      }))
-    )
-    .onConflictDoNothing()
-}
 
 export async function isMember(
   executor: Executor,
@@ -90,15 +68,19 @@ export async function repairActiveSpace(
     )
 }
 
-/**
- * What a role key reads as for people: the stored label, or for the owner the
- * space's own name for it ("Dono" until the space renames it).
- */
-export function displayRoleLabel(
-  key: string,
-  label: string | null | undefined,
-  ownerLabel?: string | null
+/** What the space calls its owner position ("Dono" until it renames it). */
+export function ownerLabelOf(label: string | null | undefined) {
+  return label?.trim() || OWNER_ROLE_LABEL
+}
+
+export async function loadOwnerLabel(
+  executor: Executor,
+  organizationId: string
 ) {
-  if (key === OWNER_ROLE) return ownerLabel?.trim() || OWNER_ROLE_LABEL
-  return label?.trim() || key
+  const [row] = await executor
+    .select({ label: organizations.ownerRoleLabel })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId))
+    .limit(1)
+  return ownerLabelOf(row?.label)
 }

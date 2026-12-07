@@ -9,9 +9,9 @@ import type { CalendarAccessLevel } from "../calendar/shared"
  */
 
 /**
- * Everything a member can be allowed to do in a space. Roles are built from
- * these actions only; a feature that needs a new permission adds it here and
- * to `PERMISSION_CATALOG`.
+ * Everything a member can be allowed to do in a space. Each member holds a
+ * subset of these actions (see `member_access`); a feature that needs a new
+ * permission adds it here and to `PERMISSION_CATALOG`.
  */
 export const statement = {
   // Deleting a space is owner-only by design (the owner role holds it
@@ -19,8 +19,6 @@ export const statement = {
   organization: ["update"],
   member: ["update", "delete"],
   invitation: ["create", "cancel"],
-  // Roles: better-auth's dynamic access control checks this resource.
-  ac: ["create", "read", "update", "delete"],
   // Shared calendars; anyone may manage their own private ones.
   calendar: ["create", "update", "delete"],
   // Other people's events in shared calendars; the author always may.
@@ -36,7 +34,6 @@ export const PERMISSION_RESOURCES = [
   "organization",
   "member",
   "invitation",
-  "ac",
   "calendar",
   "event",
   "audit",
@@ -46,63 +43,44 @@ export type PermissionAction<
   R extends PermissionResource = PermissionResource,
 > = (typeof statement)[R][number]
 
-/** A role's permissions: for each resource, the actions it allows. */
-export type RolePermissions = {
+/** A member's permissions: for each resource, the actions it allows. */
+export type PermissionMap = {
   [R in PermissionResource]?: PermissionAction<R>[]
 }
 
 export const ac = createAccessControl(statement)
 
 /** Every action of the catalog: the owner's permissions. */
-export const ALL_PERMISSIONS: RolePermissions = {
+export const ALL_PERMISSIONS: PermissionMap = {
   organization: [...statement.organization],
   member: [...statement.member],
   invitation: [...statement.invitation],
-  ac: [...statement.ac],
   calendar: [...statement.calendar],
   event: [...statement.event],
   audit: [...statement.audit],
 }
 
-/** The only role fixed in code; every other role lives in `organization_roles`. */
+/**
+ * The only position fixed in code is the owner (`members.role`). Every other
+ * member has the role key "member"; what they can do lives in `member_access`.
+ */
 export const owner = ac.newRole(ALL_PERMISSIONS)
 
 export const OWNER_ROLE = "owner"
+export const MEMBER_ROLE = "member"
 export const OWNER_ROLE_LABEL = "Dono"
 
-export type DefaultRoleDefinition = {
-  key: string
-  label: string
-  permissions: RolePermissions
-}
-
 /**
- * The roles every space starts with. Afterwards they are ordinary roles:
- * renamed, edited or deleted like any other.
+ * What better-auth itself lets a "member" do. The only better-auth routes a
+ * browser can still reach that ask for a permission are the space update (its
+ * gate is `beforeUpdateOrganization`, which checks the member's own access) and
+ * the invitation ones, which are closed to browsers and only called by our
+ * routes after their own privilege checks.
  */
-export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
-  {
-    key: "admin",
-    label: "Administrador",
-    permissions: {
-      organization: ["update"],
-      member: ["update", "delete"],
-      invitation: ["create", "cancel"],
-      ac: ["create", "read", "update", "delete"],
-      calendar: ["create", "update", "delete"],
-      event: ["update", "delete"],
-      audit: ["read"],
-    },
-  },
-  {
-    key: "member",
-    label: "Membro",
-    permissions: {},
-  },
-]
-
-/** The role an invitation gets when none is picked. */
-export const DEFAULT_MEMBER_ROLE = "member"
+export const memberRole = ac.newRole({
+  organization: ["update"],
+  invitation: ["create", "cancel"],
+})
 
 export type PermissionCatalogEntry = {
   resource: PermissionResource
@@ -129,8 +107,8 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     actions: [
       {
         action: "update",
-        label: "Alterar cargos",
-        description: "Trocar o cargo de outros membros.",
+        label: "Alterar o acesso de membros",
+        description: "Mudar o que outras pessoas podem fazer no espaço.",
       },
       {
         action: "delete",
@@ -152,32 +130,6 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         action: "cancel",
         label: "Cancelar convites",
         description: "Cancelar convites que ainda estão pendentes.",
-      },
-    ],
-  },
-  {
-    resource: "ac",
-    label: "Cargos",
-    actions: [
-      {
-        action: "create",
-        label: "Criar cargos",
-        description: "Criar novos cargos com um conjunto de permissões.",
-      },
-      {
-        action: "read",
-        label: "Ver cargos",
-        description: "Ver os cargos do espaço e suas permissões.",
-      },
-      {
-        action: "update",
-        label: "Editar cargos",
-        description: "Alterar o nome e as permissões de um cargo.",
-      },
-      {
-        action: "delete",
-        label: "Excluir cargos",
-        description: "Excluir cargos que ninguém usa.",
       },
     ],
   },
@@ -247,20 +199,15 @@ export const INVITATION_EXPIRES_IN_DAYS = 7
 export const MAX_INVITE_EMAILS = 20
 export const CONFIRMATION_CODE_LENGTH = 6
 
-/** How many custom roles a space can hold (the owner role aside). */
-export const MAXIMUM_ROLES_PER_SPACE = 20
-
-export const ROLE_LABEL_MIN = 2
-export const ROLE_LABEL_MAX = 40
+/** The label of the owner position, which only the owner can rename. */
+export const OWNER_LABEL_MIN = 2
+export const OWNER_LABEL_MAX = 40
 
 /**
  * Whether `actor` may hand out `target`: it asks for nothing the actor lacks.
  * The owner is checked by callers before this (it holds everything anyway).
  */
-export function canGrant(
-  actor: RolePermissions,
-  target: RolePermissions
-): boolean {
+export function canGrant(actor: PermissionMap, target: PermissionMap): boolean {
   // Looked up by name so an unknown resource in `target` simply finds nothing.
   const held: Record<string, readonly string[] | undefined> = actor
   return Object.entries(target).every(([resource, actions]) =>
@@ -268,16 +215,93 @@ export function canGrant(
   )
 }
 
-/** Roles that manage shared calendars always reach all of them. */
-export function managesCalendars(permissions: RolePermissions): boolean {
+/** Permissions as "resource.action" entries, the way the audit log lists them. */
+export function permissionEntries(permissions: PermissionMap): string[] {
+  return PERMISSION_RESOURCES.flatMap((resource) =>
+    (permissions[resource] ?? []).map((action) => `${resource}.${action}`)
+  )
+}
+
+/**
+ * Keeps only resources and actions the catalog knows, in catalog order, so a
+ * stored value (or a request body) can never carry something unknown and a
+ * stale client can still save after the catalog changes.
+ */
+export function sanitizePermissions(input: unknown): PermissionMap {
+  if (!input || typeof input !== "object") return {}
+
+  const result: Record<string, string[]> = {}
+  for (const resource of PERMISSION_RESOURCES) {
+    const stored: unknown = Reflect.get(input, resource)
+    if (!Array.isArray(stored)) continue
+
+    const allowed = statement[resource].filter((action) =>
+      stored.includes(action)
+    )
+    if (allowed.length > 0) result[resource] = [...allowed]
+  }
+  return result
+}
+
+/** What changed between two permission sets, as "resource.action" entries. */
+export function diffPermissions(before: PermissionMap, after: PermissionMap) {
+  const was = permissionEntries(before)
+  const now = permissionEntries(after)
+  return {
+    added: now.filter((entry) => !was.includes(entry)),
+    removed: was.filter((entry) => !now.includes(entry)),
+  }
+}
+
+/** Members that manage shared calendars always reach all of them. */
+export function managesCalendars(permissions: PermissionMap): boolean {
   return (permissions.calendar?.length ?? 0) > 0
 }
 
-/** Which shared calendars a role reaches (see `role_calendar_access`). */
-export type RoleCalendarAccess = {
+/** Which shared calendars a member reaches (see `member_calendar_access`). */
+export type MemberCalendarAccess = {
   restricted: boolean
   /** calendarId -> level; a shared calendar missing here is hidden. */
   levels: Record<string, CalendarAccessLevel>
+}
+
+/** Everything one member may do: permissions plus calendar reach. */
+export type MemberAccess = {
+  permissions: PermissionMap
+  calendarAccess: MemberCalendarAccess
+}
+
+/**
+ * The shortcuts the access editor offers (and invitations carry). They are
+ * never stored: saving applies their values, and a member whose access
+ * matches one reads as it (`presetOf`).
+ */
+export const ACCESS_PRESET_KEYS = ["basic", "full"] as const
+export type AccessPresetKey = (typeof ACCESS_PRESET_KEYS)[number]
+
+export function isAccessPreset(value: unknown): value is AccessPresetKey {
+  return ACCESS_PRESET_KEYS.some((key) => key === value)
+}
+
+/** Básico: no permissions, every calendar. Acesso total: every permission, every calendar. */
+export const ACCESS_PRESETS: Readonly<Record<AccessPresetKey, MemberAccess>> = {
+  basic: { permissions: {}, calendarAccess: { restricted: false, levels: {} } },
+  full: {
+    permissions: ALL_PERMISSIONS,
+    calendarAccess: { restricted: false, levels: {} },
+  },
+}
+
+export type AccessPresetLabel = AccessPresetKey | "custom"
+
+/** Which preset an access equals, or "custom". Permissions compare by content. */
+export function presetOf(access: MemberAccess): AccessPresetLabel {
+  if (access.calendarAccess.restricted) return "custom"
+  const held = permissionEntries(sanitizePermissions(access.permissions))
+  if (held.length === 0) return "basic"
+  return held.length === permissionEntries(ALL_PERMISSIONS).length
+    ? "full"
+    : "custom"
 }
 
 /**

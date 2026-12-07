@@ -10,7 +10,6 @@ export const queryKeys = {
   spaceScope: ["space"] as const,
   current: (spaceId: string | null) => ["space", spaceId, "current"] as const,
   members: (spaceId: string | null) => ["space", spaceId, "members"] as const,
-  roles: (spaceId: string | null) => ["space", spaceId, "roles"] as const,
   calendars: (spaceId: string | null) =>
     ["space", spaceId, "calendars"] as const,
   /** The space's Brazilian-holidays setting (on/off and categories). */

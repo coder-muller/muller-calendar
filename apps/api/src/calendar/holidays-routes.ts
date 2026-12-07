@@ -15,7 +15,7 @@ import { jsonBody } from "../http/validate"
 import { publishFromRequest } from "../realtime/publish"
 import { requirePermission, type SpaceEnv } from "../spaces/context"
 import type { Viewer } from "./access"
-import { loadViewer, visibleTo } from "./queries"
+import { viewerOf, visibleTo } from "./queries"
 import {
   DEFAULT_HOLIDAY_CATEGORIES,
   HOLIDAY_CATEGORIES,
@@ -46,7 +46,7 @@ const holidaysBody = z
 
 /**
  * The holidays settings as `viewer` sees them: a holidays calendar their
- * roles do not reach reads as not enabled, so it never leaks.
+ * access does not reach reads as not enabled, so it never leaks.
  */
 async function readState(organizationId: string, viewer: Viewer) {
   const [row] = await getDb()
@@ -71,7 +71,7 @@ async function readState(organizationId: string, viewer: Viewer) {
 /** The "Feriados no Brasil" calendar of a space, managed from its settings. */
 export const holidaysRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) =>
-    c.json(await readState(c.var.space.organizationId, await loadViewer(c)))
+    c.json(await readState(c.var.space.organizationId, viewerOf(c)))
   )
 
   .put("/", jsonBody(holidaysBody), async (c) => {
@@ -81,9 +81,9 @@ export const holidaysRoutes = new Hono<SpaceEnv>()
     const body = c.req.valid("json")
     const db = getDb()
 
-    // Turning off, or changing, a calendar the caller's roles cannot see
+    // Turning off, or changing, a calendar the caller cannot see
     // would act on something that does not exist for them.
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     await db.transaction(async (tx) => {
       const [existing] = await tx
         .select({

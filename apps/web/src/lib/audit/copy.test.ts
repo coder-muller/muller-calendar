@@ -78,6 +78,17 @@ describe("describeAudit", () => {
     expect(sentenceText(sentence)).toBe("Ana Souza entrou no espaço")
   })
 
+  test("an access change names whose access changed", () => {
+    const sentence = describeAudit(
+      entry({
+        action: "member.access",
+        target: { id: "u2", label: "Bia" },
+      }),
+      null
+    )
+    expect(sentenceText(sentence)).toBe("Ana Souza alterou o acesso de Bia")
+  })
+
   test("a refused invitation leaves out the person's own e-mail", () => {
     const sentence = describeAudit(
       entry({
@@ -451,6 +462,30 @@ describe("describeFacts", () => {
         NOW
       )
     ).toEqual([{ label: "Depois", value: "Saiu do espaço" }])
+  })
+
+  test("the access a person joined, was invited or left with", () => {
+    expect(
+      describeFacts(
+        {
+          action: "member.access",
+          target: { id: "m1", label: "Bia" },
+          details: { accessPreset: "full" },
+        },
+        NOW
+      )
+    ).toEqual([{ label: "Acesso", value: "Acesso total" }])
+
+    expect(
+      describeFacts(
+        {
+          action: "member.join",
+          target: null,
+          details: { accessPreset: "custom" },
+        },
+        NOW
+      )
+    ).toEqual([{ label: "Acesso", value: "Personalizado" }])
   })
 
   test("a refused invitation shows the address the sentence left out", () => {

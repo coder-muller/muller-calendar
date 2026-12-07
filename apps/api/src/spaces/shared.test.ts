@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test"
 import {
   ALL_PERMISSIONS,
   canGrant,
-  DEFAULT_ROLES,
+  ACCESS_PRESETS,
+  diffPermissions,
+  permissionEntries,
+  presetOf,
+  sanitizePermissions,
   PERMISSION_CATALOG,
   PERMISSION_RESOURCES,
   randomLogoSeed,
@@ -61,11 +65,9 @@ describe("canGrant", () => {
   })
 })
 
-describe("default roles", () => {
-  test("admin holds the whole catalog; deleting a space is not in it", () => {
-    const admin = DEFAULT_ROLES.find((role) => role.key === "admin")
-    expect(admin?.permissions.organization).toEqual(["update"])
-    expect(admin?.permissions).toEqual(ALL_PERMISSIONS)
+describe("the catalog", () => {
+  test("holds no roles resource and deleting a space is not in it", () => {
+    expect(Object.keys(statement)).not.toContain("ac")
     expect(Object.keys(statement.organization)).toHaveLength(1)
     expect(statement.organization).not.toContain("delete")
     expect(
@@ -75,9 +77,115 @@ describe("default roles", () => {
     ).not.toContain("organization:delete")
   })
 
-  test("member holds nothing", () => {
-    const member = DEFAULT_ROLES.find((role) => role.key === "member")
-    expect(member?.permissions).toEqual({})
+  test("member.update reads as changing members' access", () => {
+    const action = PERMISSION_CATALOG.find(
+      (entry) => entry.resource === "member"
+    )?.actions.find((item) => item.action === "update")
+    expect(action?.label).toBe("Alterar o acesso de membros")
+    expect(action?.description).toBe(
+      "Mudar o que outras pessoas podem fazer no espaço."
+    )
+  })
+
+  test("no copy talks about roles", () => {
+    const copy = PERMISSION_CATALOG.flatMap((entry) => [
+      entry.label,
+      ...entry.actions.flatMap((action) => [action.label, action.description]),
+    ]).join(" ")
+    expect(copy.toLowerCase()).not.toContain("cargo")
+  })
+})
+
+describe("sanitizePermissions", () => {
+  test("drops unknown resources and actions, keeps catalog order", () => {
+    expect(
+      sanitizePermissions({
+        audit: ["read"],
+        member: ["update", "explode"],
+        ac: ["create"],
+        nothing: ["x"],
+      })
+    ).toEqual({ member: ["update"], audit: ["read"] })
+    expect(
+      Object.keys(sanitizePermissions({ audit: ["read"], member: ["delete"] }))
+    ).toEqual(["member", "audit"])
+  })
+
+  test("reads anything that is not an object as empty", () => {
+    expect(sanitizePermissions(null)).toEqual({})
+    expect(sanitizePermissions("x")).toEqual({})
+    expect(sanitizePermissions({ member: "update" })).toEqual({})
+  })
+})
+
+describe("permissionEntries and diffPermissions", () => {
+  test("list resource.action entries in catalog order", () => {
+    expect(
+      permissionEntries({ audit: ["read"], member: ["update", "delete"] })
+    ).toEqual(["member.update", "member.delete", "audit.read"])
+  })
+
+  test("report what was added and removed", () => {
+    expect(
+      diffPermissions(
+        { member: ["update"], audit: ["read"] },
+        { member: ["update", "delete"], event: ["update"] }
+      )
+    ).toEqual({
+      added: ["member.delete", "event.update"],
+      removed: ["audit.read"],
+    })
+    expect(diffPermissions({}, {})).toEqual({ added: [], removed: [] })
+  })
+})
+
+describe("presets", () => {
+  test("basic is nothing on every calendar; full is everything on every calendar", () => {
+    expect(ACCESS_PRESETS.basic).toEqual({
+      permissions: {},
+      calendarAccess: { restricted: false, levels: {} },
+    })
+    expect(ACCESS_PRESETS.full.permissions).toEqual(ALL_PERMISSIONS)
+    expect(ACCESS_PRESETS.full.calendarAccess.restricted).toBe(false)
+  })
+
+  test("presetOf recognises each preset by content", () => {
+    expect(presetOf(ACCESS_PRESETS.basic)).toBe("basic")
+    expect(presetOf(ACCESS_PRESETS.full)).toBe("full")
+    expect(
+      presetOf({
+        permissions: { audit: ["read"] },
+        calendarAccess: { restricted: false, levels: {} },
+      })
+    ).toBe("custom")
+  })
+
+  test("a restricted member is custom, even with nothing or everything", () => {
+    const restricted = { restricted: true, levels: { a: "read" as const } }
+    expect(presetOf({ permissions: {}, calendarAccess: restricted })).toBe(
+      "custom"
+    )
+    expect(
+      presetOf({ permissions: ALL_PERMISSIONS, calendarAccess: restricted })
+    ).toBe("custom")
+  })
+
+  test("action order and unknown keys do not matter", () => {
+    expect(
+      presetOf({
+        permissions: {
+          audit: ["read"],
+          event: ["delete", "update"],
+          calendar: ["delete", "create", "update"],
+          invitation: ["cancel", "create"],
+          member: ["delete", "update"],
+          organization: ["update"],
+          // @ts-expect-error -- an unknown resource from an old client
+          ac: ["read"],
+        },
+        calendarAccess: { restricted: false, levels: {} },
+      })
+    ).toBe("full")
   })
 })
 

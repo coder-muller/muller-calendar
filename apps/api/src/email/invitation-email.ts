@@ -1,10 +1,14 @@
-import { INVITATION_EXPIRES_IN_DAYS } from "../spaces/shared"
+import {
+  INVITATION_EXPIRES_IN_DAYS,
+  type AccessPresetKey,
+} from "../spaces/shared"
 import { APP_NAME, escapeHtml, emailPage, HAIRLINE, INK, MUTED } from "./layout"
 
 export type InvitationEmailInput = {
   inviterName: string
   spaceName: string
-  roleLabel: string
+  /** What the person gets on accepting. */
+  preset: AccessPresetKey
   url: string
   expiresAt: Date
 }
@@ -32,6 +36,11 @@ export function invitationEmailSubject({
   return `${inviterName} convidou você para ${spaceName} no ${APP_NAME}`
 }
 
+const ACCESS_PHRASE: Record<AccessPresetKey, string> = {
+  basic: "acesso básico",
+  full: "acesso total",
+}
+
 const IGNORE = "Se você não esperava este convite, ignore este e-mail."
 
 function expiryLine(expiresAt: Date) {
@@ -43,7 +52,7 @@ export function invitationEmailText(input: InvitationEmailInput) {
     APP_NAME,
     "",
     `${input.inviterName} convidou você para o espaço ${input.spaceName}.`,
-    `Cargo: ${input.roleLabel}`,
+    `Você entra com ${ACCESS_PHRASE[input.preset]}.`,
     "",
     `Aceite o convite: ${input.url}`,
     "",
@@ -56,7 +65,7 @@ export function invitationEmailHtml(input: InvitationEmailInput) {
   const url = escapeHtml(input.url)
   return emailPage(`      <h1 style="margin:0 0 8px;font-size:20px;font-weight:600;">Você foi convidado</h1>
       <p style="margin:0 0 24px;font-size:14px;line-height:20px;color:${MUTED};"><strong style="color:${INK};">${escapeHtml(input.inviterName)}</strong> convidou você para o espaço <strong style="color:${INK};">${escapeHtml(input.spaceName)}</strong> no ${escapeHtml(APP_NAME)}.</p>
-      <p style="margin:0 0 24px;font-size:14px;color:${MUTED};">Cargo: <strong style="color:${INK};">${escapeHtml(input.roleLabel)}</strong></p>
+      <p style="margin:0 0 24px;font-size:14px;color:${MUTED};">Você entra com <strong style="color:${INK};">${escapeHtml(ACCESS_PHRASE[input.preset])}</strong>.</p>
       <p style="margin:0 0 24px;"><a href="${url}" style="display:inline-block;padding:10px 16px;background:${INK};color:#ffffff;border-radius:10px;font-size:14px;font-weight:500;text-decoration:none;">Aceitar convite</a></p>
       <p style="margin:0 0 4px;font-size:13px;color:${MUTED};">${escapeHtml(expiryLine(input.expiresAt))}</p>
       <p style="margin:0 0 24px;font-size:13px;color:${MUTED};">${escapeHtml(IGNORE)}</p>

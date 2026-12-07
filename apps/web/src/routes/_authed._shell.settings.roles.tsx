@@ -1,13 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, redirect } from "@tanstack/react-router"
 
-import { RolesPage } from "@/components/settings/roles/roles-page"
-import { getActiveSpaceId } from "@/lib/auth/session"
-
+/** The old roles screen: bookmarks land on the members list. */
 export const Route = createFileRoute("/_authed/_shell/settings/roles")({
-  // Members without permission to read roles never see the screen.
-  beforeLoad: async ({ context }) => {
-    const { requireRolesAccess } = await import("@/lib/spaces/guards")
-    await requireRolesAccess(getActiveSpaceId(context.session))
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/members", replace: true })
   },
-  component: RolesPage,
 })

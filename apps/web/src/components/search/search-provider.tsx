@@ -359,9 +359,6 @@ export function SearchProvider({ children }: { children: ReactNode }) {
             case "invite-member":
               void router.navigate({ to: "/settings/members" })
               return
-            case "new-role":
-              void router.navigate({ to: "/settings/roles" })
-              return
             case "add-passkey":
               void router
                 .navigate({ to: "/settings/account", hash: "passkeys" })

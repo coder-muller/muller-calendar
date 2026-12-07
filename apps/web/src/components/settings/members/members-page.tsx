@@ -1,5 +1,4 @@
-import { useRef, useState } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { useCallback, useRef, useState } from "react"
 import { IconUserPlus } from "@tabler/icons-react"
 import { LazyMotion, domMax } from "motion/react"
 
@@ -7,16 +6,16 @@ import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { useCommandIntent } from "@/components/search/search-provider"
+import { TransferFlow } from "@/components/settings/space/transfer-dialog"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
-import { useRemoveMember } from "@/lib/spaces/member-mutations"
+import { holdsFullAccess, type Viewer } from "@/lib/spaces/member-access"
 import {
-  useCan,
-  useCurrentSpace,
-  useSpaceMembers,
-  useSpaceRoles,
-} from "@/lib/spaces/queries"
+  useRemoveMember,
+  useUpdateMemberAccess,
+} from "@/lib/spaces/member-mutations"
+import { useCan, useCurrentSpace, useSpaceMembers } from "@/lib/spaces/queries"
 import { useLeaveSpace } from "@/lib/spaces/space-mutations"
 import type { SpaceMember } from "@/lib/spaces/types"
 import { toast } from "@/lib/toast"
@@ -24,22 +23,24 @@ import { toast } from "@/lib/toast"
 import { ConfirmDialog, type Confirmation } from "./confirm-dialog"
 import { InvitationsSection } from "./invitations-section"
 import { InviteDialog } from "./invite-dialog"
+import { MemberAccessPanel, MemberAccessShell } from "./member-access-panel"
 import { MembersSection } from "./members-section"
 
 export function MembersPage() {
   const current = useCurrentSpace()
   const membersQuery = useSpaceMembers()
-  const rolesQuery = useSpaceRoles()
   const canInvite = useCan("invitation", "create")
   const canCancelInvites = useCan("invitation", "cancel")
   const canUpdateMembers = useCan("member", "update")
   const canRemoveMembers = useCan("member", "delete")
-  const navigate = useNavigate()
   const remove = useRemoveMember()
   const leave = useLeaveSpace()
+  const access = useUpdateMemberAccess()
 
   const listRef = useRef<HTMLUListElement>(null)
-  // Where focus lands when the dialog closes; set before it does.
+  // Row buttons by member id: focus returns to the row a panel came from.
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
+  // Where focus lands when the confirmation closes; set before it does.
   const focusTarget = useRef<HTMLElement | null>(null)
   // Ids being removed: the dialog stays mounted while it exits, so a second
   // click on "Remover" in that window must not send a second request.
@@ -49,33 +50,58 @@ export function MembersPage() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   // Members I removed collapse at once; they return only if the call fails.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+  // The panel keeps showing its member while it closes, so the content does
+  // not vanish mid-exit; `panelOpen` drives the container.
+  const [panelMemberId, setPanelMemberId] = useState<string | null>(null)
+  const [panelOpen, setPanelOpen] = useState(false)
+  // The transfer flow outlives the panel it was started from.
+  const [transferTo, setTransferTo] = useState<string | null>(null)
+  const [transferOpen, setTransferOpen] = useState(false)
 
-  const roles = rolesQuery.data?.roles
-  useCommandIntent(
-    "invite-member",
-    () => setInviting(true),
-    canInvite && roles !== undefined
-  )
   const me = current.data?.me
   const data = membersQuery.data
+  const viewer: Viewer | null = me
+    ? {
+        isOwner: me.isOwner,
+        permissions: me.permissions,
+        calendarAccess: me.calendarAccess,
+      }
+    : null
+  const canGiveFull = viewer ? holdsFullAccess(viewer) : false
 
-  function ask(next: Confirmation) {
-    focusTarget.current = listRef.current
+  useCommandIntent("invite-member", () => setInviting(true), canInvite)
+
+  const registerButton = useCallback(
+    (id: string, node: HTMLButtonElement | null) => {
+      if (node) rowButtons.current.set(id, node)
+      else rowButtons.current.delete(id)
+    },
+    []
+  )
+
+  const openPanel = useCallback((id: string) => {
+    setPanelMemberId(id)
+    setPanelOpen(true)
+  }, [])
+
+  /** Asks to confirm; focus comes back to the row it was asked from. */
+  function ask(next: Confirmation, fromMemberId: string) {
+    focusTarget.current =
+      rowButtons.current.get(fromMemberId) ?? listRef.current
     setConfirmation(next)
     setConfirmOpen(true)
   }
 
-  /** The next row's actions, else the previous one's, else the section heading. */
+  /** The next row, else the previous one, else the section heading. */
   function focusAfterRemoving(member: SpaceMember) {
-    const triggers = Array.from(
-      listRef.current?.querySelectorAll<HTMLElement>("[data-member-actions]") ??
-        []
-    )
-    const index = triggers.findIndex(
-      (trigger) => trigger.dataset.memberActions === member.id
-    )
-    const neighbour =
-      triggers[index + 1] ?? (index > 0 ? triggers[index - 1] : undefined)
+    const ids = (data?.members ?? [])
+      .filter((item) => !removed.has(item.id))
+      .map((item) => item.id)
+    const index = ids.indexOf(member.id)
+    const neighbourId = ids[index + 1] ?? (index > 0 ? ids[index - 1] : null)
+    const neighbour = neighbourId
+      ? rowButtons.current.get(neighbourId)
+      : undefined
 
     focusTarget.current =
       neighbour ??
@@ -135,7 +161,23 @@ export function MembersPage() {
     }
   }
 
-  const failed = membersQuery.isError || current.isError
+  // A failed background refetch keeps the data: stale beats nothing.
+  const failed =
+    (membersQuery.isError && !data) || (current.isError && !current.data)
+  const found = data?.members.find((member) => member.id === panelMemberId)
+  // Someone else may remove the person while their panel is open: the panel
+  // keeps the last view, read-only, and closes so its exit still plays.
+  const [lastPanelMember, setLastPanelMember] = useState<SpaceMember | null>(
+    null
+  )
+  if (found && found !== lastPanelMember) setLastPanelMember(found)
+  const panelMember = found ?? lastPanelMember
+  if (panelOpen && data && panelMemberId && !found) setPanelOpen(false)
+  const panelAccess = panelMember?.access ?? null
+  const ownerLabel = data?.ownerLabel ?? current.data?.space.ownerLabel ?? ""
+  const candidates = (data?.members ?? []).filter(
+    (member) => !member.isOwner && !member.isMe
+  )
 
   return (
     <LazyMotion features={domMax} strict>
@@ -145,11 +187,7 @@ export function MembersPage() {
           description="Quem faz parte deste espaço, o que cada pessoa pode fazer e os convites que ainda esperam resposta."
           actions={
             canInvite ? (
-              <Button
-                className="max-md:h-11"
-                disabled={!roles}
-                onClick={() => setInviting(true)}
-              >
+              <Button className="max-md:h-11" onClick={() => setInviting(true)}>
                 <IconUserPlus aria-hidden />
                 Convidar
               </Button>
@@ -188,22 +226,11 @@ export function MembersPage() {
             <MembersSection
               members={data.members}
               hidden={removed}
-              roles={roles}
-              canChangeRoles={canUpdateMembers}
-              canRemove={canRemoveMembers}
-              viewerIsOwner={me.isOwner}
+              calendars={data.calendars}
+              ownerLabel={ownerLabel}
               listRef={listRef}
-              onRemove={(member) => ask({ kind: "remove", member })}
-              onLeave={() =>
-                ask({ kind: "leave", spaceName: current.data.space.name })
-              }
-              onTransfer={(member) =>
-                void navigate({
-                  to: "/settings/space",
-                  search: { transferTo: member.id },
-                  hash: "transfer",
-                })
-              }
+              registerButton={registerButton}
+              onOpen={openPanel}
             />
             <div id="convites-pendentes" className="scroll-mt-24 empty:hidden">
               <InvitationsSection
@@ -216,11 +243,75 @@ export function MembersPage() {
         )}
       </PageContainer>
 
-      {roles ? (
+      {panelMember && viewer && data ? (
+        <MemberAccessShell
+          open={panelOpen}
+          onOpenChange={setPanelOpen}
+          onClosed={() => setPanelMemberId(null)}
+          initialFocus={() => true}
+          finalFocus={() =>
+            rowButtons.current.get(panelMember.id) ?? listRef.current
+          }
+          title={`Acesso de ${panelMember.name}`}
+          description="O que esta pessoa pode fazer no espaço."
+        >
+          <MemberAccessPanel
+            key={panelMember.id}
+            member={panelMember}
+            access={
+              panelAccess ?? {
+                permissions: {},
+                calendarAccess: { restricted: false, levels: {} },
+              }
+            }
+            calendars={data.calendars}
+            ownerLabel={ownerLabel}
+            viewer={viewer}
+            canUpdate={canUpdateMembers && Boolean(found)}
+            canDelete={canRemoveMembers && Boolean(found)}
+            savedVersion={access.savedVersion(panelMember.id)}
+            onChange={(next) => void access.update(panelMember.id, next)}
+            onTransfer={(member) => {
+              setPanelOpen(false)
+              setTransferTo(member.id)
+              setTransferOpen(true)
+            }}
+            onRemove={(member) => {
+              setPanelOpen(false)
+              ask({ kind: "remove", member }, member.id)
+            }}
+            onLeave={() => {
+              setPanelOpen(false)
+              ask(
+                { kind: "leave", spaceName: current.data?.space.name ?? "" },
+                panelMember.id
+              )
+            }}
+          />
+        </MemberAccessShell>
+      ) : null}
+
+      {/* Not gated on being the owner: the transfer itself makes me stop
+          being one, and the flow must still finish and close. */}
+      {current.data ? (
+        <TransferFlow
+          open={transferOpen}
+          onOpenChange={setTransferOpen}
+          spaceName={current.data.space.name}
+          ownerLabel={ownerLabel}
+          members={candidates}
+          initialMemberId={transferTo}
+          finalFocus={() =>
+            rowButtons.current.get(transferTo ?? "") ?? listRef.current
+          }
+        />
+      ) : null}
+
+      {canInvite ? (
         <InviteDialog
           open={inviting}
           onOpenChange={setInviting}
-          roles={roles}
+          canGiveFull={canGiveFull}
         />
       ) : null}
       <ConfirmDialog

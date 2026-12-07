@@ -1,5 +1,5 @@
 import { passkeyClient } from "@better-auth/passkey/client"
-import { ac, owner } from "api/spaces-shared"
+import { ac, memberRole, owner } from "api/spaces-shared"
 import {
   emailOTPClient,
   inferAdditionalFields,
@@ -10,10 +10,10 @@ import { createAuthClient } from "better-auth/react"
 /**
  * Same origin as the app: Vite proxies `/api` to the API, so no baseURL.
  *
- * The organization plugin mirrors the server's setup (same access control,
- * dynamic roles, the `label` field on roles), so its calls and inferred types
- * match what the API accepts. Only `owner` is static; every other role is
- * read from the database by the server.
+ * The organization plugin mirrors the server's setup (same access control and
+ * static roles), so its calls and inferred types match what the API accepts.
+ * Only the owner is a distinct position; what a member may do is checked by
+ * the API from each member's own access.
  */
 export const authClient = createAuthClient({
   plugins: [
@@ -29,13 +29,7 @@ export const authClient = createAuthClient({
     passkeyClient(),
     organizationClient({
       ac,
-      roles: { owner },
-      dynamicAccessControl: { enabled: true },
-      schema: {
-        organizationRole: {
-          additionalFields: { label: { type: "string" } },
-        },
-      },
+      roles: { owner, member: memberRole },
     }),
   ],
 })
