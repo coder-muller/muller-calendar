@@ -15,6 +15,7 @@ import { compressJsonResponses, createServer } from "./server"
 const BIG_JS = "console.log('compress me');".repeat(100)
 const BIG_HTML = `<!doctype html><div id="root">${"x".repeat(2000)}</div>`
 const INDEX_HTML = BIG_HTML
+const CALENDAR_HTML = `${BIG_HTML}<link rel="modulepreload" href="/assets/a.js">`
 
 const SECRET = "sentinel-5f0c9a1e-outside-web-dist"
 
@@ -28,6 +29,7 @@ beforeAll(async () => {
   await mkdir(join(dir, "assets"), { recursive: true })
   await writeFile(join(parent, "secret.txt"), SECRET)
   await writeFile(join(dir, "index.html"), BIG_HTML)
+  await writeFile(join(dir, "calendar.html"), CALENDAR_HTML)
   await writeFile(join(dir, "index.html.br"), brotliCompressSync(BIG_HTML))
   await writeFile(join(dir, "index.html.gz"), gzipSync(BIG_HTML))
   await writeFile(join(dir, "assets", "big-abc.js"), BIG_JS)
@@ -70,6 +72,45 @@ describe("server with web build", () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(INDEX_HTML)
     expect(res.headers.get("cache-control")).toBe("no-cache")
+  })
+
+  test("the calendar's paths get the page that preloads its chunks", async () => {
+    const paths = ["/calendar", "/calendar/", "/calendar?view=day", "/app"]
+    const responses = await Promise.all(
+      paths.map(async (path) => server.request(path))
+    )
+    const bodies = await Promise.all(responses.map((res) => res.text()))
+    for (const [i, res] of responses.entries()) {
+      expect(res.status).toBe(200)
+      expect(bodies[i]).toBe(CALENDAR_HTML)
+      expect(res.headers.get("cache-control")).toBe("no-cache")
+      expect(res.headers.get("content-type")).toContain("text/html")
+      expect(res.headers.get("etag")).toBeTruthy()
+    }
+  })
+
+  test("other paths keep the light index.html", async () => {
+    const paths = [
+      "/",
+      "/sign-in",
+      "/settings/members",
+      "/calendars",
+      "/calendar/x",
+      "/onboarding",
+    ]
+    const bodies = await Promise.all(
+      paths.map(async (path) => (await server.request(path)).text())
+    )
+    for (const body of bodies) expect(body).toBe(INDEX_HTML)
+  })
+
+  test("the calendar page is a 304 for its own validator", async () => {
+    const first = await server.request("/calendar")
+    const etag = first.headers.get("etag")!
+    const again = await server.request("/calendar", {
+      headers: { "If-None-Match": etag },
+    })
+    expect(again.status).toBe(304)
   })
 
   test("hashed assets are immutable", async () => {

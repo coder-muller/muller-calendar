@@ -11,6 +11,11 @@ import {
   weakEtagOf,
 } from "./http/conditional"
 
+/** index.html plus modulepreload links for the signed-in calendar's chunks. */
+const CALENDAR_HTML = "calendar.html"
+/** Paths whose first screen is the calendar (`/app` redirects to it). */
+const CALENDAR_PATH = /^\/(calendar|app)\/?$/
+
 const NO_CACHE = "no-cache"
 const IMMUTABLE = "public, max-age=31536000, immutable"
 
@@ -321,8 +326,14 @@ export function createServer(
         return c.text("Not Found", 404)
       }
 
-      // SPA fallback so client-side routes work.
-      const index = join(root, "index.html")
+      // SPA fallback so client-side routes work. The calendar's first screen
+      // gets the page that also preloads its chunks (see calendarHtml in the
+      // web app's vite config); everything else the light one.
+      const calendar = join(root, CALENDAR_HTML)
+      const index =
+        CALENDAR_PATH.test(pathname) && files.has(calendar)
+          ? calendar
+          : join(root, "index.html")
       if (!files.has(index)) return c.text("Not Found", 404)
       return fileResponse(
         fileRequest(c),
