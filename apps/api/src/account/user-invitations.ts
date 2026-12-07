@@ -1,4 +1,4 @@
-import { isAccessPreset } from "../spaces/shared"
+import { presetOrBasic } from "../spaces/shared"
 
 export type UserInvitationRow = {
   id: string
@@ -20,7 +20,7 @@ export function mapUserInvitations(rows: readonly UserInvitationRow[]) {
     .map((row) => ({
       id: row.id,
       space: { id: row.spaceId, name: row.spaceName, logo: row.spaceLogo },
-      preset: isAccessPreset(row.accessPreset) ? row.accessPreset : "basic",
+      preset: presetOrBasic(row.accessPreset),
       inviterName: row.inviterName,
       expiresAt: row.expiresAt,
     }))

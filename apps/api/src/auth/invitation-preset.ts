@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 
-import { isAccessPreset, type AccessPresetKey } from "../spaces/shared"
+import { presetOrBasic, type AccessPresetKey } from "../spaces/shared"
 
 const current = new AsyncLocalStorage<AccessPresetKey>()
 
@@ -18,6 +18,5 @@ export function withInvitationPreset<T>(
 
 /** The preset for the invitation being created; "basic" outside a route. */
 export function invitationPresetInScope(): AccessPresetKey {
-  const preset = current.getStore()
-  return isAccessPreset(preset) ? preset : "basic"
+  return presetOrBasic(current.getStore())
 }

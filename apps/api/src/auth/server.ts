@@ -40,7 +40,7 @@ import {
   canGrant,
   DEFAULT_EVENT_PALETTE,
   INVITATION_EXPIRES_IN_DAYS,
-  isAccessPreset,
+  presetOrBasic,
   memberRole,
   owner,
   OWNER_ROLE,
@@ -127,10 +127,6 @@ function forbidden() {
     code: "FORBIDDEN",
     message: "You are not allowed to do this",
   })
-}
-
-function presetFrom(value: unknown) {
-  return isAccessPreset(value) ? value : "basic"
 }
 
 function createAuth() {
@@ -571,7 +567,7 @@ function createAuth() {
             email: invitation.email,
             inviterName: inviter.user.name,
             spaceName: space.name,
-            preset: presetFrom(Reflect.get(invitation, "accessPreset")),
+            preset: presetOrBasic(Reflect.get(invitation, "accessPreset")),
             expiresAt: new Date(invitation.expiresAt),
           })
         },
@@ -701,7 +697,7 @@ function createAuth() {
           }) => {
             // Whoever accepts gets what the invitation carried. If this write
             // fails the person stays with basic access (the safe side).
-            const invited = presetFrom(Reflect.get(invitation, "accessPreset"))
+            const invited = presetOrBasic(Reflect.get(invitation, "accessPreset"))
             let preset = invited
             try {
               // Under the member's row lock, like every other access write,
@@ -785,7 +781,7 @@ function createAuth() {
               action: "invitation.reject",
               target: { id: invitation.id, label: invitation.email },
               details: {
-                accessPreset: presetFrom(
+                accessPreset: presetOrBasic(
                   Reflect.get(invitation, "accessPreset")
                 ),
               },
@@ -794,7 +790,7 @@ function createAuth() {
                 before: snapshotOf({
                   id: invitation.id,
                   email: invitation.email,
-                  accessPreset: presetFrom(
+                  accessPreset: presetOrBasic(
                     Reflect.get(invitation, "accessPreset")
                   ),
                   status: invitation.status,

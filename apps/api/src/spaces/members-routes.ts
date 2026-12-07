@@ -35,7 +35,7 @@ import { hasOwnerRole } from "./permissions"
 import {
   ACCESS_PRESETS,
   canGrant,
-  isAccessPreset,
+  presetOrBasic,
   PERMISSION_RESOURCES,
   sanitizePermissions,
   type MemberAccess,
@@ -271,9 +271,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
       invitations: invitationRows.map((invitation) => ({
         id: invitation.id,
         email: visibleEmail(invitation.email, { reveal }),
-        preset: isAccessPreset(invitation.accessPreset)
-          ? invitation.accessPreset
-          : "basic",
+        preset: presetOrBasic(invitation.accessPreset),
         inviterName: invitation.inviterName,
         expiresAt: invitation.expiresAt,
         createdAt: invitation.createdAt,

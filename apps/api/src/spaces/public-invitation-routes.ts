@@ -7,7 +7,7 @@ import { invitations, organizations, users } from "../db/schema"
 import { parseImageUrl } from "../images/policy"
 import { signedImageUrl } from "../images/service"
 import { maskEmail } from "./invitations"
-import { isAccessPreset, type AccessPresetKey } from "./shared"
+import { presetOrBasic, type AccessPresetKey } from "./shared"
 
 type InvitationStatus =
   | "pending"
@@ -106,7 +106,7 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
     status,
     space: { name: row.spaceName, logo },
     inviterName: row.inviterName,
-    preset: isAccessPreset(row.accessPreset) ? row.accessPreset : "basic",
+    preset: presetOrBasic(row.accessPreset),
     emailHint: maskEmail(row.email),
     expiresAt: row.expiresAt,
     forMe,
