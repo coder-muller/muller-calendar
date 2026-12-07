@@ -1,11 +1,7 @@
-import { formatDuration } from "@/lib/calendar/dates"
+import { formatDuration, pad } from "@/lib/calendar/dates"
 import { TIME_STEP_MINUTES } from "@/components/calendar/event-sheet/schedule"
 
 const MINUTES_PER_DAY = 24 * 60
-
-function pad(value: number) {
-  return String(value).padStart(2, "0")
-}
 
 /** 570 → "09:30". */
 export function formatMinutes(minutes: number): string {

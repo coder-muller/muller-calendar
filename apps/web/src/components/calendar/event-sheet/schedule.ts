@@ -3,6 +3,7 @@ import {
   addMinutes,
   atMinutes,
   differenceInMinutes,
+  MS_PER_DAY,
   minutesOfDay,
   startOfDay,
 } from "@/lib/calendar/dates"
@@ -22,7 +23,6 @@ export type ScheduleChange = { schedule: Schedule; clamped: boolean }
 /** The grid and the time list move in quarter hours. */
 export const TIME_STEP_MINUTES = 15
 
-const MS_PER_DAY = 86_400_000
 const FALLBACK_START_MINUTES = 9 * 60
 const FALLBACK_DURATION_MINUTES = 60
 

@@ -3,14 +3,14 @@ import {
   formatDuration,
   formatTime,
   isSameDay,
+  LOCALE,
+  sameYear,
   startOfDay,
 } from "@/lib/calendar/dates"
 import {
   lastDay,
   type Schedule,
 } from "@/components/calendar/event-sheet/schedule"
-
-const LOCALE = "pt-BR"
 
 const longDate = new Intl.DateTimeFormat(LOCALE, {
   weekday: "long",
@@ -23,10 +23,6 @@ const longDateYear = new Intl.DateTimeFormat(LOCALE, {
   month: "long",
   year: "numeric",
 })
-
-function sameYear(date: Date, now: Date) {
-  return date.getFullYear() === now.getFullYear()
-}
 
 function formatLong(date: Date, now: Date): string {
   return (sameYear(date, now) ? longDate : longDateYear).format(date)

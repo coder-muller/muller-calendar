@@ -3,12 +3,11 @@
  * `end` is always exclusive (an all-day event ends at the next local midnight).
  */
 
-import { addDays, minutesOfDay, startOfDay } from "./dates"
+import { addDays, MS_PER_DAY, minutesOfDay, startOfDay } from "./dates"
 
 export type TimedItem = { id: string; start: Date; end: Date }
 
 const DAY_MINUTES = 24 * 60
-const DAY_MS = 24 * 60 * 60 * 1000
 const DEFAULT_MIN_MINUTES = 20
 /**
  * A block never lasts less than this in the grid (unless the caller asks for a
@@ -23,7 +22,7 @@ const MIN_TAP_MINUTES = 15
  * time column.
  */
 export function isLaneItem(item: TimedItem & { allDay: boolean }): boolean {
-  return item.allDay || item.end.getTime() - item.start.getTime() >= DAY_MS
+  return item.allDay || item.end.getTime() - item.start.getTime() >= MS_PER_DAY
 }
 
 /** Local [midnight, next midnight) of a day, in epoch ms. */

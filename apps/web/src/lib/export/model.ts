@@ -1,11 +1,14 @@
 import {
   addDays,
   calendarDaysBetween,
+  capitalize,
   differenceInMinutes,
   formatDuration,
   formatTime,
   isSameDay,
   isWeekend,
+  LOCALE,
+  pad,
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
@@ -28,7 +31,6 @@ import {
 } from "./options"
 import { describePeriodLong, periodBounds, periodDayCount } from "./period"
 
-const LOCALE = "pt-BR"
 const ALL_DAY = "Dia inteiro"
 const UNTITLED = "Sem título"
 const EMPTY_MESSAGE = "Nenhum evento neste período."
@@ -36,10 +38,6 @@ const EMPTY_MESSAGE = "Nenhum evento neste período."
 // ---------------------------------------------------------------------------
 // Small pure helpers
 // ---------------------------------------------------------------------------
-
-function pad(value: number, width = 2): string {
-  return String(value).padStart(width, "0")
-}
 
 /** "07/12/2026" */
 function shortDate(date: Date): string {
@@ -49,10 +47,6 @@ function shortDate(date: Date): string {
 /** "07/12" */
 function shortDayMonth(date: Date): string {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}`
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toLocaleUpperCase(LOCALE) + text.slice(1)
 }
 
 function countLabel(count: number): string {

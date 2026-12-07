@@ -4,7 +4,7 @@ import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
 import { useCallback } from "react"
 
 import { api, apiErrorMessage, unwrap } from "@/lib/api"
-import { addDays } from "@/lib/calendar/dates"
+import { addDays, MS_PER_DAY } from "@/lib/calendar/dates"
 import { spaceRequest } from "@/lib/calendar/queries"
 import {
   parseEvent,
@@ -206,8 +206,6 @@ export function useShowOnlyCalendar() {
       ]),
   })
 }
-
-const MS_PER_DAY = 86_400_000
 
 /** What an optimistic edit changed, to undo exactly that and nothing else. */
 type EventUndo = {

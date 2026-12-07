@@ -1,7 +1,7 @@
 import { sameRule, type RecurrenceRule } from "api/calendar-rule"
 import { outlastsRepeat } from "api/calendar-shared"
 
-const MS_PER_DAY = 86_400_000
+import { MS_PER_DAY } from "./dates"
 
 type Span = { start: Date; end: Date; allDay: boolean }
 

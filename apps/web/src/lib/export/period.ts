@@ -2,6 +2,7 @@ import {
   addDays,
   addMonths,
   calendarDaysBetween,
+  LOCALE,
   parseDateKey,
   startOfMonth,
   startOfWeek,
@@ -11,8 +12,6 @@ import {
 } from "@/lib/calendar/dates"
 
 import type { ExportPeriod, ExportPeriodPreset } from "./options"
-
-const LOCALE = "pt-BR"
 
 /** What the calendar shows (and today) when the export panel opens. */
 export type PeriodContext = {
