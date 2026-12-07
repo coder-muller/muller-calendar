@@ -1,3 +1,4 @@
+import { HOUR_MS } from "../calendar/shared"
 import { getDb } from "../db"
 import { ApiError } from "../http/errors"
 import { lockBucket, recordSends, sendTimes } from "../send-events"
@@ -28,7 +29,6 @@ import { IMAGE_MAX_BYTES, type ImageContentType } from "./shared"
 
 /** Upload URLs per user and slot per hour: far past honest use. */
 const UPLOAD_URLS_PER_HOUR = 30
-const HOUR_MS = 60 * 60 * 1000
 
 /**
  * Whose image it is and how to write it. `write` runs the row update (and

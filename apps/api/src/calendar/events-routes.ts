@@ -70,6 +70,7 @@ import {
   type Ranked,
 } from "./search"
 import {
+  DAY_MS,
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
   EVENT_TITLE_MAX,
@@ -114,7 +115,6 @@ import {
   utcDayWindow,
 } from "./time"
 
-const DAY_MS = 24 * 60 * 60 * 1000
 
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),

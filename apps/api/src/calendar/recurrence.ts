@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { normalizeWeekdays, type RecurrenceRule } from "./recurrence-rule"
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "./shared"
 
 /**
  * Recurring events, as a pure engine shared by the API and the web app.
@@ -25,9 +26,6 @@ export const MAXIMUM_RECURRENCE_INTERVAL = 99
 export const MAXIMUM_RECURRENCE_COUNT = 730
 export const MAXIMUM_EXDATES = 1000
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const HOUR_MS = 60 * 60 * 1000
-const MINUTE_MS = 60 * 1000
 
 /** Same supported years as `time.ts`: 0001-01-01 up to 10000-01-01 (exclusive). */
 const MIN_INSTANT_MS = -62_135_596_800_000

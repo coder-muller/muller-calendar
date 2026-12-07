@@ -1,4 +1,4 @@
-import type { CalendarColor } from "./shared"
+import { DAY_MS, type CalendarColor } from "./shared"
 
 // Pure and dependency-free: the web app imports this file too. All date math
 // is done with UTC integers so the host timezone never matters.
@@ -54,7 +54,6 @@ export function isHolidayCategory(value: string): value is HolidayCategory {
 
 const MIN_YEAR = 1950
 const MAX_YEAR = 2200
-const DAY_MS = 86_400_000
 
 /** Lei 14.759/2023 made Consciência Negra a national holiday from 2024. */
 const CONSCIENCIA_NEGRA_NATIONAL_FROM = 2024

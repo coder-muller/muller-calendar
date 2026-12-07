@@ -5,6 +5,7 @@ import type { Executor } from "../../spaces/db"
 import { canCreateEventIn, type Viewer } from "../access"
 import { calendarColumns, visibleTo } from "../queries"
 import { resolveSeriesColumns } from "../series"
+import { DAY_MS } from "../shared"
 import { formatDateOnly } from "../time"
 import {
   MAXIMUM_LISTED_SKIPS,
@@ -16,7 +17,6 @@ import {
 
 const KEY_CHUNK = 1000
 const INSERT_BATCH = 500
-const DAY_MS = 24 * 60 * 60 * 1000
 
 export function chunk<T>(items: readonly T[], size: number): T[][] {
   const out: T[][] = []

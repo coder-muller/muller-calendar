@@ -1,8 +1,6 @@
 import { z } from "zod"
 
-import { MAXIMUM_EVENT_DAYS } from "./shared"
-
-const DAY_MS = 24 * 60 * 60 * 1000
+import { DAY_MS, MAXIMUM_EVENT_DAYS } from "./shared"
 
 /** 0001-01-01T00:00:00Z: the earliest instant an event or query may use. */
 const MIN_INSTANT_MS = -62_135_596_800_000

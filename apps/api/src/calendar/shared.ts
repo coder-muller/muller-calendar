@@ -154,7 +154,10 @@ export const SEARCH_MAX_SERIES = 200
 /** How far from now a series' occurrences are searched, both ways. */
 export const SEARCH_SERIES_HORIZON_DAYS = 730
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000
+/** Millisecond lengths shared by the server's calendar code. */
+export const MINUTE_MS = 60 * 1000
+export const HOUR_MS = 60 * MINUTE_MS
+export const DAY_MS = 24 * HOUR_MS
 
 /** The part of a recurrence rule that decides how often it repeats. */
 type RepeatShape = {
@@ -193,5 +196,5 @@ export function minimumRepeatDays(rule: RepeatShape) {
  * of up to a year it would expand into hundreds of thousands of them.
  */
 export function outlastsRepeat(rule: RepeatShape, durationMs: number) {
-  return durationMs > minimumRepeatDays(rule) * MS_PER_DAY
+  return durationMs > minimumRepeatDays(rule) * DAY_MS
 }
