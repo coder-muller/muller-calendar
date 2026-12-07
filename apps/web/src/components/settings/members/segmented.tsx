@@ -26,6 +26,7 @@ export function Segmented<Value extends string>({
   onChange,
   label,
   readOnly = false,
+  tone = "ink",
   className,
 }: {
   value: Value
@@ -33,8 +34,14 @@ export function Segmented<Value extends string>({
   onChange: (value: Value) => void
   label: string
   readOnly?: boolean
+  /**
+   * "ink" for the one choice that leads a screen; "quiet" (a raised white
+   * pill) for controls repeated row after row, so a list doesn't turn black.
+   */
+  tone?: "ink" | "quiet"
   className?: string
 }) {
+  const ink = tone === "ink"
   const id = useId()
   const reduce = useReducedMotion() ?? false
 
@@ -94,12 +101,17 @@ export function Segmented<Value extends string>({
             }}
             className={cn(
               "relative flex min-w-0 items-center justify-center rounded-md px-2 text-[13px] font-medium whitespace-nowrap transition-[color,scale] duration-150 ease-(--ease-out-strong) outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-3 focus-visible:ring-ring/50",
-              selected ? "text-primary-foreground" : "text-muted-foreground",
+              selected
+                ? ink
+                  ? "text-primary-foreground"
+                  : "text-foreground"
+                : "text-muted-foreground",
               locked
                 ? "cursor-default"
                 : "cursor-pointer select-none active:scale-[0.97] [@media(hover:hover)]:hover:text-foreground",
               selected &&
                 !locked &&
+                ink &&
                 "[@media(hover:hover)]:hover:text-primary-foreground",
               option.disabled && !selected && "opacity-50"
             )}
@@ -113,7 +125,10 @@ export function Segmented<Value extends string>({
                   ease: EASE_OUT_STRONG,
                 }}
                 className={cn(
-                  "absolute inset-0 rounded-md bg-primary shadow-xs",
+                  "absolute inset-0 rounded-md shadow-xs",
+                  ink
+                    ? "bg-primary"
+                    : "bg-background ring-1 ring-foreground/10 dark:bg-muted",
                   readOnly && "opacity-60"
                 )}
               />

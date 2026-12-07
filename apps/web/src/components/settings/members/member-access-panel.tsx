@@ -319,7 +319,8 @@ function CalendarRow({
         onChange={onChange}
         readOnly={readOnly}
         label={`Acesso a ${calendar.name}`}
-        className="h-11 w-full sm:h-9 sm:w-52 sm:pointer-coarse:h-11"
+        tone="quiet"
+        className="h-11 w-full shrink-0 sm:h-9 sm:w-64 sm:pointer-coarse:h-11"
       />
     </li>
   )

@@ -58,9 +58,11 @@ export function MemberRow({
         ) : summary ? (
           <span
             title={summary}
-            className="line-clamp-2 text-right text-[13px] leading-snug text-pretty break-words text-muted-foreground"
+            className="text-right text-[13px] leading-snug text-pretty break-words text-muted-foreground"
           >
-            {summary}
+            {/* A phone has room for the level only; the panel has the rest. */}
+            <span className="md:hidden">{summary.split(" · ")[0]}</span>
+            <span className="line-clamp-2 max-md:hidden">{summary}</span>
           </span>
         ) : null}
       </span>
