@@ -8,6 +8,7 @@ import { useSpaceChangedRefresh } from "@/lib/spaces/refresh"
 import { setBelievedSpaceId } from "@/lib/spaces/space-header"
 
 const ONBOARDING_PATH = "/onboarding"
+const CALENDAR_PATH = "/calendar"
 
 /**
  * Everything below needs a session; the session is passed down in context.
@@ -47,7 +48,24 @@ export const Route = createFileRoute("/_authed")({
 
     // A preload is not a visit: only a real navigation updates what the
     // `x-space-id` header says this tab is looking at.
-    if (!preload) setBelievedSpaceId(getActiveSpaceId(session))
+    if (!preload) {
+      const spaceId = getActiveSpaceId(session)
+      setBelievedSpaceId(spaceId)
+
+      // Start the calendar's requests now instead of when its code has
+      // loaded and mounted. Dynamic import keeps the API client out of the
+      // guest bundle; nothing here is awaited or can fail the navigation.
+      if (
+        hasSpace &&
+        spaceId !== null &&
+        location.pathname.replace(/\/+$/, "") === CALENDAR_PATH
+      ) {
+        const search = location.search as Record<string, unknown>
+        void import("@/lib/calendar/prefetch")
+          .then((module) => module.prefetchCalendar(spaceId, search))
+          .catch(() => {})
+      }
+    }
 
     return { session }
   },

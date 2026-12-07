@@ -8,6 +8,7 @@ import { useMemo } from "react"
 
 import { api, unwrap } from "@/lib/api"
 import { parseActivity, type ActivityEntry } from "@/lib/calendar/activity"
+import { shareEvents } from "@/lib/calendar/share-events"
 import { parseEvent } from "@/lib/calendar/types"
 import type {
   Calendar,
@@ -42,11 +43,8 @@ export function spaceRequest(spaceId: string | null, signal?: AbortSignal) {
   return { headers: { [SPACE_HEADER]: spaceId }, init: { signal } }
 }
 
-/** Shared first, then my private ones (the API's order). */
-export function useCalendars() {
-  const spaceId = useActiveSpaceId()
-
-  return useQuery({
+export function calendarsQueryOptions(spaceId: string | null) {
+  return queryOptions({
     queryKey: queryKeys.calendars(spaceId),
     queryFn: async ({ signal }): Promise<Calendar[]> =>
       (
@@ -56,6 +54,11 @@ export function useCalendars() {
       ).calendars,
     enabled: spaceId !== null,
   })
+}
+
+/** Shared first, then my private ones (the API's order). */
+export function useCalendars() {
+  return useQuery(calendarsQueryOptions(useActiveSpaceId()))
 }
 
 /**
@@ -77,6 +80,8 @@ export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
       )
       return events.map((event: WireEvent) => parseEvent(event))
     },
+    // Dates defeat TanStack's own sharing: keep the objects of unchanged events.
+    structuralSharing: shareEvents,
     enabled: spaceId !== null,
   })
 }
