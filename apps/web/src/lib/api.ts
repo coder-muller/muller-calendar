@@ -45,7 +45,11 @@ const fetchWithSpace: typeof fetch = (input, init) => {
 /** Typed RPC client for the custom routes (`/api/spaces/*`, `/api/account/*`). */
 export const api = hc<AppType>("/", { fetch: fetchWithSpace })
 
-const SPACE_CHANGED = "SPACE_CHANGED"
+export const SPACE_CHANGED = "SPACE_CHANGED"
+
+/** For the few screens that can show it (a long job started in the old space). */
+export const SPACE_CHANGED_MESSAGE =
+  "Você trocou de espaço em outra aba. Recarregue a página para continuar."
 
 /** Every failed call, from our routes or from better-auth, ends up as this. */
 export class ApiError extends Error {
@@ -208,6 +212,11 @@ const API_MESSAGES: Record<string, string> = {
     "Para mudar o calendário ou a repetição, edite este e os seguintes ou todos os eventos.",
   TOO_MANY_EXCEPTIONS:
     "Esta série já tem exceções demais. Exclua os eventos seguintes ou a série toda.",
+  INVALID_ICS: "Este arquivo não parece um calendário (.ics) válido.",
+  TOO_MANY_EVENTS:
+    "Este arquivo tem eventos demais para importar de uma vez (o limite é 20.000).",
+  PAYLOAD_TOO_LARGE: "Este arquivo é grande demais para importar.",
+  CALENDAR_READ_ONLY: "Este calendário não aceita eventos.",
   INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
   IMAGE_TYPE: "Envie uma imagem JPEG, PNG ou WebP.",
   IMAGE_TOO_LARGE: "A imagem ficou maior que 1 MB. Tente outra foto.",
@@ -227,6 +236,8 @@ const API_MESSAGES: Record<string, string> = {
   OWNS_SHARED_SPACE:
     "Esta conta é dona de um espaço com outros membros. Suspenda a conta em vez de removê-la.",
   NETWORK: NETWORK_ERROR,
+  TIMEOUT: "O servidor demorou demais para responder. Tente de novo.",
+  [SPACE_CHANGED]: SPACE_CHANGED_MESSAGE,
 }
 
 /** Codes better-auth sends for the calls the screens make. */

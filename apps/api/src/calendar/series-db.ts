@@ -7,6 +7,7 @@ import {
 } from "../audit/record"
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { importKeyAfterMove } from "./import-key"
 import type { Executor } from "../spaces/db"
 import {
   copyHistory,
@@ -164,7 +165,7 @@ async function rewriteOverrides(
   )
   await tx
     .update(events)
-    .set({ ...changes, ...(moveTo ? { seriesId: moveTo } : {}) })
+    .set({ ...withImportKey(changes), ...(moveTo ? { seriesId: moveTo } : {}) })
     .where(where)
   const ids = previous.map((row) => row.id)
   return {
@@ -276,10 +277,19 @@ async function presentOccurrence(
   }
 }
 
+/** A content change that moves rows to another calendar also settles their import key. */
+function withImportKey(changes: Partial<Content>) {
+  return changes.calendarId === undefined
+    ? changes
+    : { ...changes, importKey: importKeyAfterMove(changes.calendarId) }
+}
+
 function updateMaster(
   executor: Executor,
   id: string,
-  set: Partial<typeof events.$inferInsert>
+  set: Partial<Omit<typeof events.$inferInsert, "importKey">> & {
+    importKey?: SQL
+  }
 ) {
   return executor
     .update(events)
@@ -511,6 +521,11 @@ async function editAll(tx: Executor, input: EditInput): Promise<Edited> {
 
   const [row] = await updateMaster(tx, master.id, {
     ...content,
+    ...withImportKey(
+      content.calendarId === master.calendarId
+        ? {}
+        : { calendarId: content.calendarId }
+    ),
     allDay: values.allDay,
     ...moved,
     recurrence: columns.recurrence,

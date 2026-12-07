@@ -1,4 +1,4 @@
-import { Hono } from "hono"
+import { Hono, type Context } from "hono"
 import { bodyLimit } from "hono/body-limit"
 import { createMiddleware } from "hono/factory"
 
@@ -15,7 +15,19 @@ import { retryOnSlugConflict } from "./spaces/slug"
 
 /** Every body here is a few fields of JSON; 64 KB is far past honest use. */
 const MAX_BODY_BYTES = 64 * 1024
+/** The one route that takes a whole .ics file (limit set on the route). */
+const IMPORT_PATH = "/api/spaces/imports/ics"
 const CREATE_SPACE_PATH = "/api/auth/organization/create"
+
+const payloadTooLarge = (c: Context) =>
+  c.json(
+    { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
+    413
+  )
+const defaultBodyLimit = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: payloadTooLarge,
+})
 
 /** Personal data (profile, member emails and roles): browsers and proxies must not keep a copy. */
 const noStore = createMiddleware(async (c, next) => {
@@ -35,15 +47,10 @@ const writeLimit = writeRateLimit()
 export const app = new Hono()
   .basePath("/api")
   .onError(handleError)
-  .use(
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) =>
-        c.json(
-          { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
-          413
-        ),
-    })
+  // The import route sets its own, larger limit after authentication (exact
+  // path match: nothing a caller appends to a URL skips this one).
+  .use((c, next) =>
+    c.req.path === IMPORT_PATH ? next() : defaultBodyLimit(c, next)
   )
   .get("/health", (c) => c.json({ status: "ok" }))
   // better-auth owns everything under its basePath (/api/auth).

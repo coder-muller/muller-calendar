@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = {
   "event.update": { risk: "low" },
   "event.delete": { risk: "medium" },
   "event.restore": { risk: "low" },
+  "event.import": { risk: "low" },
   "calendar.create": { risk: "low" },
   "calendar.update": { risk: "low" },
   "calendar.delete": { risk: "high" },
@@ -133,6 +134,13 @@ export type AuditDetails = {
   role?: { key: string; label: string }
   email?: string
   count?: number
+  /** `event.import`: what a file import did. */
+  imported?: {
+    created: number
+    alreadyImported: number
+    skipped: number
+    fileCalendarName: string | null
+  }
   note?: string
 }
 

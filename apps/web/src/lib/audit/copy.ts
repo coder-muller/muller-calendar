@@ -53,6 +53,7 @@ const VERBS = {
   "event.update": "editou o evento",
   "event.delete": "excluiu o evento",
   "event.restore": "restaurou o evento",
+  "event.import": "importou eventos para",
   "calendar.create": "criou o calendário",
   "calendar.update": "editou o calendário",
   "calendar.delete": "excluiu o calendário",

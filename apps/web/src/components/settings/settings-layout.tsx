@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "@tanstack/react-router"
 import {
   IconAdjustmentsHorizontal,
   IconArrowLeft,
+  IconFileImport,
   IconHistory,
   IconMail,
   IconMenu2,
@@ -31,6 +32,7 @@ import type { CurrentSpace } from "@/lib/spaces/types"
 type SettingsPath =
   | "/settings/space"
   | "/settings/members"
+  | "/settings/import"
   | "/settings/roles"
   | "/settings/audit"
   | "/settings/account"
@@ -59,6 +61,8 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
         icon: IconAdjustmentsHorizontal,
       },
       { to: "/settings/members", label: "Membros", icon: IconUsers },
+      // Anyone can bring events into a "Só eu" calendar, so no permission gate.
+      { to: "/settings/import", label: "Importar", icon: IconFileImport },
       {
         to: "/settings/roles",
         label: "Cargos",

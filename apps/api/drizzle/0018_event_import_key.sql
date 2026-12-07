@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "import_key" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "events_calendarId_importKey_uidx" ON "events" USING btree ("calendar_id","import_key") WHERE "events"."import_key" is not null;
