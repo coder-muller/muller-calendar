@@ -407,7 +407,7 @@ describe("import permissions over HTTP", () => {
     "END:VCALENDAR",
   ].join("\r\n")
 
-  test("a role that cannot reach a new shared calendar writes nothing", async () => {
+  test("a member without calendar permission cannot create a calendar through an import", async () => {
     const name = `${fx.prefix}-denied`
     const response = await call(
       api,

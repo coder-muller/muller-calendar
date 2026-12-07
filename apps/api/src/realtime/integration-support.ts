@@ -10,13 +10,12 @@ import { getDb } from "../db"
 import {
   calendars,
   events,
+  memberAccess,
   members,
-  organizationRoles,
   organizations,
   sessions,
   users,
 } from "../db/schema"
-import { insertDefaultRoles } from "../spaces/db"
 
 const API_DIR = new URL("../..", import.meta.url).pathname
 const processes = new Set<Bun.Subprocess>()
@@ -179,6 +178,7 @@ async function signedSessionCookie(token: string) {
 
 export type Actor = {
   userId: string
+  email: string
   cookie: string
   /** Membership row id per space id. */
   memberIds: Map<string, string>
@@ -212,19 +212,21 @@ export async function createFixtures(): Promise<Fixtures> {
     role: string
   ): Promise<Actor> {
     const userId = `${prefix}-${label}`
+    const email = `${prefix}-${label}@realtime-test.invalid`
     await db.insert(users).values({
       id: userId,
       name: `Realtime ${label}`,
-      email: `${prefix}-${label}@realtime-test.invalid`,
+      email,
       emailVerified: true,
       createdAt: now,
       updatedAt: now,
     })
-    return enroll(userId, spaceId, role)
+    return enroll(userId, email, spaceId, role)
   }
 
   async function enroll(
     userId: string,
+    email: string,
     spaceId: string,
     role: string
   ): Promise<Actor> {
@@ -248,6 +250,7 @@ export async function createFixtures(): Promise<Fixtures> {
     })
     return {
       userId,
+      email,
       cookie: await signedSessionCookie(token),
       memberIds: new Map([[spaceId, memberId]]),
     }
@@ -260,7 +263,6 @@ export async function createFixtures(): Promise<Fixtures> {
       slug: id,
       createdAt: now,
     })
-    await insertDefaultRoles(db, id)
   }
 
   const s1 = `${prefix}-s1`
@@ -334,10 +336,7 @@ export async function cleanupFixtures(prefix: string) {
     db.$count(organizations, like(organizations.id, pattern)),
     db.$count(sessions, like(sessions.id, pattern)),
     db.$count(members, like(members.organizationId, pattern)),
-    db.$count(
-      organizationRoles,
-      like(organizationRoles.organizationId, pattern)
-    ),
+    db.$count(memberAccess, like(memberAccess.organizationId, pattern)),
     db.$count(
       calendars,
       or(like(calendars.organizationId, pattern), like(calendars.id, pattern))
@@ -354,6 +353,8 @@ export type CallOptions = {
   /** `x-space-id`; defaults to nothing. */
   space?: string
   origin?: string
+  /** Extra headers, e.g. the `Origin` better-auth wants on its own routes. */
+  headers?: Record<string, string>
 }
 
 export async function call(
@@ -372,6 +373,7 @@ export async function call(
         : { "content-type": "application/json" }),
       ...(options.space ? { "x-space-id": options.space } : {}),
       ...(options.origin ? { "x-realtime-origin": options.origin } : {}),
+      ...options.headers,
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   })
