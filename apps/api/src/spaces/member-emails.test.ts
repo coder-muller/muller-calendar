@@ -16,7 +16,6 @@ describe("canSeeMemberEmails", () => {
     expect(canSeeMemberEmails({})).toBe(false)
     expect(canSeeMemberEmails({ event: ["update", "delete"] })).toBe(false)
     expect(canSeeMemberEmails({ member: [], invitation: [] })).toBe(false)
-    expect(canSeeMemberEmails({ ac: ["read"] })).toBe(false)
   })
 })
 

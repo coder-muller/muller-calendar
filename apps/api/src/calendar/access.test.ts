@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { RolePermissions } from "../spaces/shared"
+import type { PermissionMap } from "../spaces/shared"
 import {
   calendarLevel,
   canCreateCalendar,
@@ -12,10 +12,10 @@ import {
   canSeeCalendar,
   type CalendarRow,
 } from "./access"
-import type { CalendarAccess } from "./role-access"
+import type { CalendarAccess } from "./member-access"
 
 const me = (
-  permissions: RolePermissions = {},
+  permissions: PermissionMap = {},
   access: CalendarAccess = { full: true }
 ) => ({
   userId: "me",
@@ -141,7 +141,7 @@ describe("restricted calendar access", () => {
   })
 
   test("read-only is read-only, even for the author or event permission", () => {
-    const perms: RolePermissions = { event: ["update", "delete"] }
+    const perms: PermissionMap = { event: ["update", "delete"] }
     const author = me(perms, restricted({ c1: "read" }))
     expect(canEditEvent(shared, { createdBy: "me" }, author)).toBe(false)
     expect(canDeleteEvent(shared, { createdBy: "me" }, author)).toBe(false)

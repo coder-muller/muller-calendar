@@ -1,7 +1,7 @@
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { loadViewer } from "../calendar/queries"
+import { viewerOf } from "../calendar/queries"
 import { getDb } from "../db"
 import { queryParams } from "../http/validate"
 import { requirePermission, type SpaceEnv } from "../spaces/context"
@@ -29,7 +29,7 @@ export const auditRoutes = new Hono<SpaceEnv>()
     requirePermission(space, { audit: ["read"] })
 
     const db = getDb()
-    const viewer = await loadViewer(c, db)
+    const viewer = viewerOf(c)
     const page: AuditPage = await listAudit(
       db,
       space.organizationId,
@@ -48,7 +48,7 @@ export const auditRoutes = new Hono<SpaceEnv>()
       throw new ApiError(404, "NOT_FOUND", "Entry not found")
     }
     const db = getDb()
-    const viewer = await loadViewer(c, db)
+    const viewer = viewerOf(c)
     const snapshot = await getAuditSnapshot(
       db,
       space.organizationId,

@@ -1,10 +1,10 @@
-import { canGrant, type RolePermissions } from "../spaces/shared"
+import { canGrant, type PermissionMap } from "../spaces/shared"
 import {
   levelCovers,
   levelOn,
   capLevel,
   type CalendarAccess,
-} from "./role-access"
+} from "./member-access"
 import type { CalendarAccessLevel, CalendarVisibility } from "./shared"
 
 export type CalendarRow = {
@@ -18,8 +18,8 @@ export type CalendarRow = {
 
 export type Viewer = {
   userId: string
-  permissions: RolePermissions
-  /** Which shared calendars the viewer's roles reach. */
+  permissions: PermissionMap
+  /** Which shared calendars the viewer reaches. */
   access: CalendarAccess
 }
 
@@ -30,7 +30,7 @@ function isPrivate(calendar: Pick<CalendarRow, "visibility">) {
 /**
  * What the viewer may do in a calendar, or null when it is not theirs to see:
  * a private one is write-only for its owner; a shared one follows their
- * roles' access, and the generated holidays calendar never goes past "read".
+ * access, and the generated holidays calendar never goes past "read".
  */
 export function calendarLevel(
   calendar: CalendarRow,
@@ -45,7 +45,7 @@ export function calendarLevel(
 
 /**
  * A private calendar (and what is in it) exists only for its owner, and a
- * shared one only for roles that reach it; for anyone else the routes answer
+ * shared one only for members who reach it; for anyone else the routes answer
  * 404, as if it were not there.
  */
 export function canSeeCalendar(calendar: CalendarRow, viewer: Viewer) {

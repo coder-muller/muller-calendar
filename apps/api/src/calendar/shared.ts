@@ -51,7 +51,7 @@ export function isCalendarKind(value: string): value is CalendarKind {
 }
 
 /**
- * What a restricted role can do in a shared calendar it reaches: "write" sees
+ * What a restricted member can do in a shared calendar it reaches: "write" sees
  * and creates events, "read" only sees. A calendar with no grant is hidden.
  */
 export const CALENDAR_ACCESS_LEVELS = ["write", "read"] as const

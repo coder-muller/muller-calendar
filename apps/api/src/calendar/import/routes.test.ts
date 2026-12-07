@@ -14,9 +14,9 @@ function appFor() {
     const space: SpaceContext = {
       organizationId: "space-1",
       memberId: "member-1",
-      role: "member",
       isOwner: false,
       permissions: {},
+      calendarAccess: { full: true },
     }
     c.set("space", space)
     await next()

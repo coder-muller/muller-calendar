@@ -57,7 +57,7 @@ function textArray(values: readonly string[]) {
 
 /**
  * What a viewer may read: nothing that touches someone else's private
- * calendar, and shared calendars only as far as their roles reach. Entries
+ * calendar, and shared calendars only as far as their access reaches. Entries
  * with no calendar match both conditions (empty arrays), so they show to all.
  */
 function visibleToViewer(viewer: Viewer) {

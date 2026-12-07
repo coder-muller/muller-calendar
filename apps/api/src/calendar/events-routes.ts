@@ -55,7 +55,7 @@ import {
   audienceOf,
   calendarColumns,
   findVisibleCalendar,
-  loadViewer,
+  viewerOf,
   visibleTo,
 } from "./queries"
 import { collectTop, type TopSource } from "./top-items"
@@ -233,7 +233,7 @@ function assertCanCreateIn(
 }
 
 /**
- * The space's holidays calendar when the viewer's roles reach it (and, for
+ * The space's holidays calendar when the viewer reaches it (and, for
  * search, they have not hidden it); null when it does not exist.
  */
 async function findHolidaysCalendar(
@@ -257,7 +257,7 @@ async function findHolidaysCalendar(
     )
     .where(
       and(
-        // Hidden from this viewer's roles: no holidays at all for them.
+        // Hidden from this viewer: no holidays at all for them.
         visibleTo(organizationId, viewer),
         eq(calendars.kind, "holidays"),
         skipHidden ? sql`${calendarPreferences.hidden} is not true` : undefined
@@ -474,7 +474,7 @@ function invalidSeries(reason: SeriesColumnsError): never {
 export const eventsRoutes = new Hono<SpaceEnv>()
   .get("/", queryParams(rangeQuery), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const from = new Date(c.req.valid("query").from)
     const to = new Date(c.req.valid("query").to)
 
@@ -641,7 +641,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .get("/search", queryParams(searchQuery), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const { q, limit } = c.req.valid("query")
     const terms = searchTerms(q)
     const now = new Date()
@@ -888,7 +888,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .post("/", jsonBody(createBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
     const columns = resolveSeriesColumns(
@@ -957,7 +957,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .put("/:id", jsonBody(updateBody), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const body = c.req.valid("json")
     const values = resolveBody(body)
 
@@ -1104,7 +1104,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .delete("/:id", queryParams(deleteQuery), async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const query = c.req.valid("query")
 
     const deleted = await getDb().transaction(async (tx) => {
@@ -1181,7 +1181,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
 
   .get("/:id/activity", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const db = getDb()
     const found = await findEvent(db, organizationId, c.req.param("id"), viewer)
     return c.json({
@@ -1194,7 +1194,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
   // could delete today (the calendar may have changed since).
   .post("/:id/restore", async (c) => {
     const { organizationId } = c.var.space
-    const viewer = await loadViewer(c)
+    const viewer = viewerOf(c)
     const eventId = c.req.param("id")
 
     const restored = await getDb().transaction(async (tx) => {

@@ -4,19 +4,19 @@ import { Hono } from "hono"
 import { photoRoutes } from "../account/photo-routes"
 import { logoRoutes } from "../spaces/logo-routes"
 import type { SpaceContext, SpaceEnv } from "../spaces/context"
-import type { RolePermissions } from "../spaces/shared"
+import type { PermissionMap } from "../spaces/shared"
 import { handleError } from "../http/errors"
 
-function appFor(permissions: RolePermissions) {
+function appFor(permissions: PermissionMap) {
   const app = new Hono<SpaceEnv>()
   app.onError(handleError)
   app.use(async (c, next) => {
     const space: SpaceContext = {
       organizationId: "space-1",
       memberId: "member-1",
-      role: "member",
       isOwner: false,
       permissions,
+      calendarAccess: { full: true },
     }
     c.set("space", space)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the id and name are read before validation fails

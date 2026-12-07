@@ -4,18 +4,18 @@ import { Hono } from "hono"
 import { handleError } from "../http/errors"
 import { appearanceRoutes } from "./appearance-routes"
 import type { SpaceContext, SpaceEnv } from "./context"
-import type { RolePermissions } from "./shared"
+import type { PermissionMap } from "./shared"
 
-function appFor(permissions: RolePermissions) {
+function appFor(permissions: PermissionMap) {
   const app = new Hono<SpaceEnv>()
   app.onError(handleError)
   app.use(async (c, next) => {
     const space: SpaceContext = {
       organizationId: "space-1",
       memberId: "member-1",
-      role: "member",
       isOwner: false,
       permissions,
+      calendarAccess: { full: true },
     }
     c.set("space", space)
     await next()

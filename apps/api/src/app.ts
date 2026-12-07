@@ -29,7 +29,7 @@ const defaultBodyLimit = bodyLimit({
   onError: payloadTooLarge,
 })
 
-/** Personal data (profile, member emails and roles): browsers and proxies must not keep a copy. */
+/** Personal data (profile, member emails and access): browsers and proxies must not keep a copy. */
 const noStore = createMiddleware(async (c, next) => {
   await next()
   // After the handler, on the final response: a handler that returns a raw
