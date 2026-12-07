@@ -50,6 +50,15 @@ export function CalendarGroup({
           >
             {icon}
             {label}
+            <IconChevronDown
+              aria-hidden
+              className={cn(
+                "size-3.5 shrink-0 opacity-70 transition-transform ease-[var(--ease-out-strong)] motion-reduce:transition-none",
+                collapsed ? "-rotate-90 duration-[180ms]" : "duration-[220ms]"
+              )}
+            />
+            {/* Pinned to the far end, so label and chevron never move when
+                the count fades in or out. */}
             <AnimatePresence initial={false}>
               {collapsed ? (
                 <m.span
@@ -58,19 +67,12 @@ export function CalendarGroup({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.15 }}
-                  className="font-normal text-muted-foreground/70 tabular-nums"
+                  className="ml-auto font-normal text-muted-foreground/70 tabular-nums"
                 >
                   {count}
                 </m.span>
               ) : null}
             </AnimatePresence>
-            <IconChevronDown
-              aria-hidden
-              className={cn(
-                "size-3.5 shrink-0 opacity-70 transition-transform ease-[var(--ease-out-strong)] motion-reduce:transition-none",
-                collapsed ? "-rotate-90 duration-[180ms]" : "duration-[220ms]"
-              )}
-            />
           </button>
         </h2>
         {action}
