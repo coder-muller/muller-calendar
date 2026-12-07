@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:realtime": "bun --env-file=../../.env test ./src/realtime/realtime.integration.ts",
+    "test:import": "bun --env-file=../../.env test ./src/calendar/import/import.integration.ts",
     "db:generate": "bun run --env-file=../../.env drizzle-kit generate",
     "db:migrate": "bun run --env-file=../../.env drizzle-kit migrate",
     "db:studio": "bun run --env-file=../../.env drizzle-kit studio",

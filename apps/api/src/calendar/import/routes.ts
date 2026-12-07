@@ -42,7 +42,7 @@ const destination = z.discriminatedUnion("kind", [
   }),
 ])
 
-export const importBody = z
+const importBody = z
   .object({
     ics: z.string().max(MAXIMUM_IMPORT_ICS_CHARS),
     fallbackTimeZone: z.string().refine(isValidTimeZone, "Unknown time zone"),

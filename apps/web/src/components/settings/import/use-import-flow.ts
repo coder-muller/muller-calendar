@@ -1,3 +1,4 @@
+import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import type { CalendarColor } from "api/calendar-shared"
@@ -67,12 +68,6 @@ const REUSED_NOTICE =
   "Este calendário já tinha sido criado na tentativa anterior. Seguimos nele, sem duplicar."
 
 /** Calendars that take events from the person (never the holidays one). */
-export function writableCalendars(calendars: readonly Calendar[]): Calendar[] {
-  return calendars.filter(
-    (calendar) => calendar.kind !== "holidays" && calendar.access === "write"
-  )
-}
-
 function makeRows(
   sources: readonly ImportSource[],
   calendars: readonly Calendar[]

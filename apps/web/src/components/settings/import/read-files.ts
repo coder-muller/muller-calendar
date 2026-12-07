@@ -2,7 +2,7 @@ import { MAXIMUM_IMPORT_ICS_CHARS } from "api/calendar-import"
 import { strFromU8, unzip } from "fflate"
 
 /** What every .zip may inflate to, all files together. */
-export const MAXIMUM_ZIP_BYTES = 200 * 1024 * 1024
+const MAXIMUM_ZIP_BYTES = 200 * 1024 * 1024
 
 /** One .ics found in what the person picked, or why it could not be read. */
 export type ImportSource = {
