@@ -270,8 +270,9 @@ function viewsOf(change: AuditChange, now: Date): ChangeView[] {
     case "name":
       return [swap("Nome", change.from, change.to)]
     case "label":
-      // The owner's position today; a role's name in older entries.
-      return [swap("Nome do cargo", change.from, change.to)]
+      // The owner's position today; a role's name in older entries, so the
+      // label names neither.
+      return [swap("Nome exibido", change.from, change.to)]
     case "email":
       return [swap("E-mail", change.from, change.to)]
     case "role":

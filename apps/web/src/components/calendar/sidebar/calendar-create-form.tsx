@@ -63,7 +63,7 @@ export function CalendarCreateForm({
       value: "space",
       label: "Espaço",
       disabled: !canCreateShared,
-      hint: "Seu cargo não permite criar calendários do espaço.",
+      hint: "Você não tem permissão para criar calendários do espaço.",
     },
     {
       value: "private",

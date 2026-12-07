@@ -28,7 +28,7 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
         tone="danger"
         heading="Zona de perigo"
         title="Excluir espaço"
-        description="Remove o espaço, os membros, os convites e os cargos. Não dá para desfazer."
+        description="Remove o espaço com os membros, os calendários e os convites. Não dá para desfazer."
         footer={
           <Button
             type="button"
@@ -46,7 +46,7 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
         onOpenChange={setOpen}
         action="delete-space"
         title={`Excluir o espaço ${spaceName}?`}
-        description="Todos os membros perdem o acesso, e os dados, os convites e os cargos do espaço são removidos para sempre."
+        description="Todos os membros perdem o acesso, e os calendários, os eventos e os convites do espaço são removidos para sempre."
         confirmLabel="Excluir espaço"
         confirmName={{
           expected: spaceName,
