@@ -258,6 +258,8 @@ export async function removeMember(
     actor,
     action: "member.remove",
     target: { id: target.userId, label: targetName },
+    // The snapshot holds the removed person's grants: they gate the entry.
+    calendars: accessCalendars(access.calendarAccess),
     details: { accessPreset: presetOf(access) },
     // Enough to invite the person again and give them the same access.
     snapshot: {
