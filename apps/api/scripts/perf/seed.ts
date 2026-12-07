@@ -43,13 +43,24 @@ const started = performance.now()
 // Volumes
 // ---------------------------------------------------------------------------
 
-const MAIN_SINGLES = 400_000
-const MAIN_SERIES = 3_000
-const MAIN_OVERRIDES = 10_000
-const MAIN_ACTIVITY_TARGET = 600_000
-const MAIN_AUDIT = 300_000
-const EXTRA_SPACE_EVENTS = 20_000
-const EXTRA_SPACE_AUDIT = 3_000
+/**
+ * `--scale 0.1` seeds a tenth of the history (quicker seeds and benches); the
+ * weeks around today keep their full density, so the views look the same.
+ */
+const scaleArg = process.argv.indexOf("--scale")
+const SCALE = scaleArg >= 0 ? Number(process.argv[scaleArg + 1]) : 1
+if (!(SCALE > 0 && SCALE <= 1)) throw new Error("--scale must be in (0, 1]")
+const scaled = (n: number) => Math.round(n * SCALE)
+
+const MAIN_SINGLES = scaled(400_000)
+const MAIN_SERIES = scaled(3_000)
+const MAIN_OVERRIDES = scaled(10_000)
+const MAIN_ACTIVITY_TARGET = scaled(600_000)
+const MAIN_AUDIT = scaled(300_000)
+const EXTRA_SPACE_EVENTS = scaled(20_000)
+const EXTRA_SPACE_AUDIT = scaled(3_000)
+/** Events that only have their "created" entry. */
+const CREATED_ONLY = scaled(125_000)
 const MAIN_MEMBERS = 80 // besides the owner
 
 // ---------------------------------------------------------------------------
@@ -1347,12 +1358,15 @@ async function main() {
   }
   const hot = new Set(hotIndexes)
 
-  // ~4.3 entries per edited event; 125k events only have their "created".
-  const p = (MAIN_ACTIVITY_TARGET - 125_000 - 5_000) / (MAIN_SINGLES * 4.33)
+  // ~4.3 entries per edited event; CREATED_ONLY events only have their "created".
+  const p = Math.max(
+    0,
+    (MAIN_ACTIVITY_TARGET - CREATED_ONLY - 5_000) / (MAIN_SINGLES * 4.33)
+  )
   for (let i = 0; i < meta.ids.length; i++) {
     const r = rand()
     const edited = hot.has(i) || r < p
-    const createdOnly = !edited && r < p + 125_000 / MAIN_SINGLES
+    const createdOnly = !edited && r < p + CREATED_ONLY / MAIN_SINGLES
     if (!edited && !createdOnly) continue
     const eventId = meta.ids[i]
     const calId = calRef(meta.cal[i])
@@ -1380,7 +1394,7 @@ async function main() {
     }
   }
   // History of the series masters (rule edits, one occurrence at a time).
-  for (let s = 0; s < 1500; s++) {
+  for (let s = 0; s < Math.min(1500, seriesList.length); s++) {
     const series = seriesList[s]
     const calId = calRef(series.cal)
     const calendars = { from: calId, to: calId }

@@ -21,8 +21,12 @@ import postgres from "postgres"
 
 import { createSession, perfDatabaseUrl, type PerfSession } from "./session"
 
-const API_ROOT = resolve(import.meta.dir, "../..")
-const RESULTS_DIR = resolve(API_ROOT, "../../perf-results")
+const HARNESS_ROOT = resolve(import.meta.dir, "../..")
+const RESULTS_DIR = resolve(HARNESS_ROOT, "../../perf-results")
+/** The checkout whose API is benchmarked (`--root <repo>`, default: this one). */
+const API_ROOT = process.argv.includes("--root")
+  ? resolve(process.argv[process.argv.indexOf("--root") + 1] ?? "", "apps/api")
+  : HARNESS_ROOT
 
 // ---------------------------------------------------------------------------
 // Options
