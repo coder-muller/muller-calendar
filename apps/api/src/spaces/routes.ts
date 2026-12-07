@@ -4,9 +4,10 @@ import { z } from "zod"
 
 import { proofOf, withProof } from "../account/passkey-confirmation"
 import { consumeConfirmation } from "../account/passkey-store"
-import { actorOf } from "../audit/record"
+import { actorOf, recordAudit, snapshotDelta } from "../audit/record"
 import { auditRoutes } from "../audit/routes"
 import { calendarsRoutes } from "../calendar/calendars-routes"
+import { calendarAccessToWire } from "../calendar/member-access"
 import { eventsRoutes } from "../calendar/events-routes"
 import { holidaysRoutes } from "../calendar/holidays-routes"
 import { importRoutes } from "../calendar/import/routes"
@@ -19,17 +20,19 @@ import { realtimeRoutes } from "../realtime/routes"
 import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { jsonBody } from "../http/validate"
 import { requireOwner, requireSpace, type SpaceEnv } from "./context"
-import { findOldestSpaceId } from "./db"
+import { findOldestSpaceId, ownerLabelOf } from "./db"
 import { appearanceRoutes } from "./appearance-routes"
 import { logoRoutes } from "./logo-routes"
 import { invitationsRoutes } from "./invitations-routes"
 import { membersRoutes } from "./members-routes"
 import { deleteSpaceAsOwner, leaveSpace, transferOwnership } from "./ownership"
-import { findSpaceMember, roleLabelFor } from "./queries"
-import { loadRoles } from "./roles"
-import { rolesRoutes } from "./roles-routes"
-import { OWNER_ROLE } from "./shared"
+import { findSpaceMember } from "./queries"
+import { OWNER_LABEL_MAX, OWNER_LABEL_MIN, OWNER_ROLE_LABEL } from "./shared"
 import { requireSameSpace } from "./space-header"
+
+const ownerLabelBody = z.object({
+  label: z.string().trim().min(OWNER_LABEL_MIN).max(OWNER_LABEL_MAX),
+})
 
 const deleteBody = withProof({
   confirmName: z.string().max(200),
@@ -38,10 +41,7 @@ const deleteBody = withProof({
 const transferBody = withProof({
   memberId: z.string().min(1).max(100),
   after: z.discriminatedUnion("type", [
-    z.object({
-      type: z.literal("keep"),
-      role: z.string().trim().min(1).max(100),
-    }),
+    z.object({ type: z.literal("full") }),
     z.object({ type: z.literal("leave") }),
   ]),
 })
@@ -54,6 +54,7 @@ async function loadSpace(organizationId: string) {
       slug: organizations.slug,
       logo: organizations.logo,
       eventPalette: organizations.eventPalette,
+      ownerRoleLabel: organizations.ownerRoleLabel,
       createdAt: organizations.createdAt,
     })
     .from(organizations)
@@ -71,21 +72,53 @@ export const spacesRoutes = new Hono<SpaceEnv>()
 
   .get("/current", async (c) => {
     const space = c.var.space
-    const [current, roles] = await Promise.all([
-      loadSpace(space.organizationId),
-      loadRoles(getDb(), space.organizationId),
-    ])
+    const { ownerRoleLabel, ...current } = await loadSpace(space.organizationId)
 
     return c.json({
-      space: current,
+      // What the space calls its owner ("Dono" until it renames it).
+      space: { ...current, ownerLabel: ownerLabelOf(ownerRoleLabel) },
       me: {
         memberId: space.memberId,
-        role: space.role,
-        roleLabel: roleLabelFor(space.role, roles),
         isOwner: space.isOwner,
         permissions: space.permissions,
+        calendarAccess: calendarAccessToWire(space.calendarAccess),
       },
     })
+  })
+
+  // Only the owner names the owner's position; nobody else holds it.
+  .patch("/owner-label", jsonBody(ownerLabelBody), async (c) => {
+    const space = c.var.space
+    requireOwner(space)
+
+    const { label } = c.req.valid("json")
+    const db = getDb()
+    const current = await loadSpace(space.organizationId)
+    const before = ownerLabelOf(current.ownerRoleLabel)
+    // The default name is stored as null, so it keeps following the default.
+    const stored = label === OWNER_ROLE_LABEL ? null : label
+    await db.transaction(async (tx) => {
+      await tx
+        .update(organizations)
+        .set({ ownerRoleLabel: stored })
+        .where(eq(organizations.id, space.organizationId))
+      if (label !== before) {
+        await recordAudit(tx, {
+          organizationId: space.organizationId,
+          actor: actorOf(c),
+          action: "space.update",
+          target: { id: current.id, label: current.name },
+          details: { changes: [{ field: "label", from: before, to: label }] },
+          snapshot: snapshotDelta(
+            { ownerLabel: before },
+            { ownerLabel: label }
+          ),
+        })
+      }
+    })
+
+    void publishFromRequest(c, space.organizationId, ["space"])
+    return c.json({ ownerLabel: label })
   })
 
   .delete("/current", jsonBody(deleteBody), async (c) => {
@@ -154,20 +187,6 @@ export const spacesRoutes = new Hono<SpaceEnv>()
       )
     }
 
-    if (after.type === "keep") {
-      if (after.role === OWNER_ROLE) {
-        throw new ApiError(
-          403,
-          "ROLE_NOT_ASSIGNABLE",
-          "The previous owner cannot keep the owner role"
-        )
-      }
-      const roles = await loadRoles(getDb(), space.organizationId)
-      if (!roles.has(after.role)) {
-        throw new ApiError(404, "ROLE_NOT_FOUND", "Role not found")
-      }
-    }
-
     await consumeConfirmation({
       userId: c.var.user.id,
       action: "transfer-ownership",
@@ -206,7 +225,6 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/realtime", realtimeRoutes)
   .route("/members", membersRoutes)
   .route("/invitations", invitationsRoutes)
-  .route("/roles", rolesRoutes)
   .route("/calendars", calendarsRoutes)
   .route("/events", eventsRoutes)
   .route("/holidays", holidaysRoutes)

@@ -40,11 +40,13 @@ export const AUDIT_ACTIONS = {
   "member.join": { risk: "low" },
   "member.leave": { risk: "low" },
   "member.update": { risk: "high" },
+  "member.access": { risk: "high" },
   "member.remove": { risk: "high" },
   "invitation.create": { risk: "medium" },
   "invitation.resend": { risk: "low" },
   "invitation.cancel": { risk: "low" },
   "invitation.reject": { risk: "low" },
+  // Retired with the roles feature; kept so old entries keep their risk.
   "role.create": { risk: "medium" },
   "role.update": { risk: "high" },
   "role.delete": { risk: "medium" },
@@ -131,7 +133,10 @@ export type AuditDetails = {
   scope?: "this" | "following" | "all"
   occurrence?: { start: string; allDay: boolean }
   calendar?: AuditRef
+  /** Entries from before roles were removed. */
   role?: { key: string; label: string }
+  /** What a person joined, was invited or left with (see `presetOf`). */
+  accessPreset?: "basic" | "full" | "custom"
   email?: string
   count?: number
   /** `event.import`: what a file import did. */
