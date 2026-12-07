@@ -15,8 +15,8 @@ import { cn } from "@workspace/ui/lib/utils"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { PILL } from "@/components/calendar/event-sheet/pill"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
+import { capitalize } from "@/lib/calendar/dates"
 import {
-  capitalize,
   describeRule,
   followStart,
   matchPreset,

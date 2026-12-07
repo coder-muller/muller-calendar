@@ -4,7 +4,8 @@ import { Spinner } from "@workspace/ui/components/spinner"
 
 import { eventsLabel } from "@/components/settings/import/format"
 import { rowName } from "@/components/settings/import/plan"
-import { ColorDot, ProgressBar } from "@/components/settings/import/small-parts"
+import { CalendarDot } from "@/components/calendar/calendar-dot"
+import { ProgressBar } from "@/components/settings/import/small-parts"
 import type { ImportRow, Run } from "@/components/settings/import/types"
 
 /** Each state fades in over the last (opacity only; it happens once per row). */
@@ -76,7 +77,7 @@ export function ImportingCard({ rows }: { rows: readonly ImportRow[] }) {
             key={row.id}
             className="flex items-center gap-3 border-t px-4 py-4 first:border-t-0 sm:px-5"
           >
-            <ColorDot color={row.color} />
+            <CalendarDot color={row.color} />
             <h3
               title={rowName(row)}
               className="min-w-0 flex-1 truncate text-sm font-medium"

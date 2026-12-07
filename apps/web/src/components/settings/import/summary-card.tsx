@@ -5,14 +5,14 @@ import { Button } from "@workspace/ui/components/button"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import {
-  formatCount,
   quietNote,
   sumTallies,
   type SkippedItem,
 } from "@/components/settings/import/format"
+import { formatCount } from "@/lib/format"
 import { outcomeOf, rowName } from "@/components/settings/import/plan"
 import { SkippedDisclosure } from "@/components/settings/import/skipped-list"
-import { ColorDot } from "@/components/settings/import/small-parts"
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import type { ImportFlow } from "@/components/settings/import/use-import-flow"
 import type { ImportRow } from "@/components/settings/import/types"
 
@@ -145,7 +145,7 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
               className="flex flex-col gap-1 border-t px-4 py-3.5 first:border-t-0 sm:px-5"
             >
               <div className="flex items-center gap-3">
-                <ColorDot color={row.color} />
+                <CalendarDot color={row.color} />
                 <div className="min-w-0 flex-1">
                   <h3
                     title={rowName(row)}

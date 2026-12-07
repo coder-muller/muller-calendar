@@ -8,8 +8,6 @@ import {
 
 import { formatCount } from "@/lib/format"
 
-export { formatCount }
-
 export function eventsLabel(count: number): string {
   return `${formatCount(count)} ${count === 1 ? "evento" : "eventos"}`
 }

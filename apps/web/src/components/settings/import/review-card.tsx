@@ -2,7 +2,8 @@ import { IconFileZip } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
-import { eventsLabel, formatCount } from "@/components/settings/import/format"
+import { eventsLabel } from "@/components/settings/import/format"
+import { formatCount } from "@/lib/format"
 import { ReviewRow } from "@/components/settings/import/review-row"
 import { KeyHint } from "@/components/settings/import/small-parts"
 import type { ImportFlow } from "@/components/settings/import/use-import-flow"

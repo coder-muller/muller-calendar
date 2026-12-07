@@ -4,8 +4,6 @@ import { cn } from "@workspace/ui/lib/utils"
 
 import { clamp } from "@/components/calendar/views/time-grid/geometry"
 
-export { CalendarDot as ColorDot } from "@/components/calendar/calendar-dot"
-
 /** A key hint; hidden on touch, where there is no keyboard to press it on. */
 export function KeyHint({
   children,

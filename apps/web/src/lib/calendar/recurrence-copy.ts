@@ -6,7 +6,6 @@ import type {
 
 import {
   addDays,
-  capitalize,
   MS_PER_DAY,
   parseDateKey,
   startOfDay,
@@ -134,8 +133,6 @@ function nthPhrase(start: Date, nth: Nth) {
   const ordinal = (feminine ? ORDINAL_FEMININE : ORDINAL_MASCULINE)[nth]
   return `${feminine ? "na" : "no"} ${ordinal} ${weekdayNoun(weekday)}`
 }
-
-export { capitalize }
 
 /** The nth (or last) weekday options the start allows, in order. */
 function monthlyNths(start: Date): Nth[] {

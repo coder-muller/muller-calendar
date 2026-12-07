@@ -4,12 +4,12 @@ import { IconChevronDown } from "@tabler/icons-react"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
-  formatCount,
   groupSkipped,
   SKIP_REASON_LABEL,
   skippedDate,
   type SkippedItem,
 } from "@/components/settings/import/format"
+import { formatCount } from "@/lib/format"
 
 /** A group shows this many lines; "Mostrar todos" opens the rest in a scroll area. */
 const PREVIEW = 6
