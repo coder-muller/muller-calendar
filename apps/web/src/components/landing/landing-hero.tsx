@@ -28,6 +28,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { StartButton } from "@/components/start-button"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
+import { HeroHint } from "./hero-hint"
 import { WeekWindow } from "./week-window"
 
 /** Fade + rise for the copy blocks; reduced motion is a plain 150ms fade. */
@@ -71,7 +72,7 @@ export function LandingHero() {
           {...enter(reduce, 0.09, 8)}
           className="mt-5 max-w-[35rem] text-[17px] leading-relaxed text-pretty text-muted-foreground sm:text-lg"
         >
-          Calendários compartilhados por espaço, acesso por papel e o histórico
+          Calendários compartilhados por espaço, acesso por membro e o histórico
           de cada evento. Simples para quem usa, seguro para quem administra.
         </m.p>
         <m.div
@@ -93,18 +94,7 @@ export function LandingHero() {
 
       <WeekWindow reduce={reduce} />
 
-      <m.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{
-          duration: reduce ? 0.15 : 0.5,
-          delay: reduce ? 0 : 1.1,
-          ease: EASE_OUT_STRONG,
-        }}
-        className="mx-auto mt-10 max-w-[30rem] text-center text-sm text-balance text-muted-foreground"
-      >
-        Feito para escritórios, clínicas e equipes que vivem de agenda.
-      </m.p>
+      <HeroHint reduce={reduce} />
     </div>
   )
 }
