@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react"
 import { LazyMotion } from "motion/react"
 import { flushSync } from "react-dom"
-import {
-  IconDownload,
-  IconLayoutSidebarLeftCollapse,
-} from "@tabler/icons-react"
+import { IconLayoutSidebarLeftCollapse, IconPrinter } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 
@@ -196,7 +193,7 @@ function ExportRow() {
         }}
         className="h-11 w-full justify-start gap-2.5 rounded-lg px-2 text-muted-foreground hover:text-foreground"
       >
-        <IconDownload aria-hidden />
+        <IconPrinter aria-hidden />
         Exportar agenda
       </Button>
     </div>
