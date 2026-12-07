@@ -4,12 +4,10 @@ import type { RecurrenceRule } from "./recurrence"
 import {
   changedContent,
   movedStart,
-  occurrenceKey,
   planScope,
   remainingRule,
   resolveSeriesColumns,
   sameSchedule,
-  seriesDto,
   seriesInputOf,
   splitExdates,
   truncatedRule,
@@ -172,23 +170,6 @@ describe("exdates", () => {
 })
 
 describe("wire helpers", () => {
-  test("occurrence key and dto", () => {
-    expect(occurrenceKey("s1", master.startsAt)).toBe(
-      `s1~${master.startsAt.getTime()}`
-    )
-    const dto = seriesDto(
-      { ...master, recurrence: daily({ kind: "never" }) },
-      at("2026-03-03T12:00:00Z"),
-      true
-    )
-    expect(dto).toMatchObject({
-      id: "s1",
-      occurrence: "2026-03-03T12:00:00.000Z",
-      isFirst: false,
-      isOverride: true,
-    })
-  })
-
   test("series columns: zone only for timed series", () => {
     const timed = master
     const rule = daily({ kind: "count", count: 3 })

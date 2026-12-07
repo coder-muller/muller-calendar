@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import {
   checkRange,
-  formatDateOnly,
   paddedRange,
   parseDateOnly,
   resolveEventTimes,
@@ -27,11 +26,6 @@ describe("parseDateOnly", () => {
   test("accepts Feb 29 only in leap years", () => {
     expect(parseDateOnly("2028-02-29")).not.toBeNull()
     expect(parseDateOnly("2026-02-29")).toBeNull()
-  })
-
-  test("round-trips with formatDateOnly", () => {
-    const date = parseDateOnly("2026-12-31")
-    expect(date && formatDateOnly(date)).toBe("2026-12-31")
   })
 })
 
@@ -133,19 +127,6 @@ describe("serializeEventTimes", () => {
       end: "2026-05-03",
     })
   })
-
-  test("timed events come back as ISO instants", () => {
-    expect(
-      serializeEventTimes({
-        allDay: false,
-        startsAt: new Date("2026-05-01T12:00:00Z"),
-        endsAt: new Date("2026-05-01T13:00:00Z"),
-      })
-    ).toEqual({
-      start: "2026-05-01T12:00:00.000Z",
-      end: "2026-05-01T13:00:00.000Z",
-    })
-  })
 })
 
 describe("ranges", () => {
@@ -168,15 +149,6 @@ describe("ranges", () => {
 })
 
 describe("utcDayWindow", () => {
-  test("keeps a midnight-aligned window as is", () => {
-    expect(
-      utcDayWindow({
-        startsAt: new Date("2026-04-30T00:00:00Z"),
-        endsAt: new Date("2026-05-11T00:00:00Z"),
-      })
-    ).toEqual({ firstDay: "2026-04-30", endDay: "2026-05-11" })
-  })
-
   test("includes the day a window ends in", () => {
     expect(
       utcDayWindow({

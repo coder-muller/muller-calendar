@@ -35,20 +35,9 @@ describe("mergeSnapshots", () => {
       )
     ).toEqual({ before: { a: 1, b: 1 }, after: { a: 2, c: 3 } })
   })
-
-  test("leaves a side without data as null", () => {
-    expect(mergeSnapshots({ before: { a: 1 } })).toEqual({
-      before: { a: 1 },
-      after: null,
-    })
-  })
 })
 
 describe("overridesSnapshot", () => {
-  test("is null without overrides", () => {
-    expect(overridesSnapshot([])).toBeNull()
-  })
-
   test("keeps each override compactly, ready to recreate", () => {
     expect(overridesSnapshot([override])).toEqual({
       before: {

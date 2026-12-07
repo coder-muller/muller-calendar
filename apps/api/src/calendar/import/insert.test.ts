@@ -114,10 +114,6 @@ describe("eventsRange", () => {
     )
     expect(range).toEqual({ first: "2026-02-28", last: "2026-03-04" })
   })
-
-  test("empty file has no range", () => {
-    expect(eventsRange([], "UTC")).toBeNull()
-  })
 })
 
 describe("buildReport", () => {

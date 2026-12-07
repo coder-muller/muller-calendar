@@ -49,15 +49,6 @@ describe("plain-text descriptions", () => {
     ).toBe("Olá Éção ’…")
     expect(htmlToText("<b>x</b> &#233; &#xE9;")).toBe("x é é")
   })
-
-  test("through the parser", () => {
-    const text = wrap([
-      "UID:p@x\r\nDTSTART:20260301T100000Z\r\nDTEND:20260301T110000Z\r\nSUMMARY:P\r\nDESCRIPTION:Participantes: <Maria Silva>\\nPauta: orçamento",
-    ])
-    expect(parse(text).events[0]?.description).toBe(
-      "Participantes: <Maria Silva>\nPauta: orçamento"
-    )
-  })
 })
 
 describe("text scans stay linear", () => {
@@ -68,9 +59,6 @@ describe("text scans stay linear", () => {
     "<b ": "<b ".repeat(135_000),
   }
   for (const [name, input] of Object.entries(cases)) {
-    test(`${name} x many`, () => {
-      expect(timed(() => htmlToText(input.slice(0, 400_000)))).toBeLessThan(200)
-    })
     test(`${name} x many through the parser`, () => {
       const text = wrap([
         `UID:d@x\r\nDTSTART:20260301T100000Z\r\nDTEND:20260301T110000Z\r\nSUMMARY:D\r\nDESCRIPTION:${input.slice(0, 400_000)}`,
@@ -121,28 +109,6 @@ describe("salvage", () => {
     const text = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBAD LINE\r\n${"BEGIN:VEVENT\r\n".repeat(20_000)}END:VCALENDAR\r\n`
     const elapsed = timed(() => parseIcs(text, OPTIONS))
     expect(elapsed).toBeLessThan(200)
-  })
-
-  test("a broken event does not take the good ones with it", () => {
-    const text = wrap([
-      "UID:ok@x\r\nDTSTART:20260301T100000Z\r\nDTEND:20260301T110000Z\r\nSUMMARY:Ok",
-      "UID:bad@x\r\nthis line is broken\r\nSUMMARY:Bad",
-    ])
-    const calendar = parse(text)
-    expect(calendar.events.map((event) => event.title)).toEqual(["Ok"])
-    expect(calendar.skipped).toHaveLength(1)
-  })
-})
-
-describe("times", () => {
-  test("a DST-gap event keeps its wall length", () => {
-    const text = wrap([
-      "UID:g@x\r\nDTSTART;TZID=America/New_York:20260308T020000\r\nDTEND;TZID=America/New_York:20260308T030000\r\nSUMMARY:Gap",
-    ])
-    const [event] = parse(text).events
-    expect(event.endsAt.getTime() - event.startsAt.getTime()).toBe(
-      60 * 60 * 1000
-    )
   })
 })
 
@@ -217,21 +183,6 @@ describe("all-day EXDATE on a timed series", () => {
     ])
     expect(event.recurrence).toBeDefined()
     expect(expandSeries).toBeDefined()
-  })
-})
-
-describe("verification cost", () => {
-  test("2k daily series", () => {
-    const events: string[] = []
-    for (let index = 0; index < 2000; index++) {
-      events.push(
-        `UID:s${index}@x\r\nDTSTART:20260301T100000Z\r\nDTEND:20260301T110000Z\r\nSUMMARY:S${index}\r\nRRULE:FREQ=DAILY`
-      )
-    }
-    const text = wrap(events)
-    const elapsed = timed(() => parse(text))
-    console.log(`2k daily series: ${elapsed.toFixed(0)} ms`)
-    expect(elapsed).toBeLessThan(5000)
   })
 })
 

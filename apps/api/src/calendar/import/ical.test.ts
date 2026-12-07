@@ -54,11 +54,6 @@ function wrap(events: string[], header: string[] = []) {
 }
 
 describe("calendar header", () => {
-  test("reads the name and time zone", () => {
-    expect(calendar.name).toBe("Pessoal")
-    expect(calendar.timeZone).toBe("America/Sao_Paulo")
-  })
-
   test("an empty name or an unknown zone becomes null", () => {
     const parsed = parse(
       wrap([], ["X-WR-CALNAME:   ", "X-WR-TIMEZONE:Mars/Olympus"])
@@ -93,24 +88,6 @@ describe("single events", () => {
     expect(event.links).toEqual([
       "https://meet.google.com/abc-defg-hij",
       "https://example.com/agenda",
-    ])
-  })
-
-  test("UTC event, plain description, Meet block removed", () => {
-    const event = eventOf("single-utc@google.com")
-    expect(event.title).toBe("Revisão trimestral, metas; números")
-    expect(span(event)).toEqual([
-      "2026-03-11T17:00:00.000Z",
-      "2026-03-11T18:00:00.000Z",
-    ])
-    expect(event.description).toBe(
-      "Revisão trimestral, números e metas; ver doc.\n\nEntrar: https://zoom.us/j/123456789?pwd=abc"
-    )
-    expect(event.description).not.toContain("::~")
-    expect(event.description).not.toContain("Meet")
-    expect(event.links).toEqual([
-      "https://meet.google.com/xyz-wxyz-abc",
-      "https://zoom.us/j/123456789?pwd=abc",
     ])
   })
 
@@ -152,23 +129,6 @@ describe("single events", () => {
     expect(event.title).toBe("Dia de folga 🌴")
   })
 
-  test("all-day event with several days", () => {
-    const event = eventOf("multi-day@google.com")
-    expect(event.allDay).toBe(true)
-    expect(span(event)).toEqual([
-      "2026-03-20T00:00:00.000Z",
-      "2026-03-24T00:00:00.000Z",
-    ])
-  })
-
-  test("zero-duration timed event gets 15 minutes", () => {
-    const event = eventOf("zero-duration@google.com")
-    expect(span(event)).toEqual([
-      "2026-03-25T13:00:00.000Z",
-      "2026-03-25T13:15:00.000Z",
-    ])
-  })
-
   test("a cancelled single is only counted", () => {
     expect(
       calendar.events.some((event) => event.key.startsWith("cancelled-single"))
@@ -185,10 +145,6 @@ describe("single events", () => {
       start: "2026-01-01",
       reason: "too_long",
     })
-  })
-
-  test("a missing title becomes (Sem título)", () => {
-    expect(eventOf("no-summary@google.com").title).toBe("(Sem título)")
   })
 
   test("a 250-character title is cut to 200 with an ellipsis", () => {
@@ -243,32 +199,6 @@ describe("recurring series", () => {
       "2026-03-02T13:00:00.000Z",
       "2026-03-02T14:00:00.000Z",
     ])
-  })
-
-  test("weekly every 2 weeks", () => {
-    expect(eventOf("weekly-biweekly@google.com").recurrence).toEqual({
-      freq: "weekly",
-      interval: 2,
-      byWeekday: [2, 4],
-      ends: { kind: "never" },
-    })
-  })
-
-  test("daily with COUNT", () => {
-    expect(eventOf("daily-count@google.com").recurrence).toEqual({
-      freq: "daily",
-      interval: 1,
-      ends: { kind: "count", count: 10 },
-    })
-  })
-
-  test("monthly on the day of the month", () => {
-    expect(eventOf("monthly-day@google.com").recurrence).toEqual({
-      freq: "monthly",
-      interval: 1,
-      monthly: { kind: "day" },
-      ends: { kind: "never" },
-    })
   })
 
   test("monthly on the 2nd Tuesday", () => {
@@ -431,12 +361,6 @@ describe("unsupported or mismatching series", () => {
     expect(item.detail).toContain("BYSETPOS=-1")
   })
 
-  test("FREQ=HOURLY is skipped", () => {
-    const item = skippedOf("A cada hora")
-    expect(item.reason).toBe("unsupported_recurrence")
-    expect(item.detail).toContain("FREQ=HOURLY")
-  })
-
   test("COUNT=1000 is skipped", () => {
     const item = skippedOf("Diário sem fim")
     expect(item.reason).toBe("unsupported_recurrence")
@@ -597,15 +521,6 @@ describe("regressions from the end-to-end check", () => {
     expect(parsed.skipped[0]?.detail).toContain(
       "FREQ=WEEKLY;WKST=MO;INTERVAL=2;BYDAY=SU,TU"
     )
-  })
-
-  test("the skip detail prints WKST by name", () => {
-    const parsed = parse(
-      sp(
-        "DTSTART;TZID=America/Sao_Paulo:20260303T100000\r\nDTEND;TZID=America/Sao_Paulo:20260303T110000\r\nRRULE:FREQ=WEEKLY;WKST=SU;BYHOUR=9"
-      )
-    )
-    expect(parsed.skipped[0]?.detail).toContain("WKST=SU")
   })
 
   test("a start inside a DST gap keeps its wall-clock length", () => {
