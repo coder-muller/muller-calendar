@@ -173,9 +173,9 @@ export async function unwrapAuth<T>(request: AuthResult<T>): Promise<T> {
   return result.data as T
 }
 
-/** The API's own error codes, in pt-BR. */
 const FORBIDDEN_MESSAGE = "Você não tem permissão para fazer isso."
 
+/** The API's own error codes, in pt-BR. */
 const API_MESSAGES: Record<string, string> = {
   FORBIDDEN: FORBIDDEN_MESSAGE,
   NOT_FOUND: "Não encontramos o que você procura. Atualize a página.",
