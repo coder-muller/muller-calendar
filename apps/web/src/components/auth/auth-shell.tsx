@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -27,6 +28,13 @@ export function AuthHeading({
   )
 }
 
+/**
+ * A link inside the consent line: it keeps the line's size, reads a shade
+ * darker, and its hit area grows (the `after`) without moving the text.
+ */
+const consentLink =
+  "relative rounded-xs text-foreground/80 underline decoration-foreground/30 underline-offset-2 transition-[color,text-decoration-color] duration-150 outline-none after:absolute after:-inset-x-1 after:-inset-y-3 hover:text-foreground hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+
 /** An email inside a sentence: wraps as a whole, breaking only when it must. */
 export function AuthEmail({ children }: { children: ReactNode }) {
   return (
@@ -54,8 +62,15 @@ export function AuthShell({ children }: { children: ReactNode }) {
           ENTRANCE_FOOTER
         )}
       >
-        Ao continuar, você concorda com os termos de uso e a política de
-        privacidade do {siteName}.
+        Ao continuar, você concorda com os{" "}
+        <Link to="/terms" className={consentLink}>
+          termos de uso
+        </Link>{" "}
+        e a{" "}
+        <Link to="/privacy" className={consentLink}>
+          política de privacidade
+        </Link>{" "}
+        do {siteName}.
       </p>
     </main>
   )
