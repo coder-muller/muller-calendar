@@ -178,9 +178,13 @@ function BlockButton({
  */
 function DraggableBlock(props: BlockProps & { children: ReactNode }) {
   const { item: event } = props.placement
+  const data = useMemo(
+    () => ({ title: event.title.trim() || "Sem título" }),
+    [event.title]
+  )
   const dnd = useDraggable({
     id: event.id,
-    data: { title: event.title.trim() || "Sem título" },
+    data,
     attributes: { roleDescription: "evento arrastável" },
   })
 

@@ -1,3 +1,5 @@
+import { useMemo } from "react"
+
 import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useCalendars } from "@/lib/calendar/queries"
 
@@ -12,5 +14,8 @@ export const NO_WRITABLE_CALENDAR =
  */
 export function useCanCreateEvent(): boolean {
   const { data } = useCalendars()
-  return data === undefined || writableCalendars(data).length > 0
+  return useMemo(
+    () => data === undefined || writableCalendars(data).length > 0,
+    [data]
+  )
 }

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { addDays, atMinutes, formatWeekdayShort } from "@/lib/calendar/dates"
 
+import { useCanCreateEvent } from "../../event-sheet/use-can-create-event"
 import { useEventSheet } from "../../event-sheet/event-sheet-provider"
 import { useToday } from "../use-today"
 import {
@@ -66,6 +67,7 @@ export function MonthDesktop({
 }) {
   const sheet = useEventSheet()
   const today = useToday()
+  const canCreate = useCanCreateEvent()
   const weekCount = Math.max(Math.ceil(days.length / 7), 1)
   const { scrollerRef, rowsFit } = useRowsFit(weekCount)
   const { openCreate, openPeek, draft, draftColor, activeEventId } = sheet
@@ -78,24 +80,35 @@ export function MonthDesktop({
     [days, weekCount]
   )
 
-  const weekItems = useMemo(
-    () =>
-      weeks.map((week) => {
-        const first = week[0]
-        const last = week[6]
-        if (!first || !last) {
-          return []
-        }
-        const from = first.getTime()
-        const to = addDays(last, 1).getTime()
-        return items.filter(
-          (item) =>
-            item.start.getTime() < to &&
-            (item.end.getTime() > from || item.start.getTime() >= from)
-        )
-      }),
-    [weeks, items]
-  )
+  // A week keeps its previous array while its items are the same objects, so
+  // a change elsewhere in the window leaves its (memoized) row alone.
+  const [previousWeekItems] = useState(() => new Map<number, MonthItem[]>())
+  const weekItems = useMemo(() => {
+    const next = weeks.map((week) => {
+      const first = week[0]
+      const last = week[6]
+      if (!first || !last) {
+        return []
+      }
+      const from = first.getTime()
+      const to = addDays(last, 1).getTime()
+      return items.filter(
+        (item) =>
+          item.start.getTime() < to &&
+          (item.end.getTime() > from || item.start.getTime() >= from)
+      )
+    })
+    const stable = next.map((list, index) => {
+      const before = previousWeekItems.get(index)
+      return before &&
+        before.length === list.length &&
+        before.every((item, position) => item === list[position])
+        ? before
+        : list
+    })
+    stable.forEach((list, index) => previousWeekItems.set(index, list))
+    return stable
+  }, [weeks, items, previousWeekItems])
 
   const ghost = useMemo(
     () => (draft && draftColor ? toGhostItem(draft, draftColor) : null),
@@ -168,6 +181,7 @@ export function MonthDesktop({
               rowsFit={rowsFit}
               loading={loading}
               activeEventId={activeEventId}
+              canCreate={canCreate}
               onOpenDay={onOpenDay}
               onOpenEvent={handleOpenEvent}
               onCreate={handleCreate}

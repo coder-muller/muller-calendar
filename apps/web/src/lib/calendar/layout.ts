@@ -26,10 +26,18 @@ export function isLaneItem(item: TimedItem & { allDay: boolean }): boolean {
   return item.allDay || item.end.getTime() - item.start.getTime() >= DAY_MS
 }
 
-/** Does the item touch [day, next day)? A zero-length item counts at its start. */
-function intersectsDay(item: TimedItem, day: Date): boolean {
-  const dayStart = startOfDay(day).getTime()
-  const dayEnd = addDays(startOfDay(day), 1).getTime()
+/** Local [midnight, next midnight) of a day, in epoch ms. */
+function dayBounds(day: Date): { start: number; end: number } {
+  const start = startOfDay(day)
+  return { start: start.getTime(), end: addDays(start, 1).getTime() }
+}
+
+/** Does the item touch [dayStart, dayEnd)? A zero-length item counts at its start. */
+function intersects(
+  item: TimedItem,
+  dayStart: number,
+  dayEnd: number
+): boolean {
   const start = item.start.getTime()
   const end = item.end.getTime()
 
@@ -115,8 +123,9 @@ export function layoutDay<T extends TimedItem>(
   const minMinutes = options.minMinutes ?? DEFAULT_MIN_MINUTES
   const narrow = options.narrow ?? false
   const tapFloor = Math.min(MIN_TAP_MINUTES, minMinutes)
-  const dayStart = startOfDay(day)
-  const nextDay = addDays(dayStart, 1)
+  const bounds = dayBounds(day)
+  const dayStartMs = bounds.start
+  const nextDayMs = bounds.end
 
   type Entry = {
     item: T
@@ -136,19 +145,17 @@ export function layoutDay<T extends TimedItem>(
 
   const entries: Entry[] = []
   for (const item of items) {
-    if (!intersectsDay(item, day)) {
+    if (!intersects(item, dayStartMs, nextDayMs)) {
       continue
     }
-    const continuesBefore = item.start.getTime() < dayStart.getTime()
-    const continuesAfter = item.end.getTime() > nextDay.getTime()
+    const continuesBefore = item.start.getTime() < dayStartMs
+    const continuesAfter = item.end.getTime() > nextDayMs
     // Wall-clock minutes, so a 23h or 25h DST day still has a 1440 grid.
     const top = continuesBefore ? 0 : minutesOfDay(item.start)
     const end = continuesAfter ? DAY_MINUTES : minutesOfDay(item.end)
     // Ending exactly at midnight reads as 0, which means the bottom edge.
     const bottomEdge =
-      !continuesAfter && item.end.getTime() === nextDay.getTime()
-        ? DAY_MINUTES
-        : end
+      !continuesAfter && item.end.getTime() === nextDayMs ? DAY_MINUTES : end
     const real = Math.max(bottomEdge - top, 0)
     entries.push({
       item,
@@ -207,6 +214,15 @@ export function layoutDay<T extends TimedItem>(
       cutClusters.add(cluster[0]?.cluster ?? 0)
     }
 
+    // Entries of a column never overlap and come in `top` order, so the
+    // blocker of a span is found by walking one column up to `entry.bottom`.
+    const byColumn: Entry[][] = Array.from({ length: columns }, () => [])
+    for (const entry of cluster) {
+      if (entry.column < columns) {
+        byColumn[entry.column]?.push(entry)
+      }
+    }
+
     for (const entry of cluster) {
       entry.columns = columns
       entry.hidden = entry.column >= columns
@@ -215,12 +231,16 @@ export function layoutDay<T extends TimedItem>(
       }
       let span = 1
       for (let next = entry.column + 1; next < columns; next += 1) {
-        const blocked = cluster.some(
-          (other) =>
-            other.column === next &&
-            other.top < entry.bottom &&
-            entry.top < other.bottom
-        )
+        let blocked = false
+        for (const other of byColumn[next] ?? []) {
+          if (other.top >= entry.bottom) {
+            break
+          }
+          if (entry.top < other.bottom) {
+            blocked = true
+            break
+          }
+        }
         if (blocked) {
           break
         }
@@ -232,25 +252,51 @@ export function layoutDay<T extends TimedItem>(
 
   // Displayed height: at least `minMinutes`, but never over what comes next
   // under the block (same columns in its cluster, or any later cluster).
-  for (const entry of entries) {
-    if (entry.hidden) {
-      continue
-    }
-    let cap = DAY_MINUTES - entry.top
-    for (const other of entries) {
-      if (other.hidden || other.top <= entry.top) {
-        continue
+  // Entries are sorted by `top`, and a later cluster starts at or after the
+  // bottom of this one, so the nearest block under an entry is the first
+  // visible one of its own cluster that overlaps its columns, or the first
+  // visible entry of any later cluster.
+  const firstVisibleTop: number[] = Array.from(
+    { length: clusters.length + 1 },
+    () => Number.POSITIVE_INFINITY
+  )
+  for (let index = clusters.length - 1; index >= 0; index -= 1) {
+    const visible = clusters[index]?.find((entry) => !entry.hidden)
+    firstVisibleTop[index] = Math.min(
+      visible ? visible.top : Number.POSITIVE_INFINITY,
+      firstVisibleTop[index + 1] ?? Number.POSITIVE_INFINITY
+    )
+  }
+
+  for (const cluster of clusters) {
+    cluster.forEach((entry, position) => {
+      if (entry.hidden) {
+        return
       }
-      const under =
-        other.cluster > entry.cluster ||
-        (other.cluster === entry.cluster &&
+      let cap = DAY_MINUTES - entry.top
+      const laterTop =
+        firstVisibleTop[entry.cluster + 1] ?? Number.POSITIVE_INFINITY
+      if (laterTop > entry.top) {
+        cap = Math.min(cap, laterTop - entry.top)
+      }
+      for (let next = position + 1; next < cluster.length; next += 1) {
+        const other = cluster[next]
+        if (!other || other.hidden || other.top <= entry.top) {
+          continue
+        }
+        if (
           other.column < entry.column + entry.span &&
-          entry.column < other.column + other.span)
-      if (under) {
-        cap = Math.min(cap, other.top - entry.top)
+          entry.column < other.column + other.span
+        ) {
+          cap = Math.min(cap, other.top - entry.top)
+          break
+        }
       }
-    }
-    entry.height = Math.max(entry.bottom - entry.top, Math.min(minMinutes, cap))
+      entry.height = Math.max(
+        entry.bottom - entry.top,
+        Math.min(minMinutes, cap)
+      )
+    })
   }
 
   const placements: TimedPlacement<T>[] = []
@@ -324,12 +370,13 @@ export function layoutLanes<T extends TimedItem>(
     lane: number
   }
 
+  const dayRanges = days.map(dayBounds)
   const entries: Entry[] = []
   for (const item of items) {
     let startIndex = -1
     let endIndex = -1
-    days.forEach((day, index) => {
-      if (intersectsDay(item, day)) {
+    dayRanges.forEach((range, index) => {
+      if (intersects(item, range.start, range.end)) {
         if (startIndex === -1) {
           startIndex = index
         }
@@ -380,12 +427,86 @@ export function itemsOnDay<T extends TimedItem & { allDay: boolean }>(
   items: T[],
   day: Date
 ): T[] {
+  const { start, end } = dayBounds(day)
   return items
-    .filter((item) => intersectsDay(item, day))
+    .filter((item) => intersects(item, start, end))
     .toSorted(
       (a, b) =>
         Number(isLaneItem(b)) - Number(isLaneItem(a)) ||
         a.start.getTime() - b.start.getTime() ||
         compareIds(a, b)
     )
+}
+
+function samePlacement<T extends TimedItem>(
+  a: TimedPlacement<T>,
+  b: TimedPlacement<T>
+): boolean {
+  return (
+    a.item === b.item &&
+    a.top === b.top &&
+    a.height === b.height &&
+    a.column === b.column &&
+    a.columns === b.columns &&
+    a.span === b.span &&
+    a.continuesBefore === b.continuesBefore &&
+    a.continuesAfter === b.continuesAfter &&
+    a.narrow === b.narrow &&
+    a.reserved === b.reserved
+  )
+}
+
+function sameOverflow(a: DayOverflow, b: DayOverflow): boolean {
+  return a.top === b.top && a.height === b.height && a.count === b.count
+}
+
+/**
+ * `next`, but every entry that equals one of `previous` (same event object,
+ * same box) is that very object, and the whole list is `previous` itself when
+ * nothing changed. A relayout (a refetch, a width change) then leaves the
+ * memoized blocks and columns whose events did not move with props that are
+ * still `===`.
+ */
+function reuseList<V>(
+  previous: V[] | undefined,
+  next: V[],
+  keyOf: (value: V) => string | number,
+  same: (a: V, b: V) => boolean
+): V[] {
+  if (!previous || previous.length === 0) {
+    return next
+  }
+  const byKey = new Map<string | number, V>()
+  for (const value of previous) {
+    byKey.set(keyOf(value), value)
+  }
+  let identical = previous.length === next.length
+  const merged = next.map((value, index) => {
+    const old = byKey.get(keyOf(value))
+    const result = old !== undefined && same(old, value) ? old : value
+    if (result !== previous[index]) {
+      identical = false
+    }
+    return result
+  })
+  return identical ? previous : merged
+}
+
+export function reusePlacements<T extends TimedItem>(
+  previous: TimedPlacement<T>[] | undefined,
+  next: TimedPlacement<T>[]
+): TimedPlacement<T>[] {
+  return reuseList(
+    previous,
+    next,
+    (placement) => placement.item.id,
+    samePlacement
+  )
+}
+
+export function reuseOverflow(
+  previous: DayOverflow[] | undefined,
+  next: DayOverflow[]
+): DayOverflow[] {
+  return reuseList(previous, next, (entry) => entry.top, sameOverflow)
 }
