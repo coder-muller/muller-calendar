@@ -12,6 +12,7 @@ import {
   visibleRange,
 } from "@/lib/calendar/dates"
 import type { CalendarView } from "@/lib/calendar/dates"
+import { EventContextMenu } from "@/components/calendar/event-menu/event-context-menu"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 import { eventsQueryOptions, useVisibleEvents } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
@@ -38,7 +39,8 @@ const ENTRANCE_CLASS: Record<Entrance, string> = {
  * The calendar's body: fetches the visible window, warms the neighbouring
  * periods, and draws the time grid (day, week) or the month. A period change
  * slides in from the side it came from; switching view is a quiet crossfade.
- * On touch the whole area swipes between periods.
+ * On touch the whole area swipes between periods; on a desk, right-clicking
+ * an event opens its menu.
  */
 export function CalendarViews({
   view,
@@ -126,7 +128,10 @@ export function CalendarViews({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col">
+    <EventContextMenu
+      events={events.data}
+      className="relative flex h-full min-h-0 flex-1 flex-col"
+    >
       {events.isFetching && !events.isPending ? <LoadingHairline /> : null}
 
       <SwipePager
@@ -179,7 +184,7 @@ export function CalendarViews({
           </Button>
         </div>
       ) : null}
-    </div>
+    </EventContextMenu>
   )
 }
 
