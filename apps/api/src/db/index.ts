@@ -4,6 +4,18 @@ import postgres from "postgres"
 import { getEnv } from "../env"
 import * as schema from "./schema"
 
+/**
+ * Whether a statement is prepared on the server (parsed and planned once per
+ * connection, then reused). Drizzle only prepares queries given a name, so
+ * every statement would otherwise be parsed and planned on each request,
+ * which costs more than running most of them. Text search is the exception:
+ * how selective a term is decides its plan, and a reused generic plan cannot
+ * see the term.
+ */
+export function shouldPrepare(query: string) {
+  return !query.includes('"search_text"')
+}
+
 function createDb() {
   // Better Auth tables stay timestamp without time zone; a UTC session keeps their DB defaults in UTC.
   const client = postgres(getEnv().DATABASE_URL, {
@@ -17,6 +29,13 @@ function createDb() {
     idle_timeout: 60,
     connect_timeout: 10,
   })
+  // Every query Drizzle runs outside a transaction goes through `unsafe`.
+  const unsafe = client.unsafe.bind(client)
+  client.unsafe = (query, parameters, options) =>
+    unsafe(query, parameters, {
+      ...options,
+      prepare: options?.prepare === true || shouldPrepare(query),
+    })
   return drizzle({ client, schema })
 }
 
