@@ -49,7 +49,7 @@ export const termsOfUse: LegalDocument = {
           type: "list",
           items: [
             "Informe dados verdadeiros e mantenha seu e-mail atualizado: é por ele que enviamos códigos e avisos.",
-            "Cada conta é de uma pessoa. Não compartilhe sua senha ou passkey.",
+            "Cada conta é de uma pessoa. Não compartilhe sua senha ou [[passkey]].",
             "Você responde pelo que for feito com a sua conta. Se suspeitar de acesso indevido, encerre as sessões em Configurações › Conta, troque a senha e nos avise.",
             "Menores de 18 anos só podem usar o serviço com autorização de um responsável legal, que responde pelo uso.",
           ],
@@ -122,7 +122,7 @@ export const termsOfUse: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: `O código-fonte do ${siteName} é aberto e está disponível [no GitHub](${SOURCE_URL}) sob a Licença MIT. A licença cobre o código. Estes termos cobrem o serviço hospedado em ${SERVICE_HOST}.`,
+          text: `O código-fonte do ${siteName} é aberto e está disponível [no GitHub](${SOURCE_URL}) sob a [[Licença MIT|licenca-mit]]. A licença cobre o código. Estes termos cobrem o serviço hospedado em ${SERVICE_HOST}.`,
         },
         {
           type: "p",

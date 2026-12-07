@@ -1,9 +1,10 @@
 /**
  * The shape of a legal document, kept as data so the page only lays it out.
  *
- * Inline text is a tiny markup, nothing more: `**bold**` and
- * `[label](href)`. An href starting with `/` is an in-app route, `#` a
- * section of the same page, anything else an external link.
+ * Inline text is a tiny markup, nothing more: `**bold**`,
+ * `[label](href)` and glossary terms `[[label]]` / `[[label|key]]` (see
+ * glossary.ts). An href starting with `/` is an in-app route, `#` a section
+ * of the same page, anything else an external link.
  */
 export type LegalSlug = "terms" | "privacy"
 

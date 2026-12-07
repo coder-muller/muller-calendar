@@ -16,7 +16,7 @@ export const privacyPolicy: LegalDocument = {
   highlights: [
     "Tratamos só o necessário para a agenda funcionar: sua conta, seus espaços e os eventos registrados neles.",
     "Não vendemos dados, não exibimos anúncios e não usamos ferramentas de análise ou rastreamento.",
-    "Usamos apenas cookies essenciais, para manter você conectado com segurança.",
+    "Usamos apenas [[cookies|cookie]] essenciais, para manter você conectado com segurança.",
     "Você pode corrigir seus dados ou excluir sua conta a qualquer momento, em Configurações › Conta.",
   ],
   sections: [
@@ -27,15 +27,15 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: `Esta política explica como o **${siteName}**, uma agenda compartilhada para equipes mantida como projeto independente e de código aberto, trata dados pessoais no serviço disponível em **${SERVICE_HOST}**, conforme a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).`,
+          text: `Esta política explica como o **${siteName}**, uma agenda compartilhada para equipes mantida como projeto independente e de código aberto, trata dados pessoais no serviço disponível em **${SERVICE_HOST}**, conforme a Lei Geral de Proteção de Dados ([[LGPD]], Lei nº 13.709/2018).`,
         },
         {
           type: "p",
-          text: `O ${siteName} é o **controlador** dos dados da sua conta e do uso do serviço. Para qualquer assunto de privacidade, incluindo pedidos sobre seus dados, o canal de atendimento é ${CONTACT_LINK}.`,
+          text: `O ${siteName} é o **[[controlador]]** dos dados da sua conta e do uso do serviço. Para qualquer assunto de privacidade, incluindo pedidos sobre seus dados, o canal de atendimento é ${CONTACT_LINK}.`,
         },
         {
           type: "p",
-          text: "Como agente de tratamento de pequeno porte, o serviço está dispensado de indicar um encarregado (Resolução CD/ANPD nº 2/2022, art. 11), e esse e-mail cumpre o papel de canal de comunicação com os titulares.",
+          text: "Como agente de tratamento de pequeno porte, o serviço está dispensado de indicar um [[encarregado]] (Resolução CD/ANPD nº 2/2022, art. 11), e esse e-mail cumpre o papel de canal de comunicação com os [[titulares|titular]].",
         },
         {
           type: "note",
@@ -56,12 +56,12 @@ export const privacyPolicy: LegalDocument = {
           rows: [
             [
               "Conta",
-              "Nome, e-mail, senha (guardada só como hash) e foto de perfil, se você enviar uma.",
+              "Nome, e-mail, senha (guardada só como [[hash]]) e foto de perfil, se você enviar uma.",
               "Você",
             ],
             [
               "Acesso e segurança",
-              "Sessões (endereço IP, navegador e sistema), passkeys (chave pública e nome do dispositivo), códigos de verificação e registros de tentativas.",
+              "Sessões (endereço IP, navegador e sistema), [[passkeys|passkey]] (chave pública e nome do dispositivo), códigos de verificação e registros de tentativas.",
               "Gerados pelo uso",
             ],
             [
@@ -104,7 +104,7 @@ export const privacyPolicy: LegalDocument = {
           rows: [
             [
               "Criar e manter sua conta e permitir seu acesso",
-              "Execução de contrato (art. 7º, V)",
+              "[[Execução de contrato|execucao-de-contrato]] (art. 7º, V)",
             ],
             [
               "Enviar e-mails do serviço: códigos, convites e avisos de segurança",
@@ -116,7 +116,7 @@ export const privacyPolicy: LegalDocument = {
             ],
             [
               "Proteger contas e o serviço: limitar tentativas, confirmar ações sensíveis, mostrar sessões ativas e bloquear abusos",
-              "Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI)",
+              "[[Legítimo interesse|legitimo-interesse]] (art. 7º, IX) e exercício regular de direitos (art. 7º, VI)",
             ],
             [
               "Manter o histórico de eventos e a auditoria do espaço, para que a equipe saiba quem mudou o quê",
@@ -142,7 +142,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: `Quando um espaço registra em eventos dados de outras pessoas, como clientes ou pacientes, quem administra o espaço é o **controlador** desses dados e decide o que entra na agenda. Nesse caso, o ${siteName} atua como **operador**: guarda e exibe esses dados apenas para prestar o serviço ao espaço.`,
+          text: `Quando um espaço registra em eventos dados de outras pessoas, como clientes ou pacientes, quem administra o espaço é o **controlador** desses dados e decide o que entra na agenda. Nesse caso, o ${siteName} atua como **[[operador]]**: guarda e exibe esses dados apenas para prestar o serviço ao espaço.`,
         },
         {
           type: "p",
@@ -194,7 +194,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos, e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você contratou (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
+          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos ([[transferência internacional|transferencia-internacional]]), e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você contratou (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
         },
       ],
     },
@@ -328,8 +328,8 @@ export const privacyPolicy: LegalDocument = {
           items: [
             "Confirmação de que tratamos seus dados e acesso a eles.",
             "Correção de dados incompletos, inexatos ou desatualizados.",
-            "Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.",
-            "Portabilidade dos seus dados a outro fornecedor.",
+            "[[Anonimização|anonimizacao]], bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.",
+            "[[Portabilidade|portabilidade]] dos seus dados a outro fornecedor.",
             "Informação sobre com quem compartilhamos seus dados.",
             "Revisão ou oposição a um tratamento feito com base em legítimo interesse.",
           ],
@@ -340,7 +340,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "p",
-          text: "Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).",
+          text: "Você também pode reclamar à Autoridade Nacional de Proteção de Dados ([[ANPD]]).",
         },
       ],
     },
