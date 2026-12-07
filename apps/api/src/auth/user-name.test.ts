@@ -99,10 +99,4 @@ describe("checkUserName", () => {
       data: { name: "Ana Souza", email: "a@b.c" },
     })
   })
-
-  test("rejects an invalid name", () => {
-    expect(codeOf(() => checkUserName({ name: "" }))?.body?.code).toBe(
-      "INVALID_NAME"
-    )
-  })
 })

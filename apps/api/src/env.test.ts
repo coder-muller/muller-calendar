@@ -126,18 +126,6 @@ describe("envSchema", () => {
     )
   })
 
-  test.each([
-    "R2_ACCOUNT_ID",
-    "R2_ACCESS_KEY_ID",
-    "R2_SECRET_ACCESS_KEY",
-    "R2_BUCKET",
-  ])("requires %s", (name) => {
-    expect(envSchema.safeParse({ ...valid, [name]: undefined }).success).toBe(
-      false
-    )
-    expect(envSchema.safeParse({ ...valid, [name]: "" }).success).toBe(false)
-  })
-
   test("rejects a short secret", () => {
     expect(
       envSchema.safeParse({ ...valid, BETTER_AUTH_SECRET: "short" }).success

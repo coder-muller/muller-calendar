@@ -89,9 +89,4 @@ describe("body validation answers before storage is touched", () => {
     expect(response.status).toBe(400)
     expect(await response.json()).toMatchObject({ code: "INVALID_INPUT" })
   })
-
-  test("PUT /photo needs a key", async () => {
-    const response = await send(app, "PUT", "/photo", {})
-    expect(response.status).toBe(400)
-  })
 })

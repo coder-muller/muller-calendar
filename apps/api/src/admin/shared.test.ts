@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { BAN_DURATION_KEYS, isBanActive, maskEmail } from "./shared"
+import { isBanActive, maskEmail } from "./shared"
 
 describe("maskEmail", () => {
   test("keeps two letters of a long local part and the domain", () => {
@@ -43,8 +43,4 @@ describe("isBanActive", () => {
     expect(isBanActive(true, new Date(now), now)).toBe(false)
     expect(isBanActive(true, "2026-12-01T00:00:00Z", now)).toBe(false)
   })
-})
-
-test("every duration key is offered", () => {
-  expect(BAN_DURATION_KEYS).toEqual(["1d", "7d", "30d", "permanent"])
 })

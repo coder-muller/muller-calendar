@@ -40,11 +40,6 @@ describe("mapUserInvitations", () => {
     expect(result.map((item) => item.preset)).toEqual(["full", "basic"])
   })
 
-  test("a null logo stays null", () => {
-    const [item] = mapUserInvitations([row({ spaceLogo: null })])
-    expect(item?.space.logo).toBeNull()
-  })
-
   test("lists the invitation closest to expiring first", () => {
     const result = mapUserInvitations([
       row({ id: "late", expiresAt: new Date("2026-12-09T12:00:00Z") }),

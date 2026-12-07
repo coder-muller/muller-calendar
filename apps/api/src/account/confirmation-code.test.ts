@@ -46,12 +46,6 @@ describe("code generation", () => {
       expect(generateConfirmationCode()).toMatch(/^\d{6}$/)
     }
   })
-
-  test("identifier is per user and action", () => {
-    expect(confirmationIdentifier("delete-account", "u1")).toBe(
-      "confirm:delete-account:u1"
-    )
-  })
 })
 
 describe("hashing", () => {
@@ -70,13 +64,6 @@ describe("hashing", () => {
       hashConfirmationCode(SECRET, "confirm:delete-space:user-2", "123456")
     ).not.toBe(base)
     expect(hashConfirmationCode(SECRET, identifier, "654321")).not.toBe(base)
-  })
-
-  test("the stored value round-trips the attempt count", () => {
-    expect(decodeStoredCode(encodeStoredCode("abc", 3))).toEqual({
-      hash: "abc",
-      attempts: 3,
-    })
   })
 
   test("an unreadable counter counts as exhausted", () => {

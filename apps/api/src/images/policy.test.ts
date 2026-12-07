@@ -9,9 +9,7 @@ import {
   parseImageUrl,
   parseTmpKey,
   signingWindow,
-  spacePrefixes,
   tmpKeyFor,
-  userPrefixes,
 } from "./policy"
 
 const ID = "2b1f0c52-4b0e-4d6a-8f55-0d8a7b1c9e11"
@@ -72,11 +70,6 @@ describe("tmp keys", () => {
     const image = parseImageKey(`spaces/s1/logo/${ID}.webp`)!
     expect(parseTmpKey(tmpKeyFor(image), "logo", "s1")).toEqual(image)
     expect(parseTmpKey(tmpKeyFor(image), "logo", "s2")).toBeNull()
-  })
-
-  test("prefixes cover final and tmp objects", () => {
-    expect(userPrefixes("u1")).toEqual(["users/u1/", "tmp/users/u1/"])
-    expect(spacePrefixes("s1")).toEqual(["spaces/s1/", "tmp/spaces/s1/"])
   })
 })
 

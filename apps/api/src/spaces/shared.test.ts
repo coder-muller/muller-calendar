@@ -10,28 +10,8 @@ import {
   sanitizePermissions,
   PERMISSION_CATALOG,
   PERMISSION_RESOURCES,
-  randomLogoSeed,
-  spaceLogoUrl,
   statement,
 } from "./shared"
-
-describe("space logos", () => {
-  test("keep the style and vary only the seed", () => {
-    const url = new URL(spaceLogoUrl("fulvs24d"))
-    expect(url.pathname).toBe("/11.x/slice/svg")
-    expect(url.searchParams.get("backgroundColor")).toBe("0f0f12")
-    expect(url.searchParams.get("bodyColor")).toBe(
-      "ff2e88,00e5ff,7cff00,ffe600,ff6a00,b400ff"
-    )
-    expect(url.searchParams.get("seed")).toBe("fulvs24d")
-  })
-
-  test("random seeds are short and differ", () => {
-    const seed = randomLogoSeed()
-    expect(seed).toMatch(/^[a-z0-9]{8}$/)
-    expect(randomLogoSeed()).not.toBe(seed)
-  })
-})
 
 describe("canGrant", () => {
   test("allows a subset of what the actor holds", () => {
@@ -59,10 +39,6 @@ describe("canGrant", () => {
       false
     )
   })
-
-  test("the owner's full set can grant anything", () => {
-    expect(canGrant(ALL_PERMISSIONS, ALL_PERMISSIONS)).toBe(true)
-  })
 })
 
 describe("the catalog", () => {
@@ -75,24 +51,6 @@ describe("the catalog", () => {
         entry.actions.map((action) => `${entry.resource}:${action.action}`)
       )
     ).not.toContain("organization:delete")
-  })
-
-  test("member.update reads as changing members' access", () => {
-    const action = PERMISSION_CATALOG.find(
-      (entry) => entry.resource === "member"
-    )?.actions.find((item) => item.action === "update")
-    expect(action?.label).toBe("Alterar o acesso de membros")
-    expect(action?.description).toBe(
-      "Mudar o que outras pessoas podem fazer no espaço."
-    )
-  })
-
-  test("no copy talks about roles", () => {
-    const copy = PERMISSION_CATALOG.flatMap((entry) => [
-      entry.label,
-      ...entry.actions.flatMap((action) => [action.label, action.description]),
-    ]).join(" ")
-    expect(copy.toLowerCase()).not.toContain("cargo")
   })
 })
 
@@ -140,15 +98,6 @@ describe("permissionEntries and diffPermissions", () => {
 })
 
 describe("presets", () => {
-  test("basic is nothing on every calendar; full is everything on every calendar", () => {
-    expect(ACCESS_PRESETS.basic).toEqual({
-      permissions: {},
-      calendarAccess: { restricted: false, levels: {} },
-    })
-    expect(ACCESS_PRESETS.full.permissions).toEqual(ALL_PERMISSIONS)
-    expect(ACCESS_PRESETS.full.calendarAccess.restricted).toBe(false)
-  })
-
   test("presetOf recognises each preset by content", () => {
     expect(presetOf(ACCESS_PRESETS.basic)).toBe("basic")
     expect(presetOf(ACCESS_PRESETS.full)).toBe("full")

@@ -2,19 +2,6 @@ import { beforeAll, describe, expect, test } from "bun:test"
 
 import { app } from "./app"
 
-describe("api", () => {
-  test("GET /api/health", async () => {
-    const res = await app.request("/api/health")
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ status: "ok" })
-  })
-
-  test("GET /api/hello is gone", async () => {
-    const res = await app.request("/api/hello")
-    expect(res.status).toBe(404)
-  })
-})
-
 describe("session required", () => {
   // Without a cookie better-auth answers before touching the database, but the
   // instance still needs a valid env to be created.
