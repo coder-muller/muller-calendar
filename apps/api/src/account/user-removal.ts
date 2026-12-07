@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, like } from "drizzle-orm"
+import { and, asc, eq, inArray } from "drizzle-orm"
 
 import { members, sessions, users, verifications } from "../db/schema"
 import { clearBuckets } from "../send-events"
 import type { Executor } from "../spaces/db"
-import { hasOwnerRole } from "../spaces/permissions"
+import { OWNER_ROLE } from "../spaces/shared"
 import {
   CONFIRMATION_ACTIONS,
   confirmationIdentifier,
@@ -28,12 +28,10 @@ export async function ownedMemberships(
       role: members.role,
     })
     .from(members)
-    .where(and(eq(members.userId, userId), like(members.role, "%owner%")))
+    .where(and(eq(members.userId, userId), eq(members.role, OWNER_ROLE)))
     .orderBy(asc(members.createdAt))
 
-  const rows = lock ? await query.for("update") : await query
-  // LIKE only narrows; the exact role list is checked here.
-  return rows.filter((row) => hasOwnerRole(row.role))
+  return lock ? await query.for("update") : await query
 }
 
 /**
