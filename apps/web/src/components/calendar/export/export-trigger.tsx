@@ -7,6 +7,7 @@ import { ShortcutTooltip } from "@/components/calendar/toolbar/shortcut-tooltip"
 import { HeaderSlot } from "@/components/shell/header-slot"
 
 import { useExportActions } from "./export-panel-context"
+import { preloadExportPanel } from "./lazy-export-panel"
 
 /**
  * The quiet way into the export panel: a secondary icon button in the app
@@ -28,7 +29,12 @@ export function ExportTrigger() {
           variant="secondary"
           size="icon-sm"
           aria-label="Exportar agenda"
-          onClick={openPanel}
+          onPointerEnter={preloadExportPanel}
+          onFocus={preloadExportPanel}
+          onClick={() => {
+            preloadExportPanel()
+            openPanel()
+          }}
           className="size-8 rounded-lg bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <IconDownload aria-hidden className="size-4" stroke={1.75} />

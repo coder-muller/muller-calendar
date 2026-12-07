@@ -40,7 +40,10 @@ function preloadSwitcher() {
 export function SpaceSwitcher() {
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
-  useCommandIntent("create-space", () => setCreating(true))
+  useCommandIntent("create-space", () => {
+    preloadCreateSpaceDialog()
+    setCreating(true)
+  })
   // The dialog's code loads after first paint, and on intent below.
   useEffect(
     () =>
