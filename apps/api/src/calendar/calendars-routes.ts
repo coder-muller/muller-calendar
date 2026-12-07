@@ -5,12 +5,13 @@ import { z } from "zod"
 import { getDb } from "../db"
 import {
   actorOf,
+  calendarRef,
   recordAudit,
   snapshotDelta,
   snapshotOf,
   type AuditSnapshotInput,
 } from "../audit/record"
-import type { AuditAction, AuditChange, AuditRef } from "../audit/shared"
+import type { AuditAction, AuditChange } from "../audit/shared"
 import {
   calendarPreferences,
   calendars,
@@ -84,14 +85,6 @@ type CalendarRow = {
   kind: string
   ownerId: string | null
   createdBy: string | null
-}
-
-function calendarRef(calendar: {
-  id: string
-  name: string
-  color: string
-}): AuditRef {
-  return { id: calendar.id, name: calendar.name, color: calendar.color }
 }
 
 /** One entry for a calendar; the calendar also decides who may read it. */

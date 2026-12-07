@@ -12,8 +12,7 @@ import { publishFromRequest } from "../../realtime/publish"
 import type { SpaceEnv } from "../../spaces/context"
 import {
   canCreateCalendar,
-  canCreateEventIn,
-  type CalendarRow,
+  assertCanCreateIn,
   type Viewer,
 } from "../access"
 import { createCalendarWithCaps } from "../calendars-routes"
@@ -77,13 +76,6 @@ const importBodyLimit = bodyLimit({
     ),
 })
 
-/** A calendar the import just created must take events from its creator. */
-export function assertCanImportInto(calendar: CalendarRow, viewer: Viewer) {
-  if (!canCreateEventIn(calendar, viewer)) {
-    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-  }
-}
-
 /** Seeing a calendar is not enough: it must take events from this person. */
 async function findWritableCalendar(
   executor: Executor,
@@ -104,9 +96,7 @@ async function findWritableCalendar(
       "This calendar cannot hold events"
     )
   }
-  if (!canCreateEventIn(calendar, viewer)) {
-    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
-  }
+  assertCanCreateIn(calendar, viewer)
   return calendar
 }
 
@@ -192,7 +182,7 @@ export const importRoutes = new Hono<SpaceEnv>().post(
         ).row
         createdCalendar = true
         // Same rule as the event route; throwing rolls the calendar back.
-        assertCanImportInto(calendar, viewer)
+        assertCanCreateIn(calendar, viewer)
       } else if (dest?.kind === "existing") {
         // The parse was slow: hold the row so a delete cannot slip in, and
         // answer exactly as before if it is gone or no longer writable.

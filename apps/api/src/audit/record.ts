@@ -163,6 +163,11 @@ export function snapshotDelta(
   return { before: from, after: to }
 }
 
+/** A calendar as an audit entry refers to it. */
+export function calendarRef(calendar: AuditRef): AuditRef {
+  return { id: calendar.id, name: calendar.name, color: calendar.color }
+}
+
 /**
  * An event's stored diff (`diffEvent`) as audit changes. The description's
  * text never leaves the activity history; a calendar missing from `refs`
