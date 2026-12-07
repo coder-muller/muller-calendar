@@ -148,7 +148,12 @@ function BlockButton({
       onClick={(e) => onOpen(event, e.currentTarget)}
       className={cn(
         "group absolute z-(--z) flex flex-col overflow-hidden rounded-md border-l-[3px] bg-card px-1.5 text-left outline-none select-none [-webkit-touch-callout:none]",
-        "transition-[transform,box-shadow,opacity] duration-150 ease-[var(--ease-out-strong)]",
+        // No opacity here: the landing hand-off from the lifted card to the
+        // block must be a cut, a fade there reads as a flash.
+        "transition-[transform,box-shadow] duration-150 ease-[var(--ease-out-strong)]",
+        // Right after a drop (`data-reflow` on the grid) the blocks the
+        // dropped one left or joined glide to their new columns with it.
+        "[[data-reflow]_&]:transition-[left,width,top,height,transform,box-shadow] [[data-reflow]_&]:duration-300",
         "hover:z-20 hover:shadow-md focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] data-active:z-20",
         cardPadding(height, compact, placement.narrow),
         style.accent,

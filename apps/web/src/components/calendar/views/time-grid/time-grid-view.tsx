@@ -206,6 +206,7 @@ export function TimeGridView({
     days,
     columns: layout.columns,
     eventsById: layout.byId,
+    narrow,
     reduce,
     onCommit: commit,
   })
@@ -362,6 +363,7 @@ export function TimeGridView({
             {drag?.kind === "move" && (
               <DropSlot
                 geometry={drag.geometry}
+                box={drag.box}
                 dayIndex={drag.dayIndex}
                 startMinutes={minutesOfDay(drag.start)}
                 reduce={reduce}
