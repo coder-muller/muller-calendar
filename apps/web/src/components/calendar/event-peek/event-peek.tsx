@@ -1,5 +1,6 @@
 import {
   useId,
+  useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react"
@@ -11,6 +12,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import {
   ACTION_ATTR,
   PeekCard,
+  type PeekApi,
 } from "@/components/calendar/event-peek/peek-card"
 import { primaryMeetingLink } from "@/lib/calendar/links"
 import type { VisibleEvent } from "@/lib/calendar/types"
@@ -51,7 +53,8 @@ function withinAnchor(target: EventTarget | null | undefined) {
 function handleKeyDown(
   event: ReactKeyboardEvent<HTMLElement>,
   peek: { canDelete: boolean; meetingUrl: string | undefined },
-  actions: { onEdit: () => void; onDelete: () => void }
+  actions: { onEdit: () => void; onDelete: () => void },
+  api: PeekApi | null
 ) {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
   const target = event.target
@@ -65,9 +68,10 @@ function handleKeyDown(
       return
     }
     event.preventDefault()
+    // A view that is fading out is inert: its rows are not walked.
     const rows = [
       ...event.currentTarget.querySelectorAll<HTMLElement>(`[${ACTION_ATTR}]`),
-    ]
+    ].filter((row) => !row.closest("[inert]"))
     if (rows.length === 0) return
     const step = event.key === "ArrowDown" ? 1 : -1
     const index = rows.findIndex((row) => row === document.activeElement)
@@ -81,9 +85,22 @@ function handleKeyDown(
     return
   }
 
+  if (event.key === "ArrowLeft" && api?.back()) {
+    event.preventDefault()
+    return
+  }
+
   if (event.repeat) return
+  // The calendar list has no letter keys: only the arrows, Enter on a row, Esc.
+  if (api?.isMoving()) return
   const key = event.key.toLowerCase()
-  if (key === "e") {
+  if (key === "d" && api?.duplicate) {
+    event.preventDefault()
+    api.duplicate()
+  } else if (key === "h" && api) {
+    event.preventDefault()
+    api.history()
+  } else if (key === "e") {
     event.preventDefault()
     actions.onEdit()
   } else if ((key === "delete" || key === "backspace") && peek.canDelete) {
@@ -122,6 +139,7 @@ export function EventPeek({
   onDelete: (event: VisibleEvent) => void
 }) {
   const titleId = useId()
+  const apiRef = useRef<PeekApi | null>(null)
   const event = peek?.event ?? null
   const mobile = peek?.mobile ?? false
   const open = peek?.open ?? false
@@ -134,7 +152,8 @@ export function EventPeek({
         canDelete: event.canDelete,
         meetingUrl: primaryMeetingLink(event.links),
       },
-      { onEdit: () => onEdit(event), onDelete: () => onDelete(event) }
+      { onEdit: () => onEdit(event), onDelete: () => onDelete(event) },
+      apiRef.current
     )
   }
 
@@ -146,8 +165,10 @@ export function EventPeek({
       phone={mobile}
       active={open}
       titleId={titleId}
+      apiRef={apiRef}
       onEdit={() => onEdit(event)}
       onDelete={() => onDelete(event)}
+      onClose={onClose}
     />
   ) : null
 
@@ -165,6 +186,11 @@ export function EventPeek({
         open={open && !mobile}
         onOpenChange={(next, details) => {
           if (next) return
+          // Esc leaves the calendar list before it closes the card.
+          if (details.reason === "escape-key" && apiRef.current?.back()) {
+            details.cancel()
+            return
+          }
           // A press on another event moves the card instead of closing it.
           const related =
             details.event instanceof FocusEvent
@@ -209,8 +235,13 @@ export function EventPeek({
 
       <Drawer
         open={open && mobile}
-        onOpenChange={(next) => {
-          if (!next) onClose()
+        onOpenChange={(next, details) => {
+          if (next) return
+          if (details.reason === "escape-key" && apiRef.current?.back()) {
+            details.cancel()
+            return
+          }
+          onClose()
         }}
         onOpenChangeComplete={(next) => {
           if (!next) onClosed()
