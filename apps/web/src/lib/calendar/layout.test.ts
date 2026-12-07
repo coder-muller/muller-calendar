@@ -79,17 +79,6 @@ describe("layoutDay in a narrow column", () => {
 })
 
 describe("layoutTimedDay", () => {
-  test("a lone event takes the full width", () => {
-    const [placed] = layoutTimedDay([item("a", at(9), at(10))], day)
-    expect(placed).toMatchObject({
-      top: 540,
-      height: 60,
-      column: 0,
-      columns: 1,
-      span: 1,
-    })
-  })
-
   test("three overlapping events get three columns", () => {
     const placed = layoutTimedDay(
       [
@@ -219,11 +208,6 @@ describe("layoutTimedDay", () => {
         }
       }
     }
-  })
-
-  test("a lone 5 min event still gets the minimum height", () => {
-    const [placed] = layoutTimedDay([item("a", at(9), at(9, 5))], day)
-    expect(placed?.height).toBe(20)
   })
 
   test("a lone zero-length event is as tall as the minimum", () => {

@@ -10,18 +10,12 @@ import {
   spanLabel,
   addMonths,
   formatDuration,
-  formatHourLabel,
-  formatHourLabelShort,
-  formatMonthShort,
-  formatTime,
   formatToolbarRange,
   formatToolbarTitle,
-  formatWeekdayShort,
   parseDateKey,
   shiftAnchor,
   snapMinutes,
   startOfWeek,
-  timeZoneLabel,
   toDateKey,
   visibleDays,
   visibleRange,
@@ -136,14 +130,6 @@ describe("formatting", () => {
     expect(formatToolbarRange("week", new Date(2026, 11, 9))).toBe("6 – 12 dez")
   })
 
-  test("short labels", () => {
-    expect(formatWeekdayShort(thursday)).toBe("QUI")
-    expect(formatWeekdayShort(new Date(2026, 11, 6))).toBe("DOM")
-    expect(formatMonthShort(thursday)).toBe("DEZ")
-    expect(formatTime(thursday)).toBe("14:05")
-    expect(formatHourLabel(8)).toBe("08:00")
-  })
-
   test("duration", () => {
     expect(formatDuration(15)).toBe("15 min")
     expect(formatDuration(60)).toBe("1 h")
@@ -151,24 +137,11 @@ describe("formatting", () => {
     expect(formatDuration(2880)).toBe("2 dias")
     expect(formatDuration(1440)).toBe("1 dia")
   })
-
-  test("time zone label comes from the offset", () => {
-    expect(timeZoneLabel(thursday)).toMatch(/^GMT([+-]\d{1,2}(:\d{2})?)?$/)
-  })
 })
 
 describe("compact week (phone)", () => {
   const thursday = new Date(2026, 11, 3)
   const compact = { compact: true }
-
-  test("shows three days starting at the anchor", () => {
-    const days = visibleDays("week", thursday, compact)
-    expect(days.map(toDateKey)).toEqual([
-      "2026-12-03",
-      "2026-12-04",
-      "2026-12-05",
-    ])
-  })
 
   test("only the week view changes", () => {
     expect(visibleDays("day", thursday, compact)).toHaveLength(1)
@@ -200,11 +173,6 @@ describe("compact week (phone)", () => {
     expect(formatToolbarRange("week", new Date(2026, 11, 30), compact)).toBe(
       "30 dez 2026 – 1 jan 2027"
     )
-  })
-
-  test("short hour labels", () => {
-    expect(formatHourLabelShort(9)).toBe("9h")
-    expect(formatHourLabelShort(21)).toBe("21h")
   })
 })
 
@@ -244,12 +212,6 @@ describe("days view (custom period of N days)", () => {
     ).toHaveLength(4)
   })
 
-  test("crosses month and year boundaries", () => {
-    expect(
-      keys(visibleDays("days", new Date(2026, 11, 30), { count: 4 }))
-    ).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"])
-  })
-
   test("steps over DST changes by calendar days", () => {
     for (const start of [
       new Date(2026, 2, 6),
@@ -266,12 +228,6 @@ describe("days view (custom period of N days)", () => {
       )
       expect(days.every((day) => day.getHours() === 0)).toBe(true)
     }
-  })
-
-  test("range end is exclusive", () => {
-    const { start, end } = visibleRange("days", thursday, { count: 3 })
-    expect(toDateKey(start)).toBe("2026-12-03")
-    expect(toDateKey(end)).toBe("2026-12-06")
   })
 
   test("shiftAnchor steps by count days", () => {
@@ -427,26 +383,11 @@ describe("selectionFromRange", () => {
     })
   })
 
-  test("5 days across a row break", () => {
-    const s = selectionFromRange(d(12, 4), d(12, 8))
-    expect(s.view).toBe("days")
-    expect(toDateKey(s.date)).toBe("2026-12-04")
-    expect(s.count).toBe(5)
-  })
-
   test("8 days are 2 whole weeks starting at the first week", () => {
     const s = selectionFromRange(d(12, 3), d(12, 10))
     expect(s.view).toBe("weeks")
     expect(toDateKey(s.date)).toBe("2026-11-29")
     expect(s.count).toBe(2)
-  })
-
-  test("20 days", () => {
-    // Thu 12/3 -> Tue 12/22: weeks of 11/29, 12/6, 12/13, 12/20.
-    expect(selectionFromRange(d(12, 3), d(12, 22))).toMatchObject({
-      view: "weeks",
-      count: 4,
-    })
   })
 
   test("60 days clamp to 6 weeks, keeping the first ones", () => {

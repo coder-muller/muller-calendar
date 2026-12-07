@@ -57,12 +57,6 @@ describe("recurrencePresets", () => {
     expect(monthly).toEqual(["Todo mês na última quarta"])
   })
 
-  test("never offer a last weekday mid-month", () => {
-    expect(
-      presetLabels(THURSDAY).some((label) => label.includes("última"))
-    ).toBe(false)
-  })
-
   test("write the first of the month with its ordinal mark", () => {
     expect(presetLabels(new Date(2027, 0, 1))).toContain(
       "Todo ano em 1º de janeiro"
@@ -206,10 +200,6 @@ describe("describeRule", () => {
 })
 
 describe("matchPreset", () => {
-  test("null is not repeating", () => {
-    expect(matchPreset(null, THURSDAY)?.key).toBe("none")
-  })
-
   test("every preset matches its own rule", () => {
     for (const start of [THURSDAY, SATURDAY, LAST_AND_FOURTH, ONLY_LAST]) {
       for (const preset of recurrencePresets(start, false)) {

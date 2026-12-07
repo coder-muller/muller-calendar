@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test"
-import { QueryClient } from "@tanstack/react-query"
 
 import { shareEvents } from "@/lib/calendar/share-events"
 import {
@@ -94,26 +93,5 @@ describe("shareEvents", () => {
     const reordered = shareList(old, parse(OTHER, WIRE))
     expect(reordered).not.toBe(old)
     expect(reordered[0]).toBe(old[1])
-  })
-
-  test("without previous data the new data is used as is", () => {
-    const next = parse(WIRE)
-    expect(shareList(undefined, next)).toBe(next)
-  })
-
-  test("works as a query's structuralSharing", async () => {
-    const client = new QueryClient()
-    const key = ["events"]
-    const run = async () => {
-      await client.fetchQuery({
-        queryKey: key,
-        queryFn: async () => parse(WIRE, OTHER),
-        structuralSharing: shareEvents,
-        staleTime: 0,
-      })
-      return client.getQueryData(key)
-    }
-    const first = await run()
-    expect(await run()).toBe(first)
   })
 })

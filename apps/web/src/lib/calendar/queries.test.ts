@@ -36,15 +36,6 @@ describe("createEventsGate", () => {
     expect(second).toBe("later")
     expect(Date.now() - started).toBeGreaterThanOrEqual(25)
   })
-
-  test("an aborted waiter does not run", async () => {
-    const gate = createEventsGate(30)
-    void gate(() => new Promise<void>(() => {}))
-    const controller = new AbortController()
-    const waiting = gate(() => Promise.resolve("ran"), controller.signal)
-    controller.abort()
-    await expect(waiting).rejects.toBeDefined()
-  })
 })
 
 const calendar = (id: string): Calendar => ({

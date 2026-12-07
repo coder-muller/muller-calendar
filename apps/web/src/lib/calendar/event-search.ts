@@ -94,7 +94,7 @@ export function snippetAround(text: string, ranges: readonly Range[]) {
 }
 
 /** A link as a row shows it: no scheme, no "www.". */
-export function displayLink(link: string) {
+function displayLink(link: string) {
   return link.replace(/^https?:\/\/(www\.)?/i, "")
 }
 

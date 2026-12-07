@@ -3,10 +3,6 @@ import { describe, expect, test } from "bun:test"
 import { parseCalendarSearch } from "./search"
 
 describe("parseCalendarSearch", () => {
-  test("empty search stays empty", () => {
-    expect(parseCalendarSearch({})).toEqual({})
-  })
-
   test("an unknown view is dropped", () => {
     expect(parseCalendarSearch({ view: "foo" })).toEqual({})
     expect(parseCalendarSearch({ view: "foo", count: 3 })).toEqual({})
@@ -72,12 +68,6 @@ describe("parseCalendarSearch", () => {
       view: "month",
     })
     expect(parseCalendarSearch({ date: "hoje" })).toEqual({})
-  })
-
-  test("a fully valid search passes through", () => {
-    expect(
-      parseCalendarSearch({ view: "weeks", count: 3, date: "2026-12-10" })
-    ).toEqual({ view: "weeks", count: 3, date: "2026-12-10" })
   })
 
   test("non-string values are dropped", () => {

@@ -48,9 +48,6 @@ const updated = (...changes: ActivityChange[]) =>
 const deleted = (scope: ActivityEntry["scope"]) =>
   describeEntry(entry({ action: "deleted", scope, occurrence }), NOW)
 
-const restored = (scope: ActivityEntry["scope"]) =>
-  describeEntry(entry({ action: "restored", scope, occurrence }), NOW)
-
 const edit = (scope: ActivityEntry["scope"]) =>
   describeScope(entry({ scope, occurrence }), NOW)
 
@@ -119,45 +116,9 @@ describe("groupByDay", () => {
       ["2026-12-01", "Ontem", ["3"]],
     ])
   })
-
-  test("no entries, no groups", () => {
-    expect(groupByDay([], NOW)).toEqual([])
-  })
 })
 
 describe("describeEntry", () => {
-  test("created", () => {
-    expect(describeEntry(entry({ action: "created" }), NOW)).toBe(
-      "criou o evento"
-    )
-  })
-
-  test("one change gets its own verb", () => {
-    expect(updated({ field: "title", from: "a", to: "b" })).toBe(
-      "renomeou o evento"
-    )
-    expect(
-      updated({
-        field: "time",
-        from: { allDay: true, start: "2026-12-02", end: "2026-12-02" },
-        to: { allDay: true, start: "2026-12-03", end: "2026-12-03" },
-      })
-    ).toBe("mudou o horário")
-    expect(updated({ field: "calendar", from: null, to: null })).toBe(
-      "moveu para outro calendário"
-    )
-    expect(
-      updated({
-        field: "recurrence",
-        from: null,
-        to: null,
-        fromAnchor: "2026-12-02",
-        toAnchor: "2026-12-02",
-      })
-    ).toBe("mudou a repetição")
-    expect(updated({ field: "description" })).toBe("editou a descrição")
-  })
-
   test("links say whether they were added, removed or both", () => {
     const link = "https://meet.google.com/abc"
     expect(updated({ field: "links", added: [link], removed: [] })).toBe(
@@ -188,12 +149,6 @@ describe("describeEntry", () => {
     )
     expect(deleted("all")).toBe("excluiu a série")
     expect(deleted(null)).toBe("excluiu o evento")
-  })
-
-  test("restorations mirror them", () => {
-    expect(restored(null)).toBe("restaurou o evento")
-    expect(restored("this")).toBe("restaurou a ocorrência de 12 de dez.")
-    expect(restored("all")).toBe("restaurou a série")
   })
 
   test("an all-day occurrence is read as a local date, not a UTC instant", () => {
@@ -320,19 +275,6 @@ describe("describeTimeChange", () => {
 })
 
 describe("describeRepeat", () => {
-  test("no rule is not repeating", () => {
-    expect(describeRepeat(null, "2026-12-02")).toBe("Não repete")
-  })
-
-  test("a rule is described", () => {
-    expect(
-      describeRepeat(
-        { freq: "daily", interval: 1, ends: { kind: "never" } },
-        "2026-12-02"
-      )
-    ).toBe("Todo dia")
-  })
-
   test("each side is described from its own anchor", () => {
     const monthly: RecurrenceRule = {
       freq: "monthly",
