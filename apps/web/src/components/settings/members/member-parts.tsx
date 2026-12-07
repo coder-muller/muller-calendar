@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { IconCheck } from "@tabler/icons-react"
 import type { CalendarColor } from "api/calendar-shared"
 
@@ -16,6 +11,7 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { useMediaQuery } from "@/hooks/use-media-query"
 import { CALENDAR_COLOR_STYLES } from "@/lib/calendar/colors"
 
 /** A calendar's colour as a small dot; the colour only ever shows in data. */
@@ -63,19 +59,9 @@ export function YouBadge() {
 
 const COARSE = "(hover: none), (pointer: coarse)"
 
-function subscribeCoarse(onChange: () => void) {
-  const list = window.matchMedia(COARSE)
-  list.addEventListener("change", onChange)
-  return () => list.removeEventListener("change", onChange)
-}
-
 /** Whether the main input is a finger: there, nothing can be hovered. */
 function useIsTouch() {
-  return useSyncExternalStore(
-    subscribeCoarse,
-    () => window.matchMedia(COARSE).matches,
-    () => false
-  )
+  return useMediaQuery(COARSE)
 }
 
 /**

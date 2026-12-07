@@ -1,11 +1,4 @@
-import {
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react"
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 
 import {
   ContextMenu,
@@ -14,7 +7,9 @@ import {
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { isDragActive } from "@/components/calendar/use-calendar-shortcuts"
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
+import { useMediaQuery } from "@/hooks/use-media-query"
 import { whenIdle } from "@/lib/idle"
 import { lazyComponent } from "@/lib/lazy-component"
 import type { VisibleEvent } from "@/lib/calendar/types"
@@ -36,23 +31,8 @@ const EVENT_SELECTOR = "[data-event-key]"
 /** A touch-only device: no mouse or trackpad to right-click with. */
 const TOUCH_ONLY = "(pointer: coarse) and (not (any-pointer: fine))"
 
-function subscribe(onChange: () => void) {
-  const list = window.matchMedia(TOUCH_ONLY)
-  list.addEventListener("change", onChange)
-  return () => list.removeEventListener("change", onChange)
-}
-
 function useTouchOnly() {
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(TOUCH_ONLY).matches,
-    () => false
-  )
-}
-
-/** A drag (mouse, finger or keyboard) is in flight: it owns the pointer. */
-function isDragActive() {
-  return document.querySelector("[data-drag], [data-dragging]") !== null
+  return useMediaQuery(TOUCH_ONLY)
 }
 
 /** Base UI also opens on a long press; on a phone that press is the drag. */
