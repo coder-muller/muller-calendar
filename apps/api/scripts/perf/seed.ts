@@ -28,8 +28,7 @@ import {
   HOLIDAYS_CALENDAR_COLOR,
   HOLIDAYS_CALENDAR_NAME,
 } from "../../src/calendar/holidays"
-import { generateRoleKey } from "../../src/spaces/role-key"
-import { DEFAULT_ROLES } from "../../src/spaces/shared"
+import { ACCESS_PRESETS } from "../../src/spaces/shared"
 import {
   PERF_DB_NAME,
   maintenanceDatabaseUrl,
@@ -409,7 +408,6 @@ async function recreateDatabase() {
   await admin.end()
 }
 
-type Role = { id: string; key: string; label: string }
 type Calendar = {
   id: string
   name: string
@@ -547,14 +545,6 @@ async function main() {
     ["slug", "text"],
     ["created_at", "ts"],
   ])
-  const rolesBulk = new Bulk(sql, "organization_roles", [
-    ["id", "text"],
-    ["organization_id", "text"],
-    ["role", "text"],
-    ["permission", "text"],
-    ["created_at", "ts"],
-    ["label", "text"],
-  ])
   const membersBulk = new Bulk(sql, "members", [
     ["id", "text"],
     ["organization_id", "text"],
@@ -575,12 +565,15 @@ async function main() {
     ["created_at", "ts"],
     ["updated_at", "ts"],
   ])
-  const restrictionsBulk = new Bulk(sql, "role_calendar_restrictions", [
-    ["role_id", "text"],
+  // Like the app: the owner and "Básico" members have no row; the rest do.
+  const accessBulk = new Bulk(sql, "member_access", [
+    ["member_id", "text"],
     ["organization_id", "text"],
+    ["permissions", "jsonb"],
+    ["calendars_restricted", "bool"],
   ])
-  const accessBulk = new Bulk(sql, "role_calendar_access", [
-    ["role_id", "text"],
+  const calendarAccessBulk = new Bulk(sql, "member_calendar_access", [
+    ["member_id", "text"],
     ["calendar_id", "text"],
     ["organization_id", "text"],
     ["level", "text"],
@@ -625,54 +618,27 @@ async function main() {
     "Anotações",
   ]
 
-  // Main space: members and roles.
+  // Main space: members and what each one may do.
   const mainId = uuid()
-  const internRole: Role = {
-    id: uuid(),
-    key: generateRoleKey("Estagiário"),
-    label: "Estagiário",
-  }
-  const adminRole: Role = { id: uuid(), key: "admin", label: "Administrador" }
-  const memberRole: Role = { id: uuid(), key: "member", label: "Membro" }
   const mainCreated = Date.UTC(2021, 11, 15)
   await orgsBulk.add([mainId, "Perf", "perf", iso(mainCreated)])
-  for (const def of DEFAULT_ROLES) {
-    const role = def.key === "admin" ? adminRole : memberRole
-    await rolesBulk.add([
-      role.id,
-      mainId,
-      def.key,
-      JSON.stringify(def.permissions),
-      iso(mainCreated),
-      def.label,
-    ])
-  }
-  await rolesBulk.add([
-    internRole.id,
-    mainId,
-    internRole.key,
-    JSON.stringify({}),
-    iso(mainCreated),
-    internRole.label,
-  ])
-  const memberRoleOf: string[] = [] // user index -> members.role
+  /** Member id of each user of the main space, by user index. */
+  const mainMemberIds: string[] = []
+  const FULL_ACCESS_FROM = 3
+  const FULL_ACCESS_TO = 12 // users 3..12 hold the "Acesso total" preset
   for (let i = 0; i < users.length; i++) {
-    let role = memberRole.key
-    if (i === OWNER) role = "owner"
-    else if (i === INTERN || (i >= 70 && i < 79)) role = internRole.key
-    else if (i >= 3 && i < 8) role = adminRole.key
-    memberRoleOf.push(role)
+    const memberId = uuid()
+    mainMemberIds.push(memberId)
     await membersBulk.add([
-      uuid(),
+      memberId,
       mainId,
       users[i].id,
-      role,
+      i === OWNER ? "owner" : "member",
       iso(mainCreated + int(0, 300) * DAY),
     ])
   }
 
   await orgsBulk.flush()
-  await rolesBulk.flush()
   await membersBulk.flush()
 
   // Main space: calendars (20 shared, 9 private, 1 holidays).
@@ -699,7 +665,7 @@ async function main() {
     ])
   }
   for (let i = 0; i < SHARED_NAMES.length; i++) {
-    // Calendars 1-4 are the ones the intern role reaches: keep them busy.
+    // Calendars 1-4 are the ones the intern reaches: keep them busy.
     const weight =
       i === 0 ? 2.5 : i >= 1 && i <= 4 ? 1.5 + rand() : 0.5 + rand() * 2
     const cal: Calendar = {
@@ -738,8 +704,19 @@ async function main() {
   await addCalendar(mainId, holidaysCal, OWNER)
   await calendarsBulk.flush()
 
-  // The restricted role reaches 4 shared calendars (2 write, 2 read) + holidays.
-  await restrictionsBulk.add([internRole.id, mainId])
+  // Stored access, as the app writes it: "Acesso total" = every permission and
+  // every calendar; "Básico" (and the owner) have no row at all.
+  const fullPermissions = json(ACCESS_PRESETS.full.permissions)
+  for (let i = FULL_ACCESS_FROM; i <= FULL_ACCESS_TO; i++) {
+    await accessBulk.add([
+      mainMemberIds[i],
+      mainId,
+      fullPermissions,
+      bool(false),
+    ])
+  }
+  // The intern is restricted: 4 shared calendars (2 write, 2 read) + holidays.
+  await accessBulk.add([mainMemberIds[INTERN], mainId, "{}", bool(true)])
   const levels: [number, string][] = [
     [1, "write"],
     [2, "write"],
@@ -747,9 +724,19 @@ async function main() {
     [4, "read"],
   ]
   for (const [idx, level] of levels) {
-    await accessBulk.add([internRole.id, mainCalendars[idx].id, mainId, level])
+    await calendarAccessBulk.add([
+      mainMemberIds[INTERN],
+      mainCalendars[idx].id,
+      mainId,
+      level,
+    ])
   }
-  await accessBulk.add([internRole.id, holidaysCal.id, mainId, "read"])
+  await calendarAccessBulk.add([
+    mainMemberIds[INTERN],
+    holidaysCal.id,
+    mainId,
+    "read",
+  ])
 
   // Hidden calendars.
   const sharedMain = mainCalendars.filter(
@@ -791,16 +778,6 @@ async function main() {
     const id = uuid()
     const created = mainCreated + int(1, 30) * DAY
     await orgsBulk.add([id, name, slug, iso(created)])
-    for (const def of DEFAULT_ROLES) {
-      await rolesBulk.add([
-        uuid(),
-        id,
-        def.key,
-        JSON.stringify(def.permissions),
-        iso(created),
-        def.label,
-      ])
-    }
     const memberIdx = [OWNER]
     while (memberIdx.length < 11) {
       const u = int(3, users.length - 1)
@@ -808,13 +785,16 @@ async function main() {
     }
     await membersBulk.add([uuid(), id, users[OWNER].id, "owner", iso(created)])
     for (const u of memberIdx.slice(1)) {
+      const memberId = uuid()
       await membersBulk.add([
-        uuid(),
+        memberId,
         id,
         users[u].id,
-        chance(0.2) ? "admin" : "member",
+        "member",
         iso(created + int(0, 20) * DAY),
       ])
+      if (chance(0.2))
+        await accessBulk.add([memberId, id, fullPermissions, bool(false)])
     }
     const calendars: Calendar[] = []
     for (let i = 0; i < 3; i++) {
@@ -853,16 +833,15 @@ async function main() {
   }
   for (const b of [
     orgsBulk,
-    rolesBulk,
     membersBulk,
     calendarsBulk,
-    restrictionsBulk,
     accessBulk,
+    calendarAccessBulk,
     prefsBulk,
   ]) {
     await b.flush()
   }
-  log("spaces, roles, members, calendars done")
+  log("spaces, members, access, calendars done")
 
   // ----------------------------------------------------------------- events
   const eventsBulk = new Bulk(sql, "events", [
@@ -1481,12 +1460,10 @@ async function main() {
     "invitation.create",
     "invitation.resend",
     "invitation.cancel",
-    "role.create",
-    "role.update",
-    "role.delete",
+    "member.access",
   ]
   const AUDIT_WEIGHTS = [
-    35, 33, 10, 1, 1, 3, 0.5, 0.3, 1, 3, 1, 2, 1, 3, 1, 1, 0.3, 1, 0.2,
+    35, 33, 10, 1, 1, 3, 0.5, 0.3, 1, 3, 1, 2, 1, 3, 1, 1, 1.5,
   ]
 
   const calRefOf = (space: Space, c: Calendar) => ({
@@ -1494,15 +1471,6 @@ async function main() {
     name: c.name,
     color: c.color,
   })
-  const roleRef = (key: string) =>
-    key === "owner"
-      ? { key, label: "Dono" }
-      : key === "admin"
-        ? { key, label: "Administrador" }
-        : key === "member"
-          ? { key, label: "Membro" }
-          : { key, label: internRole.label }
-
   async function genAudit(
     space: Space,
     total: number,
@@ -1598,32 +1566,12 @@ async function main() {
         const target = users[pick(space.memberIdx)]
         targetId = target.id
         targetLabel = target.name
-        details = { role: roleRef("member") }
+        details = { accessPreset: "basic" }
         if (action === "member.update") {
-          details.changes = [
-            { field: "role", from: "Membro", to: "Administrador" },
-          ]
+          details.changes = [{ field: "role", from: "Membro", to: "Dono" }]
         }
-      } else if (action.startsWith("invitation.")) {
-        targetId = uuid()
-        targetLabel = `convite${int(1, 9999)}@exemplo.com`
-        details = { email: targetLabel, role: roleRef("member") }
-      } else if (action.startsWith("role.")) {
-        targetId = uuid()
-        targetLabel = pick([
-          "Gerente",
-          "Financeiro",
-          "Comercial",
-          "Editor",
-          "Leitor",
-        ])
-        details = {
-          role: {
-            key: `${targetLabel.toLowerCase()}-x1y2z3`,
-            label: targetLabel,
-          },
-        }
-        if (action === "role.update") {
+        if (action === "member.access") {
+          details.accessPreset = "custom"
           details.changes = [
             {
               field: "permissions",
@@ -1632,6 +1580,10 @@ async function main() {
             },
           ]
         }
+      } else if (action.startsWith("invitation.")) {
+        targetId = uuid()
+        targetLabel = `convite${int(1, 9999)}@exemplo.com`
+        details = { email: targetLabel, accessPreset: "basic" }
       } else {
         targetId = space.id
         targetLabel = space.name
@@ -1680,11 +1632,10 @@ async function main() {
   const tables = [
     "users",
     "organizations",
-    "organization_roles",
     "members",
     "calendars",
-    "role_calendar_restrictions",
-    "role_calendar_access",
+    "member_access",
+    "member_calendar_access",
     "calendar_preferences",
     "events",
     "event_activity",

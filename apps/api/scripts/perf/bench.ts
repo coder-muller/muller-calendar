@@ -459,7 +459,7 @@ function readScenarios(hotEventId: string): ReadScenario[] {
     },
     { name: "members (owner)", user: "owner", path: "/api/spaces/members" },
     { name: "members (member)", user: "member", path: "/api/spaces/members" },
-    { name: "roles (owner)", user: "owner", path: "/api/spaces/roles" },
+    { name: "members (intern)", user: "intern", path: "/api/spaces/members" },
     {
       name: "audit first page (owner)",
       user: "owner",

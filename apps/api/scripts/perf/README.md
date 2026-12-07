@@ -2,6 +2,9 @@
 
 Seeds a heavy, deterministic dataset into its own database (`calendar_perf`,
 never `calendar`) and benchmarks the API against it. Run from `apps/api`.
+Set `PERF_DB=<name>` on any perf command to use another database name (for
+example `PERF_DB=calendar_perf2 bun run perf:seed`); every tool, and the API
+process each one starts, follows it.
 
 ```sh
 bun run perf:seed                                   # ~1 min: drop/create calendar_perf, migrate, inflate, VACUUM ANALYZE
@@ -23,9 +26,10 @@ the JSON files in `perf-results/` (git-ignored).
 ## What is seeded
 
 Main space `Perf` (slug `perf`): 81 users (`owner@perf.local`,
-`member@perf.local`, `intern@perf.local` + 78 more), roles owner/admin/member
-plus a restricted "Estagiario" role (4 shared calendars, 2 write + 2 read, plus
-holidays read), 30 calendars (20 shared, 9 private, 1 holidays), ~400k single
+`member@perf.local`, `intern@perf.local` + 78 more), per-member access
+(`member_access`): the owner and most members have no row ("Basico"), 10
+members hold "Acesso total", and `intern@perf.local` is restricted to 4 shared
+calendars (2 write + 2 read, plus holidays read), 30 calendars (20 shared, 9 private, 1 holidays), ~400k single
 events (2022-2027, dense around 2026-12-07), 3,000 series, 10,000 overrides,
 ~600k `event_activity`, ~300k `audit_log` (+ snapshots) and hidden-calendar
 preferences. Two more spaces hold ~20k events each; the owner is in all three.
@@ -78,9 +82,9 @@ bun run perf:browser --label after --runs 5 --profiles normal,cpu4x
   owner, member and intern: 8 weekly windows from 2026-11-16, month grids
   (Nov 2026 - Feb 2027, Monday-start 6 weeks), a day, three past windows,
   10 searches (default limit and 200), calendars, spaces/current, members,
-  roles, 3 audit pages (cursor followed), activity of 4 events, plus
+  3 audit pages (cursor followed), activity of 4 events, plus
   `manifest.json` (status code, item count, hash per file). Object keys are
-  sorted, array order is kept as returned. 403 (member/intern roles+audit) and
+  sorted, array order is kept as returned. 403 (member/intern audit) and
   404 (events a restricted user cannot see) are part of the golden data.
   The API's JS clock is frozen (`--now`, default `2026-12-07T15:00:00Z`) and the
   idle timeout is raised through `serve-long-idle.ts` (the old search takes over

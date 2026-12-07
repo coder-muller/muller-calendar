@@ -7,7 +7,15 @@ import { randomBytes } from "node:crypto"
 
 import postgres from "postgres"
 
-export const PERF_DB_NAME = "calendar_perf"
+/**
+ * `PERF_DB` overrides the database name (default `calendar_perf`), so a second
+ * dataset can live next to the first. It is spliced into SQL, hence the check;
+ * the app's own database is refused.
+ */
+export const PERF_DB_NAME = process.env.PERF_DB || "calendar_perf"
+if (!/^[a-z][a-z0-9_]*$/.test(PERF_DB_NAME) || PERF_DB_NAME === "calendar") {
+  throw new Error(`Invalid PERF_DB "${PERF_DB_NAME}"`)
+}
 const PERF_ORG_SLUG = "perf"
 
 /** `DATABASE_URL` of the app database with the database name swapped. */

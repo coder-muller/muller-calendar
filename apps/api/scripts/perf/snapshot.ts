@@ -261,7 +261,6 @@ async function main() {
       await get(user, "calendars", "/api/spaces/calendars")
       await get(user, "spaces-current", "/api/spaces/current")
       await get(user, "members", "/api/spaces/members")
-      await get(user, "roles", "/api/spaces/roles")
 
       // Audit: the first 3 pages, following the cursor, default filters.
       let cursor: string | null = null
