@@ -5,19 +5,14 @@ import { z } from "zod"
 import { actorOf, recordAudit, snapshotOf } from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
-import {
-  invitations,
-  members,
-  organizationRoles,
-  organizations,
-  users,
-} from "../db/schema"
+import { invitations, members, organizations, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
-import { loadRoles, roleRefOf } from "../spaces/roles"
+import { loadMemberAccess } from "../calendar/member-access"
+import { ACCESS_PRESETS, presetOf } from "../spaces/shared"
 import { CONFIRMATION_ACTIONS } from "./confirmation-code"
 import { issueConfirmationCode } from "./confirmation-store"
 import { photoRoutes } from "./photo-routes"
@@ -28,11 +23,7 @@ import {
 } from "./passkey-store"
 import { proofOf, withProof } from "./passkey-confirmation"
 import { ownedMemberships, purgeUser } from "./user-removal"
-import {
-  mapUserInvitations,
-  roleLabelKey,
-  type UserInvitationRow,
-} from "./user-invitations"
+import { mapUserInvitations, type UserInvitationRow } from "./user-invitations"
 
 const MAX_PLAN_ITEMS = 100
 
@@ -106,7 +97,7 @@ export const accountRoutes = new Hono<SessionEnv>()
     const rows: UserInvitationRow[] = await db
       .select({
         id: invitations.id,
-        role: invitations.role,
+        accessPreset: invitations.accessPreset,
         expiresAt: invitations.expiresAt,
         spaceId: organizations.id,
         spaceName: organizations.name,
@@ -127,26 +118,7 @@ export const accountRoutes = new Hono<SessionEnv>()
         )
       )
 
-    const spaceIds = [...new Set(rows.map((row) => row.spaceId))]
-    const roleRows =
-      spaceIds.length === 0
-        ? []
-        : await db
-            .select({
-              organizationId: organizationRoles.organizationId,
-              role: organizationRoles.role,
-              label: organizationRoles.label,
-            })
-            .from(organizationRoles)
-            .where(inArray(organizationRoles.organizationId, spaceIds))
-
-    const labels = new Map(
-      roleRows.map((row) => [
-        roleLabelKey(row.organizationId, row.role),
-        row.label,
-      ])
-    )
-    return c.json({ invitations: mapUserInvitations(rows, labels) })
+    return c.json({ invitations: mapUserInvitations(rows) })
   })
 
   .get("/owned-spaces", async (c) => {
@@ -300,13 +272,19 @@ export const accountRoutes = new Hono<SessionEnv>()
         .where(eq(members.userId, userId))
       for (const membership of remaining) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-        const roles = await loadRoles(tx, membership.organizationId)
+        const access = await loadMemberAccess(tx, membership.organizationId, [
+          membership.id,
+        ])
         // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
         await recordAudit(tx, {
           organizationId: membership.organizationId,
           actor,
           action: "member.leave",
-          details: { role: roleRefOf(membership.role, roles) },
+          details: {
+            accessPreset: presetOf(
+              access.get(membership.id) ?? ACCESS_PRESETS.basic
+            ),
+          },
           snapshot: { before: snapshotOf({ ...membership, userId }) },
         })
       }
