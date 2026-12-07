@@ -6,7 +6,7 @@
 /** The only role that opens /admin. Set by hand in SQL, never by the app. */
 export const ADMIN_ROLE = "admin"
 
-export const ADMIN_ACTIONS = [
+const ADMIN_ACTIONS = [
   "user.ban",
   "user.unban",
   "user.sessions_revoke",

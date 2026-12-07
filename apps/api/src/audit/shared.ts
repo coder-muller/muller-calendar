@@ -88,7 +88,7 @@ export function actionsIn(domain: AuditDomain): AuditAction[] {
 
 export type AuditRef = { id: string; name: string; color?: string }
 
-export type AuditTimes = { allDay: boolean; start: string; end: string }
+type AuditTimes = { allDay: boolean; start: string; end: string }
 
 type AuditCalendarLevel = "write" | "read" | "hidden"
 
