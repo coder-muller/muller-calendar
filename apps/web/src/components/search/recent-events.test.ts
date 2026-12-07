@@ -4,10 +4,14 @@ import {
   RECENTS_MAX,
   clearAllRecents,
   readRecents,
+  reconcileRecents,
   recentsKey,
   rememberRecent,
+  toRecent,
+  recentToEvent,
   type RecentEvent,
 } from "./recent-events"
+import type { CalendarEvent } from "@/lib/calendar/types"
 
 function memory(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial))
@@ -106,5 +110,40 @@ describe("recents safety", () => {
     }
     clearAllRecents(storage)
     expect([...data.keys()]).toEqual(["other"])
+  })
+})
+
+const fresh = (id: string, over: Partial<CalendarEvent> = {}) => ({
+  ...recentToEvent(recent(id)),
+  ...over,
+})
+
+describe("reconcileRecents", () => {
+  test("a moved or renamed event shows its current calendar and title, not the snapshot's", () => {
+    const moved = fresh("a", { calendarId: "c2", title: "Novo" })
+    const [row] = reconcileRecents([recent("a")], () => ({
+      state: "found",
+      event: moved,
+    }))
+    expect(row?.event).toBe(moved)
+    expect(row?.recent).toEqual(toRecent(moved))
+    expect(row?.recent.calendarId).toBe("c2")
+  })
+
+  test("an event known to be gone is dropped, the others keep their order", () => {
+    const rows = reconcileRecents(
+      [recent("a"), recent("b"), recent("c")],
+      (item) =>
+        item.id === "b"
+          ? { state: "missing" }
+          : { state: "found", event: fresh(item.id) }
+    )
+    expect(rows.map((row) => row.recent.id)).toEqual(["a", "c"])
+  })
+
+  test("while the window is loading the snapshot stays instead of vanishing", () => {
+    const [row] = reconcileRecents([recent("a")], () => ({ state: "pending" }))
+    expect(row?.recent).toEqual(recent("a"))
+    expect(row?.event.canEdit).toBe(false)
   })
 })

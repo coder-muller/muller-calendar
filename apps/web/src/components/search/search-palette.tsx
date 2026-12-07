@@ -33,12 +33,15 @@ import {
   useEffect,
   useId,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
+
+import { useQueries, useQueryClient } from "@tanstack/react-query"
 
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
@@ -62,7 +65,15 @@ import {
 } from "@/components/search/commands"
 import { Highlight } from "@/components/search/highlight"
 import { MOD } from "@/components/search/modifier"
-import { readRecents, recentToEvent } from "@/components/search/recent-events"
+import {
+  readRecents,
+  reconcileRecents,
+  recentToEvent,
+  writeRecents,
+  type RecentEvent,
+  type RecentLookup,
+} from "@/components/search/recent-events"
+import { queryKeys } from "@/lib/query-keys"
 import { useSessionUser } from "@/lib/auth/use-session-user"
 import {
   explainMatch,
@@ -72,7 +83,9 @@ import {
 } from "@/lib/calendar/event-search"
 import { useEventSearch } from "@/lib/calendar/event-search-query"
 import { primaryMeetingLink } from "@/lib/calendar/links"
-import { useCalendars } from "@/lib/calendar/queries"
+import { findCachedEvent } from "@/lib/calendar/cached-event"
+import { addDays, startOfDay } from "@/lib/calendar/dates"
+import { eventsQueryOptions, useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { useMySpaces } from "@/lib/spaces/queries"
@@ -411,6 +424,83 @@ function Present({ children }: { children: ReactNode }) {
 
 /* --------------------------------------------------------------- palette */
 
+/**
+ * The stored recents, each as the freshest copy there is: the cached one from
+ * any events window, else the window of its day is fetched. Rows whose event
+ * is gone are dropped, and the reconciled list is stored back so the next
+ * open starts right.
+ */
+function useFreshRecents(
+  userId: string | null,
+  spaceId: string | null,
+  stored: RecentEvent[]
+) {
+  const queryClient = useQueryClient()
+  // Bumped when an events window changes: the lookup reads the cache.
+  const [, bump] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    const prefix = queryKeys.events(spaceId)
+    return queryClient.getQueryCache().subscribe((cacheEvent) => {
+      const key = cacheEvent.query.queryKey
+      if (prefix.every((part, index) => key[index] === part)) bump()
+    })
+  }, [queryClient, spaceId])
+
+  const windows = stored.map((recent) => {
+    const start = startOfDay(new Date(recent.start))
+    return eventsQueryOptions(spaceId, { start, end: addDays(start, 1) })
+  })
+  // Mounting refetches a window only when stale or invalidated, which is when
+  // a cached copy may be outdated; the answer is read from the cache.
+  useQueries({
+    queries: windows.map((options) => ({
+      ...options,
+      enabled: spaceId !== null,
+    })),
+  })
+
+  // Cheap (a few events over the cached windows), so read on every render;
+  // the cache subscription above only makes its changes render.
+  const snapshots = useMemo(
+    () => new Map(stored.map((recent) => [recent, recentToEvent(recent)])),
+    [stored]
+  )
+  const computed = reconcileRecents(
+    stored,
+    (recent): RecentLookup => {
+      const event = findCachedEvent(queryClient, spaceId, recent.id)
+      if (event) return { state: "found", event }
+      const key = windows[stored.indexOf(recent)]?.queryKey
+      const loaded = key && queryClient.getQueryState(key)?.status === "success"
+      return loaded ? { state: "missing" } : { state: "pending" }
+    },
+    (recent) => snapshots.get(recent) ?? recentToEvent(recent)
+  )
+  // Same events as last time: the same array, so memos downstream hold.
+  const [fresh, setFresh] = useState(computed)
+  if (
+    fresh.length !== computed.length ||
+    computed.some((item, index) => fresh[index]?.event !== item.event)
+  ) {
+    setFresh(computed)
+  }
+
+  const reconciled = fresh.map((item) => item.recent)
+  const latest = useRef(reconciled)
+  useEffect(() => {
+    latest.current = reconciled
+  })
+  const next = JSON.stringify(reconciled)
+  const before = JSON.stringify(stored)
+  useEffect(() => {
+    if (userId && spaceId && next !== before) {
+      writeRecents(userId, spaceId, latest.current)
+    }
+  }, [next, before, userId, spaceId])
+
+  return fresh
+}
+
 export function SearchPalette({
   onClose,
   onSelect,
@@ -447,9 +537,10 @@ export function SearchPalette({
   const keyboardMove = useRef(false)
   const lastPointer = useRef<{ x: number; y: number } | null>(null)
 
-  const [recents] = useState(() =>
+  const [stored] = useState(() =>
     user && spaceId ? readRecents(user.id, spaceId) : []
   )
+  const recents = useFreshRecents(user?.id ?? null, spaceId, stored)
 
   useEffect(() => {
     input.current?.focus()
@@ -472,12 +563,12 @@ export function SearchPalette({
   const hits = useMemo(() => {
     if (!inRoot) return []
     if (trimmed === "") {
-      // Recents of a calendar that is gone, or hidden now, are skipped.
+      // Recents of a calendar that is gone, or hidden now, are skipped. The
+      // calendar is the event's current one, not the one it had when opened.
       return recents
-        .flatMap((recent): Hit[] => {
-          const calendar = byId.get(recent.calendarId)
+        .flatMap(({ event }): Hit[] => {
+          const calendar = byId.get(event.calendarId)
           if (!calendar || calendar.hidden) return []
-          const event = recentToEvent(recent)
           return [
             {
               event,
