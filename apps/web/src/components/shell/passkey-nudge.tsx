@@ -77,6 +77,8 @@ function cardVariants(reduce: boolean): Variants {
       opacity: 1,
       y: 0,
       filter: "blur(0px)",
+      // A resting filter keeps a stacking context and can soften the text.
+      transitionEnd: { filter: "none" },
       transition: { duration: 0.3, delay: 0.4, ease: EASE_OUT_STRONG },
     },
     gone: {
@@ -195,6 +197,12 @@ function Card({
   const holding = hovered || focused || pressed || held
   const running = settled && !holding && !pageHidden
 
+  // Only keyboard focus holds it. A click, or the dialog handing focus back to
+  // its button on close, would otherwise hold it until the next click away.
+  function onFocus(event: FocusEvent<HTMLElement>) {
+    setFocused(event.target.matches(":focus-visible"))
+  }
+
   function onBlur(event: FocusEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
   }
@@ -220,7 +228,7 @@ function Card({
       onPointerDown={onPointerDown}
       onPointerUp={() => setPressed(false)}
       onPointerCancel={() => setPressed(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={onFocus}
       onBlur={onBlur}
       // Phone: the right side stays clear of the calendar's add button.
       // Desktop: bottom-right, the left is the sidebar's calendar list.
