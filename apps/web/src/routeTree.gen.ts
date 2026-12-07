@@ -18,6 +18,7 @@ import { Route as AuthResetPasswordRouteImport } from './routes/_auth.reset-pass
 import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
 import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
 import { Route as AuthedShellRouteImport } from './routes/_authed._shell'
+import { Route as AuthedAdminRouteImport } from './routes/_authed.admin'
 import { Route as AuthedOnboardingRouteImport } from './routes/_authed.onboarding'
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as AuthedShellCalendarRouteImport } from './routes/_authed._shell.calendar'
@@ -71,6 +72,11 @@ const AuthSignUpRoute = AuthSignUpRouteImport.update({
 } as any)
 const AuthedShellRoute = AuthedShellRouteImport.update({
   id: '/_shell',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedAdminRoute = AuthedAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedOnboardingRoute = AuthedOnboardingRouteImport.update({
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
+  '/admin': typeof AuthedAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof AuthResetPasswordRoute
   '/sign-in': typeof AuthSignInRoute
   '/sign-up': typeof AuthSignUpRoute
+  '/admin': typeof AuthedAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/_auth/sign-in': typeof AuthSignInRoute
   '/_auth/sign-up': typeof AuthSignUpRoute
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
+  '/_authed/admin': typeof AuthedAdminRoute
   '/_authed/onboarding': typeof AuthedOnboardingRoute
   '/invite/$id': typeof InviteIdRoute
   '/_authed/_shell/calendar': typeof AuthedShellCalendarRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/admin'
     | '/onboarding'
     | '/invite/$id'
     | '/calendar'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/admin'
     | '/onboarding'
     | '/invite/$id'
     | '/calendar'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | '/_auth/sign-in'
     | '/_auth/sign-up'
     | '/_authed/_shell'
+    | '/_authed/admin'
     | '/_authed/onboarding'
     | '/invite/$id'
     | '/_authed/_shell/calendar'
@@ -341,6 +353,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthedShellRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/admin': {
+      id: '/_authed/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthedAdminRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/onboarding': {
@@ -487,11 +506,13 @@ const AuthedShellRouteWithChildren = AuthedShellRoute._addFileChildren(
 
 interface AuthedRouteChildren {
   AuthedShellRoute: typeof AuthedShellRouteWithChildren
+  AuthedAdminRoute: typeof AuthedAdminRoute
   AuthedOnboardingRoute: typeof AuthedOnboardingRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedShellRoute: AuthedShellRouteWithChildren,
+  AuthedAdminRoute: AuthedAdminRoute,
   AuthedOnboardingRoute: AuthedOnboardingRoute,
 }
 

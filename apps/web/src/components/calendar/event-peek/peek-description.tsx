@@ -1,5 +1,5 @@
 import { IconChevronDown } from "@tabler/icons-react"
-import { motion, useReducedMotion } from "motion/react"
+import { m, useReducedMotion } from "motion/react"
 import { useId, useLayoutEffect, useState } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -74,7 +74,7 @@ export function PeekDescription({
 
   return (
     <div className="relative mt-1">
-      <motion.div
+      <m.div
         initial={false}
         animate={{ height }}
         transition={{ duration: reduce ? 0 : DURATION, ease: EASE }}
@@ -99,7 +99,7 @@ export function PeekDescription({
         >
           {text}
         </p>
-      </motion.div>
+      </m.div>
 
       {overflow ? (
         // Not a data-peek-action row: arrow keys keep walking the actions.

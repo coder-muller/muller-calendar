@@ -4,7 +4,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api, unwrap, unwrapAuth } from "@/lib/api"
 import { authClient } from "@/lib/auth/client"
 import { queryKeys } from "@/lib/query-keys"
+import type { ImageOps } from "@/lib/images/image-ops"
+import type { ImageChange } from "@/lib/images/upload-image"
+import {
+  drawLogo,
+  removeLogo,
+  restoreLogo,
+  uploadFirstLogo,
+  uploadLogo,
+} from "@/lib/spaces/logo-api"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
+import { getBelievedSpaceId } from "@/lib/spaces/space-header"
 import type { ConfirmationProof, TransferAfter } from "@/lib/spaces/types"
 
 /**
@@ -34,29 +44,49 @@ async function activate(nextSpaceId: string | null) {
   )
 }
 
-/** Creates a space; it becomes the active one at once. */
+/**
+ * Creates a space; it becomes the active one at once. The space is born with
+ * the drawn `logo`; a picture the person picked (`logoBlob`) is sent right
+ * after, and if that fails the space simply keeps the drawn one (`logoSent`
+ * says so, the caller tells the person).
+ */
 export function useCreateSpace() {
   const refresh = useRefreshSpaces()
 
   return useMutation({
-    mutationFn: (input: { name: string; logo?: string | null }) =>
-      unwrapAuth(
+    mutationFn: async (input: {
+      name: string
+      logo?: string | null
+      logoBlob?: Blob | null
+    }) => {
+      const space = await unwrapAuth(
         authClient.organization.create({
           name: input.name,
           slug: makeSlug(input.name),
           ...(input.logo ? { logo: input.logo } : {}),
         })
-      ),
+      )
+      if (!input.logoBlob) return { space, logoSent: true }
+
+      let logoSent = false
+      try {
+        await activate(space.id)
+        logoSent = await uploadFirstLogo(input.logoBlob, space.id)
+      } catch {
+        // The space exists; it keeps its drawn logo.
+      }
+      return { space, logoSent }
+    },
     onSuccess: () => refresh(),
   })
 }
 
-/** Name and/or logo of the active space (needs `organization.update`). */
+/** Name of the active space (needs `organization.update`). */
 export function useUpdateSpace() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { name?: string; logo?: string }) =>
+    mutationFn: (input: { name: string }) =>
       unwrapAuth(authClient.organization.update({ data: input })),
     onSuccess: () =>
       Promise.all([
@@ -64,6 +94,39 @@ export function useUpdateSpace() {
         queryClient.invalidateQueries({ queryKey: queryKeys.mySpaces }),
       ]),
   })
+}
+
+/**
+ * Read when a call starts and sent with it: a space switched mid-upload must
+ * not receive the logo. The editor refuses undo/retry across spaces.
+ */
+const spaceOf = () => getBelievedSpaceId() ?? undefined
+
+/**
+ * The active space's logo calls (need `organization.update`); each resolves
+ * once the app shows the change, in the switcher and the lists too.
+ */
+export function useLogoOps(): ImageOps {
+  const queryClient = useQueryClient()
+
+  async function settled(change: Promise<ImageChange>) {
+    const result = await change
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.spaceScope }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.mySpaces }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.ownedSpaces }),
+    ])
+    return result
+  }
+
+  return {
+    scope: getBelievedSpaceId,
+    upload: (blob, options) =>
+      settled(uploadLogo(blob, { ...options, spaceId: spaceOf() })),
+    remove: () => settled(removeLogo(spaceOf())),
+    draw: (seed) => settled(drawLogo(seed, spaceOf())),
+    restore: (target) => settled(restoreLogo(target, spaceOf())),
+  }
 }
 
 /** Switches the active space. Callers navigate afterwards (usually to /app). */

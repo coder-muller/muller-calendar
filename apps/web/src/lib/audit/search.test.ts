@@ -26,4 +26,13 @@ describe("parseAuditSearch", () => {
     })
     expect(parseAuditSearch({ risk: null, actor: ["a"] })).toEqual({})
   })
+
+  test("actor is trimmed and capped at 100 characters", () => {
+    expect(parseAuditSearch({ actor: "  u1 " })).toEqual({ actor: "u1" })
+    expect(parseAuditSearch({ actor: "   " })).toEqual({})
+    expect(parseAuditSearch({ actor: "a".repeat(100) })).toEqual({
+      actor: "a".repeat(100),
+    })
+    expect(parseAuditSearch({ actor: "a".repeat(101) })).toEqual({})
+  })
 })

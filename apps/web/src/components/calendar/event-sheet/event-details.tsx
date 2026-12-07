@@ -19,7 +19,11 @@ import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import type { DeleteUndo } from "@/components/calendar/event-sheet/use-delete-flow"
-import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
+import {
+  describeLink,
+  isHttpUrl,
+  primaryMeetingLink,
+} from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
@@ -101,19 +105,34 @@ export function EventDetails({
                 const link = describeLink(url)
                 return (
                   <li key={url}>
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-h-11 flex-col justify-center rounded-lg border bg-card px-3 py-1.5 text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
-                      <span className="truncate font-medium">{link.label}</span>
-                      {link.kind !== "link" ? (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {link.host}
+                    {isHttpUrl(url) ? (
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-11 flex-col justify-center rounded-lg border bg-card px-3 py-1.5 text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <span className="truncate font-medium">
+                          {link.label}
                         </span>
-                      ) : null}
-                    </a>
+                        {link.kind !== "link" ? (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {link.host}
+                          </span>
+                        ) : null}
+                      </a>
+                    ) : (
+                      <span className="flex min-h-11 flex-col justify-center rounded-lg border bg-card px-3 py-1.5 text-sm">
+                        <span className="truncate font-medium">
+                          {link.label}
+                        </span>
+                        {link.kind !== "link" ? (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {link.host}
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
                   </li>
                 )
               })}

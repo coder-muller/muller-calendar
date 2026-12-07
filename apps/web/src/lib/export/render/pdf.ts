@@ -226,7 +226,7 @@ class Writer {
       Subtype: "Link",
       Rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95],
       Border: [0, 0, 0],
-      A: { Type: "Action", S: "URI", URI: PDFString.of(href) },
+      A: { Type: "Action", S: "URI", URI: PDFString.of(escapePdfString(href)) },
     })
     this.page.node.addAnnot(this.pdf.context.register(annotation))
   }
@@ -1106,6 +1106,16 @@ export type TableColumn = {
 
 /** The narrowest a flexible column gets, however crowded the table. */
 export const MIN_FLEX_COLUMN = 30
+
+/**
+ * `PDFString.of` writes its value between parentheses as-is. An unescaped `)`
+ * would end the string early and let the rest be parsed as PDF syntax (an
+ * action injection), so backslashes and parentheses are escaped. The input is
+ * a parsed URL, hence pure ASCII with no raw control characters.
+ */
+function escapePdfString(value: string) {
+  return value.replace(/[\\()]/g, "\\$&")
+}
 
 /**
  * Sets the widths of the flexible columns (those with a `weight`) from what the

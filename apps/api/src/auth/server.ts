@@ -3,11 +3,15 @@ import { betterAuth } from "better-auth"
 import { eq } from "drizzle-orm"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
+import { admin } from "better-auth/plugins/admin"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { organization } from "better-auth/plugins/organization"
 
+import { ADMIN_ROLE } from "../admin/shared"
 import {
   recordAudit,
+  snapshotDelta,
+  snapshotOf,
   spaceUpdateChanges,
   type AuditInput,
 } from "../audit/record"
@@ -39,7 +43,11 @@ import {
   OWNER_ROLE,
 } from "../spaces/shared"
 import { assignSlug } from "../spaces/slug"
-import { validateSpaceFields } from "../spaces/space-input"
+import {
+  assertNotSetByClient,
+  validateNewSpaceLogo,
+  validateSpaceFields,
+} from "../spaces/space-input"
 import {
   isStrongPassword,
   OTP_EXPIRES_IN_SECONDS,
@@ -67,8 +75,15 @@ import {
   restoreActiveSpace,
 } from "./keep-active-space"
 import { checkUserImage } from "./image-url"
+import { checkUserName } from "./user-name"
 import { OTP_ROUTES } from "./mask-otp-status"
 import { sendWithinAddressLimit } from "./send-limits"
+import {
+  assertSignInAllowed,
+  isCredentialFailure,
+  recordSignInFailure,
+  SIGN_IN_PATH,
+} from "./sign-in-throttle"
 
 /** Routes that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELDS: Record<string, string> = {
@@ -91,6 +106,15 @@ async function recordAuditSafely(build: () => Promise<AuditInput>) {
   } catch (error) {
     console.error("[audit] could not record an entry", error)
   }
+}
+
+/** Name and image checks for any user write; each may hand back a normalized row. */
+function checkUserFields<T extends Record<string, unknown>>(user: T) {
+  const named = checkUserName(user)
+  const row = named ? { ...user, ...named.data } : user
+  const imaged = checkUserImage(row)
+  const data = imaged?.data ?? named?.data
+  return data ? { data: { ...row, ...data } } : undefined
 }
 
 function createAuth() {
@@ -124,16 +148,58 @@ function createAuth() {
       // Leaving goes through POST /api/spaces/leave, which also repairs the
       // active space of every session of the person.
       "/organization/leave",
+      // Read endpoints the app never calls: the member and invitation lists
+      // carry other people's emails, and the spaces routes already serve
+      // what the screens need behind their own permission checks.
+      "/organization/get-full-organization",
+      "/organization/get-organization",
+      "/organization/list-members",
+      "/organization/list-invitations",
+      "/organization/get-invitation",
+      "/organization/list-user-invitations",
+      "/organization/get-active-member",
+      "/organization/get-active-member-role",
+      "/organization/list-roles",
+      "/organization/get-role",
+      "/organization/has-permission",
+      "/organization/check-slug",
       // Teams are not enabled; closing them keeps the surface explicit.
+      "/organization/list-teams",
+      "/organization/list-team-members",
+      "/organization/list-user-teams",
       "/organization/create-team",
       "/organization/update-team",
       "/organization/remove-team",
       "/organization/set-active-team",
       "/organization/add-team-member",
       "/organization/remove-team-member",
+      // Admin plugin: every route is closed. /api/admin/* calls the few it
+      // needs through `auth.api` behind its own checks (admin only, step-up
+      // confirmation, audit), and impersonation, passwords, roles and user
+      // creation have no way in at all. `admin` is granted only in SQL.
+      "/admin/ban-user",
+      "/admin/unban-user",
+      "/admin/create-user",
+      "/admin/get-user",
+      "/admin/has-permission",
+      "/admin/impersonate-user",
+      "/admin/stop-impersonating",
+      "/admin/list-users",
+      "/admin/list-user-sessions",
+      "/admin/remove-user",
+      "/admin/revoke-user-session",
+      "/admin/revoke-user-sessions",
+      "/admin/set-role",
+      "/admin/set-user-password",
+      "/admin/update-user",
     ],
 
     advanced: {
+      /**
+       * Session and user in one query (drizzle relational joins) instead of
+       * two per authenticated request.
+       */
+      database: { joins: true },
       /** Follows the public URL, so an https deployment is always Secure. */
       useSecureCookies: new URL(env.BETTER_AUTH_URL).protocol === "https:",
       /** The reverse proxy overwrites these with the client IP. */
@@ -220,6 +286,25 @@ function createAuth() {
               (body as Record<string, unknown>)
             : undefined
 
+        // Photos and logos only change through /api/account/photo and
+        // /api/spaces/logo, never a client-set URL.
+        // /sign-in/email-otp creates users too when sign-up is on.
+        if (
+          ctx.path === "/update-user" ||
+          ctx.path === "/sign-up/email" ||
+          ctx.path === "/sign-in/email-otp"
+        ) {
+          assertNotSetByClient(record, "image", "IMAGE_UPLOAD_ONLY")
+        }
+
+        // Per-address cap on wrong passwords, ahead of the password check, on
+        // top of the per-IP rule: rotating IPs cannot guess at one account.
+        if (ctx.path === SIGN_IN_PATH) {
+          const email = record?.email
+          if (typeof email === "string") await assertSignInAllowed(email)
+          return undefined
+        }
+
         const field = NEW_PASSWORD_FIELDS[ctx.path]
         if (field) {
           const value = record?.[field]
@@ -234,6 +319,7 @@ function createAuth() {
 
         if (ctx.path === "/organization/create") {
           validateSpaceFields(record)
+          validateNewSpaceLogo(record?.logo)
           // The slug is plumbing nobody types: it is always generated here, so
           // the client can send any placeholder (the endpoint requires one).
           const name = typeof record?.name === "string" ? record.name : ""
@@ -286,6 +372,7 @@ function createAuth() {
               message: "The slug of a space cannot be changed",
             })
           }
+          assertNotSetByClient(fields, "logo", "LOGO_UPLOAD_ONLY")
           validateSpaceFields(fields)
         }
 
@@ -296,6 +383,21 @@ function createAuth() {
        * (expired, too many attempts) would reveal that an account exists.
        */
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === SIGN_IN_PATH) {
+          // Unknown addresses fail the same way and count too.
+          const body: unknown = ctx.body
+          const email =
+            body && typeof body === "object" && "email" in body
+              ? body.email
+              : undefined
+          if (
+            typeof email === "string" &&
+            isCredentialFailure(ctx.context.returned)
+          ) {
+            await recordSignInFailure(email)
+          }
+          return
+        }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
           await restoreActiveSpace(ctx)
           return
@@ -324,10 +426,12 @@ function createAuth() {
     },
 
     databaseHooks: {
-      // Every write of a user row, whatever route it came from.
+      // Every better-auth write of a user row, whatever route it came from
+      // (defense in depth: the hooks above already refuse client images; our
+      // own drizzle writes of an uploaded photo never pass through here).
       user: {
-        create: { before: async (user) => checkUserImage(user) },
-        update: { before: async (user) => checkUserImage(user) },
+        create: { before: async (user) => checkUserFields(user) },
+        update: { before: async (user) => checkUserFields(user) },
       },
       session: {
         create: {
@@ -353,6 +457,17 @@ function createAuth() {
 
     plugins: [
       /**
+       * Bans (with their reason and end date) and the `role` column. A ban
+       * deletes every session at once and refuses new ones whatever the way
+       * in (password, code, passkey); one with an end date lifts itself on
+       * the first sign-in after it. The web maps `BANNED_USER` to its copy.
+       */
+      admin({
+        defaultRole: "user",
+        adminRoles: [ADMIN_ROLE],
+        bannedUserMessage: "This account is suspended",
+      }),
+      /**
        * Passkeys sign people in and confirm destructive actions (see
        * `account/passkey-store.ts`). The relying party follows the public
        * URL, and the only accepted origin is that URL's origin. Registration
@@ -365,7 +480,7 @@ function createAuth() {
         origin: relyingParty(env.BETTER_AUTH_URL).origin,
         authenticatorSelection: {
           residentKey: "required",
-          userVerification: "preferred",
+          userVerification: "required",
         },
         registration: { requireSession: true },
       }),
@@ -383,6 +498,16 @@ function createAuth() {
         schema: {
           organization: {
             additionalFields: {
+              /**
+               * What the space calls its owner role; null reads as "Dono".
+               * `input: false` like `eventPalette`: only
+               * `PATCH /api/spaces/roles/owner` sets it.
+               */
+              ownerRoleLabel: {
+                type: "string",
+                required: false,
+                input: false,
+              },
               /**
                * The space's event colors (see `EVENT_PALETTES`). `input: false`
                * keeps clients from setting it through /organization/create or
@@ -436,6 +561,15 @@ function createAuth() {
               actor: { id: user.id, name: user.name },
               action: "space.create",
               target: { id: created.id, label: created.name },
+              snapshot: {
+                after: snapshotOf({
+                  id: created.id,
+                  name: created.name,
+                  slug: created.slug,
+                  logo: created.logo,
+                  createdAt: created.createdAt,
+                }),
+              },
             }))
           },
           /**
@@ -458,6 +592,7 @@ function createAuth() {
                 .select({
                   id: schema.organizations.id,
                   name: schema.organizations.name,
+                  slug: schema.organizations.slug,
                   logo: schema.organizations.logo,
                 })
                 .from(schema.organizations)
@@ -474,6 +609,15 @@ function createAuth() {
                 action: "space.update",
                 target: { id: current.id, label: next.name ?? current.name },
                 details: { changes },
+                // Only what was sent counts; an empty logo means "none".
+                snapshot: snapshotDelta(current, {
+                  ...current,
+                  ...(next.name == null ? {} : { name: next.name }),
+                  ...(next.slug == null ? {} : { slug: next.slug }),
+                  ...(next.logo === undefined
+                    ? {}
+                    : { logo: next.logo || null }),
+                }),
               })
             } catch (error) {
               console.error("[audit] could not record a space update", error)
@@ -521,6 +665,14 @@ function createAuth() {
                 ),
                 email: user.email,
               },
+              snapshot: {
+                after: snapshotOf({
+                  id: member.id,
+                  userId: member.userId,
+                  role: member.role,
+                  createdAt: member.createdAt,
+                }),
+              },
             }))
             await publishChange({ spaceId: space.id, topics: ["space"] })
           },
@@ -539,6 +691,18 @@ function createAuth() {
                   invitation.role,
                   await loadRoles(getDb(), space.id)
                 ),
+              },
+              // No token or link: only what recreates the invitation.
+              snapshot: {
+                before: snapshotOf({
+                  id: invitation.id,
+                  email: invitation.email,
+                  role: invitation.role,
+                  status: invitation.status,
+                  expiresAt: invitation.expiresAt,
+                  createdAt: invitation.createdAt,
+                  inviterId: invitation.inviterId,
+                }),
               },
             }))
           },
@@ -576,7 +740,7 @@ function createAuth() {
          * cannot stop many IPs from mailing one address.
          */
         sendVerificationOTP: async ({ email, otp, type }) => {
-          await sendWithinAddressLimit(email, () =>
+          await sendWithinAddressLimit(email, type, () =>
             sendOtpEmail({ email, otp, type })
           )
         },

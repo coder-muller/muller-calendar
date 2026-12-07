@@ -27,6 +27,7 @@ import { AuthHeading } from "@/components/auth/auth-shell"
 import { AuthTextButton } from "@/components/auth/auth-link"
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError } from "@/components/auth/text-field"
+import { clearAllRecents } from "@/components/search/recent-events"
 import { RoleBadge } from "@/components/spaces/role-badge"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage, unwrapAuth } from "@/lib/api"
@@ -462,6 +463,7 @@ function WrongAccount({
       return
     }
 
+    clearAllRecents()
     invalidateSession()
     await queryClient.cancelQueries()
     queryClient.clear()

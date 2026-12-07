@@ -1,16 +1,35 @@
 /* oxlint-disable jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus, jsx-a11y/prefer-tag-over-role, jsx-a11y/no-static-element-interactions, jsx-a11y/no-noninteractive-element-interactions --
    ARIA combobox pattern: focus stays on the input, which owns every key (arrows, Enter, Esc);
    options are pointer targets only, and the dialog is a modal layer built by hand. */
-import { IconSearch, IconX } from "@tabler/icons-react"
+import {
+  IconCheck,
+  IconChevronRight,
+  IconDeviceDesktop,
+  IconLogout,
+  IconMoon,
+  IconArrowLeft,
+  IconSearch,
+  IconSun,
+  IconX,
+  type Icon,
+} from "@tabler/icons-react"
 import {
   SEARCH_MAX_LIMIT,
   SEARCH_DEFAULT_LIMIT,
   SEARCH_QUERY_MAX,
   searchTerms,
 } from "api/calendar-shared"
-import { domAnimation, LazyMotion, m, useReducedMotion } from "motion/react"
+import {
+  AnimatePresence,
+  domAnimation,
+  LazyMotion,
+  m,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react"
 import {
   Fragment,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -18,12 +37,28 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react"
 
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { useToday } from "@/components/calendar/use-calendar-nav"
+import { useTheme } from "@/components/theme-provider"
+import {
+  LABEL_WORD,
+  matchCommand,
+  type CommandMatch,
+} from "@/components/search/command-match"
+import type {
+  CommandAction,
+  CommandPage,
+} from "@/components/search/command-types"
+import {
+  suggestedCommands,
+  useCommands,
+  type PaletteCommand,
+} from "@/components/search/commands"
 import { Highlight } from "@/components/search/highlight"
 import { MOD } from "@/components/search/modifier"
 import { readRecents, recentToEvent } from "@/components/search/recent-events"
@@ -33,18 +68,30 @@ import {
   explainMatch,
   shortDay,
   type MatchWhy,
+  type Range,
 } from "@/lib/calendar/event-search"
 import { useEventSearch } from "@/lib/calendar/event-search-query"
 import { primaryMeetingLink } from "@/lib/calendar/links"
 import { useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
+import { SpaceLogo } from "@/components/spaces/space-logo"
+import { useMySpaces } from "@/lib/spaces/queries"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** The drawer curve (`--ease-drawer`), for Motion. */
 const EASE_DRAWER = [0.32, 0.72, 0, 1] as const
 
+/** `--ease-out-strong`, for the swap between the list and a sub-page. */
+const EASE_OUT = [0.23, 1, 0.32, 1] as const
+
 /** Shown only when the first answer is still missing after this long. */
 const SLOW_MS = 400
+
+/** Recent events shown before anything is typed. */
+const RECENTS_SHOWN = 4
+
+/** Commands per section while typing. */
+const COMMAND_CAP = 4
 
 type Hit = {
   event: CalendarEvent
@@ -54,7 +101,70 @@ type Hit = {
   upcoming: boolean
 }
 
-type Row = { kind: "hit"; hit: Hit } | { kind: "more" }
+type Option = {
+  kind: "option"
+  key: string
+  label: string
+  ranges: readonly Range[]
+  checked: boolean
+  icon?: Icon
+  space?: { name: string; logo: string | null }
+  action: CommandAction
+}
+
+/** `heading` is the quiet label printed before the row, when it starts a section. */
+type Row = (
+  | { kind: "hit"; hit: Hit }
+  | { kind: "more" }
+  | {
+      kind: "command"
+      command: PaletteCommand
+      ranges: readonly Range[]
+    }
+  | Option
+) & { heading?: string }
+
+const PAGE_META: Record<
+  CommandPage,
+  { chip: string; placeholder: string; label: string }
+> = {
+  theme: { chip: "Tema", placeholder: "Escolher tema", label: "Escolher tema" },
+  space: {
+    chip: "Espaço",
+    placeholder: "Buscar espaço",
+    label: "Buscar espaço",
+  },
+  "sign-out": { chip: "Sair", placeholder: "", label: "Sair da conta" },
+}
+
+const ROOT_PLACEHOLDER = "Pesquisar eventos e comandos"
+
+const THEMES = [
+  { id: "light", label: "Claro", icon: IconSun },
+  { id: "dark", label: "Escuro", icon: IconMoon },
+  { id: "system", label: "Sistema", icon: IconDeviceDesktop },
+] as const
+
+type Saved = { query: string; active: number }
+
+type PaneMotion = { dir: 1 | -1; reduced: boolean }
+
+const paneVariants = {
+  enter: ({ dir, reduced }: PaneMotion) => ({
+    opacity: 0,
+    x: reduced ? 0 : dir * 8,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+    transition: { duration: 0.16, ease: EASE_OUT },
+  },
+  exit: ({ dir, reduced }: PaneMotion) => ({
+    opacity: 0,
+    x: reduced ? 0 : -dir * 8,
+    transition: { duration: 0.16, ease: EASE_OUT },
+  }),
+}
 
 /** True once `active` has held for `delay` ms; false the moment it stops. */
 function useHeldFor(active: boolean, delay: number) {
@@ -70,6 +180,37 @@ function useHeldFor(active: boolean, delay: number) {
   return active && held
 }
 
+/**
+ * The visible area above the software keyboard. iOS Safari lays the page out
+ * under the keyboard (`interactive-widget` is ignored), so the sheet follows
+ * the visual viewport and the list never ends behind the keys.
+ */
+function useVisibleArea(enabled: boolean) {
+  const [area, setArea] = useState<{
+    top: number
+    height: number
+    keyboard: boolean
+  } | null>(null)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!enabled || !viewport) return undefined
+    const sync = () =>
+      setArea({
+        top: viewport.offsetTop,
+        height: viewport.height,
+        keyboard: window.innerHeight - viewport.height > 120,
+      })
+    sync()
+    viewport.addEventListener("resize", sync)
+    viewport.addEventListener("scroll", sync)
+    return () => {
+      viewport.removeEventListener("resize", sync)
+      viewport.removeEventListener("scroll", sync)
+    }
+  }, [enabled])
+  return enabled ? area : null
+}
+
 function join(hit: Hit | null) {
   const link = hit?.upcoming ? primaryMeetingLink(hit.event.links) : undefined
   if (link) window.open(link, "_blank", "noopener,noreferrer")
@@ -77,12 +218,27 @@ function join(hit: Hit | null) {
 
 /* ------------------------------------------------------------------ rows */
 
+/** The 20px column before every title, so dots and icons line up. */
+function Slot({ children }: { children: ReactNode }) {
+  return (
+    <span className="grid size-5 shrink-0 place-items-center">{children}</span>
+  )
+}
+
+function Trail({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex h-5 shrink-0 items-center gap-2 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">
+      {children}
+    </span>
+  )
+}
+
 function Dot({ calendar }: { calendar: Calendar }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "size-1.5 shrink-0 rounded-full",
+        "size-1.5 rounded-full",
         calendarColorStyle(calendar.color).dot
       )}
     />
@@ -99,6 +255,12 @@ function Why({ hit }: { hit: Hit }) {
     </span>
   )
 }
+
+const ACTIVE_ROW = "bg-foreground/[0.05] dark:bg-foreground/[0.08]"
+
+/** Every row: a finger gets press feedback, a double tap never zooms, a long press selects nothing. */
+const ROW_TOUCH =
+  "touch-manipulation select-none active:bg-foreground/[0.08] dark:active:bg-foreground/[0.12]"
 
 function ResultRow({
   id,
@@ -129,16 +291,19 @@ function ResultRow({
       onClick={onSelect}
       className={cn(
         "flex cursor-default gap-3 rounded-[8px] px-3",
+        ROW_TOUCH,
         phone
           ? "min-h-[52px] items-center py-2"
           : showWhy
             ? "items-start py-2"
             : "h-10 items-center",
-        active && "bg-foreground/[0.05] dark:bg-foreground/[0.08]"
+        active && ACTIVE_ROW
       )}
     >
       <span className="flex h-5 items-center">
-        <Dot calendar={hit.calendar} />
+        <Slot>
+          <Dot calendar={hit.calendar} />
+        </Slot>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm leading-5 text-foreground/85">
@@ -159,17 +324,115 @@ function ResultRow({
   )
 }
 
+/** Commands and sub-page options: the same row as an event, an icon for the dot. */
+function CommandRow({
+  id,
+  row,
+  active,
+  phone,
+  onPointerMove,
+  onSelect,
+}: {
+  id: string
+  row: Extract<Row, { kind: "command" | "option" }>
+  active: boolean
+  phone: boolean
+  onPointerMove: (event: ReactPointerEvent) => void
+  onSelect: () => void
+}) {
+  let lead: ReactNode
+  let label: string
+  let trail: ReactNode = null
+  if (row.kind === "command") {
+    const { command } = row
+    const CommandIcon = command.icon
+    lead = (
+      <CommandIcon
+        aria-hidden
+        className="size-4 text-muted-foreground"
+        stroke={1.75}
+      />
+    )
+    label = command.label
+    if (command.scope) trail = <Trail>{command.scope}</Trail>
+    else if (command.shortcut && !phone) {
+      trail = <Trail>{command.shortcut}</Trail>
+    } else if (command.action.type === "page") {
+      trail = (
+        <IconChevronRight
+          aria-hidden
+          className="-mr-0.5 size-4 shrink-0 text-muted-foreground/70"
+          stroke={1.75}
+        />
+      )
+    }
+  } else {
+    const OptionIcon = row.icon
+    lead = row.space ? (
+      <SpaceLogo name={row.space.name} logo={row.space.logo} size="xs" />
+    ) : OptionIcon ? (
+      <OptionIcon
+        aria-hidden
+        className="size-4 text-muted-foreground"
+        stroke={1.75}
+      />
+    ) : null
+    label = row.label
+    if (row.checked) {
+      trail = (
+        <IconCheck
+          aria-label="Atual"
+          className="-mr-0.5 size-4 shrink-0 text-foreground/70"
+          stroke={1.75}
+        />
+      )
+    }
+  }
+  return (
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      onPointerMove={onPointerMove}
+      onClick={onSelect}
+      className={cn(
+        "flex cursor-default items-center gap-3 rounded-[8px] px-3",
+        ROW_TOUCH,
+        phone ? "min-h-[52px] py-2" : "h-10",
+        active && ACTIVE_ROW
+      )}
+    >
+      <Slot>{lead}</Slot>
+      <span className="min-w-0 flex-1 truncate text-sm leading-5 text-foreground/85">
+        <Highlight text={label} ranges={row.ranges} />
+      </span>
+      {trail}
+    </div>
+  )
+}
+
+/** The exiting pane is inert: no pointer, no screen reader. */
+function Present({ children }: { children: ReactNode }) {
+  const present = useIsPresent()
+  return (
+    <div inert={!present} aria-hidden={!present || undefined}>
+      {children}
+    </div>
+  )
+}
+
 /* --------------------------------------------------------------- palette */
 
 export function SearchPalette({
   onClose,
   onSelect,
+  onCommand,
 }: {
   onClose: () => void
   onSelect: (event: CalendarEvent) => void
+  onCommand: (action: CommandAction) => void
 }) {
   const uid = useId()
-  const listId = `${uid}-list`
   const phone = useIsMobile()
   const today = useToday()
   // Fixed while open: a row does not flip to "past" under the pointer.
@@ -177,11 +440,19 @@ export function SearchPalette({
   const user = useSessionUser()
   const spaceId = useActiveSpaceId()
   const calendars = useCalendars()
-  const reduced = useReducedMotion()
+  const spaces = useMySpaces()
+  const commands = useCommands()
+  const { theme } = useTheme()
+  const reduced = useReducedMotion() ?? false
+  const visible = useVisibleArea(phone)
 
   const [query, setQuery] = useState("")
+  const [page, setPage] = useState<CommandPage | null>(null)
+  const [saved, setSaved] = useState<Saved | null>(null)
+  const [dir, setDir] = useState<1 | -1>(1)
   const [limit, setLimit] = useState(SEARCH_DEFAULT_LIMIT)
-  const [active, setActive] = useState(0)
+  // `null`: the default row (the checked option in a page, else the first).
+  const [active, setActive] = useState<number | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
@@ -196,8 +467,11 @@ export function SearchPalette({
     input.current?.focus()
   }, [])
 
-  const search = useEventSearch(query, limit)
+  const inRoot = page === null
+  const search = useEventSearch(inRoot ? query : "", limit)
   const trimmed = query.trim()
+  const pageKey = page ?? "root"
+  const listId = `${uid}-${pageKey}`
 
   const byId = useMemo(
     () =>
@@ -208,21 +482,24 @@ export function SearchPalette({
   )
 
   const hits = useMemo(() => {
+    if (!inRoot) return []
     if (trimmed === "") {
       // Recents of a calendar that is gone, or hidden now, are skipped.
-      return recents.flatMap((recent): Hit[] => {
-        const calendar = byId.get(recent.calendarId)
-        if (!calendar || calendar.hidden) return []
-        const event = recentToEvent(recent)
-        return [
-          {
-            event,
-            calendar,
-            why: { field: "title", titleRanges: [] },
-            upcoming: event.end.getTime() > now,
-          },
-        ]
-      })
+      return recents
+        .flatMap((recent): Hit[] => {
+          const calendar = byId.get(recent.calendarId)
+          if (!calendar || calendar.hidden) return []
+          const event = recentToEvent(recent)
+          return [
+            {
+              event,
+              calendar,
+              why: { field: "title", titleRanges: [] },
+              upcoming: event.end.getTime() > now,
+            },
+          ]
+        })
+        .slice(0, RECENTS_SHOWN)
     }
     const terms = searchTerms(search.q)
     return search.events.flatMap((event): Hit[] => {
@@ -237,19 +514,142 @@ export function SearchPalette({
         },
       ]
     })
-  }, [trimmed, recents, byId, search.events, search.q, now])
+  }, [inRoot, trimmed, recents, byId, search.events, search.q, now])
 
   const canShowAll =
-    trimmed !== "" && search.hasMore && limit < SEARCH_MAX_LIMIT
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = hits.map((hit) => ({ kind: "hit", hit }))
-    if (canShowAll) out.push({ kind: "more" })
-    return out
-  }, [hits, canShowAll])
-  /** Index of the first past result: the one quiet label goes before it. */
-  const pastAt = trimmed === "" ? -1 : hits.findIndex((hit) => !hit.upcoming)
+    inRoot && trimmed !== "" && search.hasMore && limit < SEARCH_MAX_LIMIT
 
-  const current = Math.min(active, Math.max(0, rows.length - 1))
+  const rows = useMemo<Row[]>(() => {
+    if (page === "theme") {
+      return THEMES.flatMap((option): Row[] => {
+        const match = trimmed ? matchCommand(trimmed, option.label) : EVERY
+        if (!match) return []
+        return [
+          {
+            kind: "option",
+            key: `theme-${option.id}`,
+            label: option.label,
+            ranges: match.ranges,
+            checked: theme === option.id,
+            icon: option.icon,
+            action: { type: "theme", theme: option.id },
+          },
+        ]
+      })
+    }
+    if (page === "space") {
+      const found = (spaces.data ?? []).flatMap((space, order) => {
+        const match = trimmed ? matchCommand(trimmed, space.name) : EVERY
+        return match ? [{ space, match, order }] : []
+      })
+      const scored = trimmed
+        ? found.toSorted(
+            (a, b) => b.match.score - a.match.score || a.order - b.order
+          )
+        : found
+      return scored.map(({ space, match }): Row => ({
+        kind: "option",
+        key: `space-${space.id}`,
+        label: space.name,
+        ranges: match.ranges,
+        checked: space.id === spaceId,
+        space: { name: space.name, logo: space.logo ?? null },
+        action: { type: "space", spaceId: space.id },
+      }))
+    }
+    if (page === "sign-out") {
+      return [
+        {
+          kind: "option",
+          key: "sign-out",
+          label: "Sair agora",
+          ranges: [],
+          checked: false,
+          icon: IconLogout,
+          action: { type: "sign-out" },
+          heading: "Você vai sair desta conta neste dispositivo.",
+        },
+      ]
+    }
+
+    const withHeading = (section: Row[], heading: string): Row[] =>
+      section.map((row, index) => (index === 0 ? { ...row, heading } : row))
+
+    if (trimmed === "") {
+      const recent: Row[] = hits.map((hit) => ({ kind: "hit", hit }))
+      const suggested: Row[] = suggestedCommands(commands).map((command) => ({
+        kind: "command",
+        command,
+        ranges: [],
+      }))
+      return [
+        ...withHeading(recent, "Recentes"),
+        ...withHeading(suggested, "Sugestões"),
+      ]
+    }
+
+    const matches = commands
+      .flatMap((command, order) => {
+        const match = matchCommand(trimmed, command.label, command.keywords)
+        return match ? [{ command, match, order }] : []
+      })
+      .toSorted((a, b) => b.match.score - a.match.score || a.order - b.order)
+    const blocks = (
+      [
+        ["actions", "Ações"],
+        ["settings", "Configurações"],
+      ] as const
+    ).flatMap(([group, heading]) => {
+      const found = matches
+        .filter(({ command }) => command.group === group)
+        .slice(0, COMMAND_CAP)
+      const first = found[0]
+      if (!first) return []
+      return [
+        {
+          best: first.match.score,
+          rows: withHeading(
+            found.map(({ command, match }): Row => ({
+              kind: "command",
+              command,
+              ranges: match.ranges,
+            })),
+            heading
+          ),
+        },
+      ]
+    })
+    // A block with a label word-start hit leads; the rest wait for the events.
+    const lead = blocks.filter((block) => block.best >= LABEL_WORD)
+    const trail = blocks.filter((block) => block.best < LABEL_WORD)
+    const hasCommands = blocks.length > 0
+    const pastAt = hits.findIndex((hit) => !hit.upcoming)
+    const events: Row[] = hits.map((hit, index) => {
+      const heading =
+        index === pastAt && (index > 0 || !hasCommands)
+          ? "Anteriores"
+          : index === 0 && hasCommands
+            ? "Eventos"
+            : undefined
+      return heading ? { kind: "hit", hit, heading } : { kind: "hit", hit }
+    })
+    if (canShowAll) events.push({ kind: "more" })
+    return [
+      ...lead.flatMap((block) => block.rows),
+      ...events,
+      ...trail.flatMap((block) => block.rows),
+    ]
+  }, [page, trimmed, theme, spaces.data, spaceId, commands, hits, canShowAll])
+
+  const defaultIndex = useMemo(() => {
+    if (trimmed !== "") return 0
+    const checked = rows.findIndex(
+      (row) => row.kind === "option" && row.checked
+    )
+    return checked === -1 ? 0 : checked
+  }, [rows, trimmed])
+
+  const current = Math.min(active ?? defaultIndex, Math.max(0, rows.length - 1))
   const currentRow = rows[current]
   const activeHit = currentRow?.kind === "hit" ? currentRow.hit : null
 
@@ -265,6 +665,26 @@ export function SearchPalette({
       ?.scrollIntoView({ block: "nearest" })
   }, [current, listId])
 
+  const enter = (next: CommandPage) => {
+    setSaved({ query, active: current })
+    setDir(1)
+    setPage(next)
+    setQuery("")
+    setLimit(SEARCH_DEFAULT_LIMIT)
+    setActive(null)
+    keyboardMove.current = true
+  }
+
+  const back = useCallback(() => {
+    setDir(-1)
+    setPage(null)
+    setQuery(saved?.query ?? "")
+    setLimit(SEARCH_DEFAULT_LIMIT)
+    setActive(saved?.active ?? null)
+    setSaved(null)
+    keyboardMove.current = true
+  }, [saved])
+
   const move = (next: number) => {
     if (rows.length === 0) return
     keyboardMove.current = true
@@ -274,7 +694,19 @@ export function SearchPalette({
   const activate = (row: Row | undefined) => {
     if (!row) return
     if (row.kind === "more") setLimit(SEARCH_MAX_LIMIT)
-    else onSelect(row.hit.event)
+    else if (row.kind === "hit") onSelect(row.hit.event)
+    else {
+      const action = row.kind === "command" ? row.command.action : row.action
+      if (action.type === "page") enter(action.page)
+      else onCommand(action)
+    }
+  }
+
+  const clearQuery = () => {
+    if (list.current) list.current.scrollTop = 0
+    setQuery("")
+    setLimit(SEARCH_DEFAULT_LIMIT)
+    setActive(null)
   }
 
   const onInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -292,6 +724,9 @@ export function SearchPalette({
       event.preventDefault()
       if (event.metaKey || event.ctrlKey) join(activeHit)
       else activate(currentRow)
+    } else if (event.key === "Backspace" && query === "" && page !== null) {
+      event.preventDefault()
+      back()
     }
   }
 
@@ -300,12 +735,11 @@ export function SearchPalette({
       if (event.nativeEvent.isComposing) return
       event.preventDefault()
       event.stopPropagation()
-      // The first Esc clears the text, the second closes.
-      if (query) {
-        setQuery("")
-        setLimit(SEARCH_DEFAULT_LIMIT)
-        setActive(0)
-      } else onClose()
+      // In a page Esc steps back; at the root the first Esc clears the text,
+      // the second closes.
+      if (page !== null) back()
+      else if (query) clearQuery()
+      else onClose()
       return
     }
     if (event.key !== "Tab" || !dialog.current) return
@@ -325,7 +759,9 @@ export function SearchPalette({
   }
 
   const hover = (index: number) => (event: ReactPointerEvent) => {
-    // Only real pointer travel counts; rows sliding under a still cursor do not.
+    // Only real pointer travel counts; rows sliding under a still cursor do
+    // not, and neither does a finger scrolling the list.
+    if (event.pointerType === "touch") return
     const previous = lastPointer.current
     lastPointer.current = { x: event.clientX, y: event.clientY }
     if (
@@ -334,28 +770,67 @@ export function SearchPalette({
     ) {
       return
     }
-    setActive((value) => (value === index ? value : index))
+    setActive((value) => ((value ?? current) === index ? value : index))
   }
 
-  const failed = trimmed !== "" && search.isError && hits.length === 0
+  const failed = inRoot && trimmed !== "" && search.isError && rows.length === 0
   // Hits are matched to their calendars: none can show before those load.
-  const empty =
-    trimmed !== "" && search.settled && calendars.isSuccess && hits.length === 0
-  const slow = useHeldFor(trimmed !== "" && search.loading, SLOW_MS)
+  const empty = inRoot
+    ? trimmed !== "" &&
+      search.settled &&
+      calendars.isSuccess &&
+      rows.length === 0
+    : rows.length === 0 && (page !== "space" || spaces.isSuccess)
+  const slow = useHeldFor(inRoot && trimmed !== "" && search.loading, SLOW_MS)
   const showTail =
+    inRoot &&
     trimmed !== "" &&
     search.hasMore &&
     limit >= SEARCH_MAX_LIMIT &&
     hits.length > 0
   const hasBody = rows.length > 0 || failed || empty || slow || showTail
 
+  const meta = page ? PAGE_META[page] : null
+  const placeholder = meta ? meta.placeholder : ROOT_PLACEHOLDER
+
   const inputRow = (
     <div className="flex h-14 shrink-0 items-center gap-3 px-4">
-      <IconSearch
-        aria-hidden
-        className="size-[18px] shrink-0 text-muted-foreground/70"
-        stroke={1.75}
-      />
+      {meta ? (
+        // Inside a sub-list the search glass becomes the way back: a phone
+        // has no Backspace-on-empty to reach for.
+        <button
+          type="button"
+          aria-label="Voltar"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            back()
+            input.current?.focus()
+          }}
+          className={cn(
+            "grid shrink-0 touch-manipulation place-items-center rounded-full text-muted-foreground/70 outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            phone ? "-mx-[13px] size-11" : "-m-[3px] size-6"
+          )}
+        >
+          <IconArrowLeft aria-hidden className="size-[18px]" stroke={1.75} />
+        </button>
+      ) : (
+        <IconSearch
+          aria-hidden
+          className="size-[18px] shrink-0 text-muted-foreground/70"
+          stroke={1.75}
+        />
+      )}
+      {meta && (
+        <m.span
+          key={page}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.16, ease: EASE_OUT }}
+          className="flex h-5 shrink-0 items-center rounded-[6px] bg-muted px-1.5 text-xs whitespace-nowrap text-muted-foreground select-none"
+        >
+          {meta.chip}
+        </m.span>
+      )}
       <input
         ref={input}
         type="text"
@@ -366,17 +841,20 @@ export function SearchPalette({
           rows.length > 0 ? `${listId}-opt-${current}` : undefined
         }
         aria-autocomplete="list"
-        aria-label="Pesquisar eventos"
+        aria-label={meta ? meta.label : ROOT_PLACEHOLDER}
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        enterKeyHint="search"
+        enterKeyHint={page === null ? "search" : "go"}
         maxLength={SEARCH_QUERY_MAX}
+        readOnly={page === "sign-out"}
         value={query}
-        placeholder="Pesquisar eventos"
+        placeholder={placeholder}
         onChange={(event) => {
+          // `current` may stay 0, so the scroll effect would not run.
+          if (list.current) list.current.scrollTop = 0
           setQuery(event.target.value)
-          setActive(0)
+          setActive(null)
           setLimit(SEARCH_DEFAULT_LIMIT)
           keyboardMove.current = true
         }}
@@ -388,12 +866,14 @@ export function SearchPalette({
           type="button"
           aria-label="Limpar pesquisa"
           onClick={() => {
-            setQuery("")
-            setLimit(SEARCH_DEFAULT_LIMIT)
-            setActive(0)
+            clearQuery()
             input.current?.focus()
           }}
-          className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "grid shrink-0 touch-manipulation place-items-center rounded-full text-muted-foreground/70 outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:text-foreground",
+            // 44px target on a phone; the negative margin keeps the row's rhythm.
+            phone ? "-mx-2.5 size-11" : "size-6"
+          )}
         >
           <IconX aria-hidden className="size-3.5" />
         </button>
@@ -402,7 +882,7 @@ export function SearchPalette({
         <button
           type="button"
           onClick={onClose}
-          className="h-9 shrink-0 rounded-md px-1 text-[15px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mr-2 h-11 shrink-0 touch-manipulation rounded-md px-2 text-[15px] whitespace-nowrap text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-60"
         >
           Cancelar
         </button>
@@ -410,108 +890,149 @@ export function SearchPalette({
     </div>
   )
 
+  const pane = (
+    <m.div
+      key={pageKey}
+      custom={{ dir, reduced }}
+      initial="enter"
+      animate="center"
+      exit="exit"
+      variants={paneVariants}
+    >
+      <Present>
+        <div
+          id={listId}
+          role="listbox"
+          aria-label="Resultados"
+          className={cn(rows.length === 0 && "hidden")}
+        >
+          {rows.map((row, index) => {
+            const id = `${listId}-opt-${index}`
+            const heading = row.heading && (
+              <div
+                role="presentation"
+                className={cn(
+                  "px-3 pb-1 text-xs text-muted-foreground/70",
+                  index > 0 ? "pt-3" : "pt-1.5"
+                )}
+              >
+                {row.heading}
+              </div>
+            )
+            if (row.kind === "more") {
+              return (
+                <div
+                  key="more"
+                  id={id}
+                  role="option"
+                  aria-selected={index === current}
+                  onPointerMove={hover(index)}
+                  onClick={() => setLimit(SEARCH_MAX_LIMIT)}
+                  className={cn(
+                    "flex cursor-default items-center rounded-[8px] px-3 text-[13px] text-muted-foreground",
+                    ROW_TOUCH,
+                    phone ? "min-h-[52px]" : "h-10",
+                    index === current && `${ACTIVE_ROW} text-foreground`
+                  )}
+                >
+                  Mostrar todos
+                </div>
+              )
+            }
+            if (row.kind === "hit") {
+              return (
+                <Fragment key={`hit-${row.hit.event.id}`}>
+                  {heading}
+                  <ResultRow
+                    id={id}
+                    hit={row.hit}
+                    active={index === current}
+                    today={today}
+                    phone={phone}
+                    onPointerMove={hover(index)}
+                    onSelect={() => onSelect(row.hit.event)}
+                  />
+                </Fragment>
+              )
+            }
+            return (
+              <Fragment key={row.kind === "command" ? row.command.id : row.key}>
+                {heading}
+                <CommandRow
+                  id={id}
+                  row={row}
+                  active={index === current}
+                  phone={phone}
+                  onPointerMove={hover(index)}
+                  onSelect={() => activate(row)}
+                />
+              </Fragment>
+            )
+          })}
+        </div>
+        {showTail && (
+          <p className="px-3 py-2 text-[13px] text-muted-foreground">
+            Refine a busca para ver mais
+          </p>
+        )}
+        {empty && inRoot && (
+          <div role="status" className="px-3 py-8 text-center">
+            <p className="truncate text-sm text-foreground/85">
+              Nada para “{trimmed}”
+            </p>
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              Busque por evento, ação ou configuração.
+            </p>
+          </div>
+        )}
+        {empty && !inRoot && (
+          <p
+            role="status"
+            className="px-3 py-8 text-center text-[13px] text-muted-foreground"
+          >
+            {trimmed !== ""
+              ? `Nada para “${trimmed}”`
+              : page === "space"
+                ? "Nenhum espaço"
+                : "Nenhum tema"}
+          </p>
+        )}
+        {failed && (
+          <p
+            role="status"
+            className="px-3 py-8 text-center text-[13px] text-muted-foreground"
+          >
+            Não foi possível pesquisar. Tente de novo.
+          </p>
+        )}
+        {slow && !failed && !empty && rows.length === 0 && (
+          <p
+            role="status"
+            className="px-3 py-8 text-center text-[13px] text-muted-foreground"
+          >
+            Pesquisando…
+          </p>
+        )}
+      </Present>
+    </m.div>
+  )
+
   const results = (
     <div
       ref={list}
       className={cn(
-        "min-h-0 overflow-y-auto overscroll-contain p-1.5",
+        "relative min-h-0 overflow-y-auto overscroll-contain p-1.5",
         phone ? "flex-1" : "max-h-[min(440px,60vh)]"
       )}
       onMouseDown={(event) => event.preventDefault()}
     >
-      <div
-        id={listId}
-        role="listbox"
-        aria-label="Resultados"
-        className={cn(rows.length === 0 && "hidden")}
+      <AnimatePresence
+        mode="popLayout"
+        initial={false}
+        custom={{ dir, reduced }}
       >
-        {trimmed === "" && rows.length > 0 && (
-          <div
-            role="presentation"
-            className="px-3 pt-1.5 pb-1 text-xs text-muted-foreground/70"
-          >
-            Recentes
-          </div>
-        )}
-        {rows.map((row, index) => {
-          const id = `${listId}-opt-${index}`
-          if (row.kind === "more") {
-            return (
-              <div
-                key="more"
-                id={id}
-                role="option"
-                aria-selected={index === current}
-                onPointerMove={hover(index)}
-                onClick={() => setLimit(SEARCH_MAX_LIMIT)}
-                className={cn(
-                  "flex cursor-default items-center rounded-[8px] px-3 text-[13px] text-muted-foreground",
-                  phone ? "min-h-[52px]" : "h-10",
-                  index === current &&
-                    "bg-foreground/[0.05] text-foreground dark:bg-foreground/[0.08]"
-                )}
-              >
-                Mostrar todos
-              </div>
-            )
-          }
-          return (
-            <Fragment key={row.hit.event.id}>
-              {index === pastAt && (
-                <div
-                  role="presentation"
-                  className={cn(
-                    "px-3 pb-1 text-xs text-muted-foreground/70",
-                    index > 0 ? "pt-3" : "pt-1.5"
-                  )}
-                >
-                  Anteriores
-                </div>
-              )}
-              <ResultRow
-                id={id}
-                hit={row.hit}
-                active={index === current}
-                today={today}
-                phone={phone}
-                onPointerMove={hover(index)}
-                onSelect={() => onSelect(row.hit.event)}
-              />
-            </Fragment>
-          )
-        })}
-      </div>
-      {showTail && (
-        <p className="px-3 py-2 text-[13px] text-muted-foreground">
-          Refine a busca para ver mais
-        </p>
-      )}
-      {empty && (
-        <div role="status" className="px-3 py-8 text-center">
-          <p className="truncate text-sm text-foreground/85">
-            Nada para “{trimmed}”
-          </p>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            Busque por título, descrição, link ou calendário.
-          </p>
-        </div>
-      )}
-      {failed && (
-        <p
-          role="status"
-          className="px-3 py-8 text-center text-[13px] text-muted-foreground"
-        >
-          Não foi possível pesquisar. Tente de novo.
-        </p>
-      )}
-      {slow && !failed && !empty && rows.length === 0 && (
-        <p
-          role="status"
-          className="px-3 py-8 text-center text-[13px] text-muted-foreground"
-        >
-          Pesquisando…
-        </p>
-      )}
+        {pane}
+      </AnimatePresence>
     </div>
   )
 
@@ -522,13 +1043,20 @@ export function SearchPalette({
           role="dialog"
           aria-modal="true"
           data-search-palette=""
-          aria-label="Pesquisar eventos"
+          aria-label="Pesquisar"
           ref={dialog}
           onKeyDown={onDialogKeyDown}
           initial={reduced ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: EASE_DRAWER }}
-          className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+          style={
+            visible ? { top: visible.top, height: visible.height } : undefined
+          }
+          className={cn(
+            "fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
+            // The keyboard already covers the home indicator.
+            visible?.keyboard ? "pb-0" : "pb-[env(safe-area-inset-bottom)]"
+          )}
         >
           <div className="border-b">{inputRow}</div>
           {results}
@@ -538,32 +1066,40 @@ export function SearchPalette({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/[0.06] dark:bg-black/45"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
+    <LazyMotion features={domAnimation} strict>
       <div
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        data-search-palette=""
-        aria-label="Pesquisar eventos"
-        onKeyDown={onDialogKeyDown}
-        className={cn(
-          "fixed top-[14vh] left-1/2 flex w-[min(600px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-[14px] bg-popover text-popover-foreground",
-          "shadow-[0_0_0_1px_oklch(0_0_0/0.07),0_2px_4px_oklch(0_0_0/0.03),0_16px_40px_-12px_oklch(0_0_0/0.18),0_40px_100px_-32px_oklch(0_0_0/0.22)]",
-          "dark:shadow-[0_0_0_1px_oklch(1_0_0/0.09),0_16px_40px_-12px_oklch(0_0_0/0.6),0_40px_100px_-32px_oklch(0_0_0/0.7)]"
-        )}
+        className="fixed inset-0 z-50 bg-black/[0.06] dark:bg-black/45"
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) onClose()
+        }}
       >
-        {inputRow}
-        {hasBody && (
-          <div className="flex min-h-0 border-t border-border/70">
-            <div className="flex min-w-0 flex-1 flex-col">{results}</div>
-          </div>
-        )}
+        <div
+          ref={dialog}
+          role="dialog"
+          aria-modal="true"
+          data-search-palette=""
+          aria-label="Pesquisar"
+          onKeyDown={onDialogKeyDown}
+          className={cn(
+            "fixed top-[14vh] left-1/2 flex w-[min(600px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-[14px] bg-popover text-popover-foreground",
+            "shadow-[0_0_0_1px_oklch(0_0_0/0.07),0_2px_4px_oklch(0_0_0/0.03),0_16px_40px_-12px_oklch(0_0_0/0.18),0_40px_100px_-32px_oklch(0_0_0/0.22)]",
+            "dark:shadow-[0_0_0_1px_oklch(1_0_0/0.09),0_16px_40px_-12px_oklch(0_0_0/0.6),0_40px_100px_-32px_oklch(0_0_0/0.7)]"
+          )}
+        >
+          {inputRow}
+          {hasBody && (
+            <div className="flex min-h-0 border-t border-border/70">
+              <div className="flex min-w-0 flex-1 flex-col">{results}</div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </LazyMotion>
   )
+}
+
+/** "Nothing typed" in a page: every option shows, none highlighted. */
+const EVERY: Pick<CommandMatch, "score" | "ranges"> = {
+  score: 0,
+  ranges: [],
 }

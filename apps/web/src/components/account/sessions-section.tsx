@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import {
   AnimatePresence,
   LazyMotion,
-  domAnimation,
+  domMax,
   m,
   useReducedMotion,
 } from "motion/react"
@@ -100,7 +100,7 @@ export function SessionsSection() {
             </Button>
           </div>
         ) : (
-          <LazyMotion features={domAnimation} strict>
+          <LazyMotion features={domMax} strict>
             <SessionList sessions={sessions.data} />
           </LazyMotion>
         )}

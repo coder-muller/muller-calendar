@@ -3,13 +3,20 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
-import { actorOf, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf,
+  type AuditSnapshotInput,
+} from "../audit/record"
 import type { AuditAction, AuditChange, AuditRef } from "../audit/shared"
 import {
   calendarPreferences,
   calendars,
   events,
   organizations,
+  roleCalendarAccess,
 } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { jsonBody } from "../http/validate"
@@ -24,6 +31,7 @@ import {
   type Viewer,
 } from "./access"
 import { insertDefaultCalendar } from "./db"
+import { eventColumns, type EventRow } from "./series-db"
 import {
   audienceOf,
   calendarColumns,
@@ -95,6 +103,7 @@ function recordCalendarAudit(
     organizationId: string
     calendar: CalendarRow
     extra?: { changes?: AuditChange[]; count?: number }
+    snapshot?: AuditSnapshotInput | null
   }
 ) {
   return recordAudit(tx, {
@@ -104,6 +113,7 @@ function recordCalendarAudit(
     target: { id: input.calendar.id, label: input.calendar.name },
     calendars: [input.calendar],
     details: { calendar: calendarRef(input.calendar), ...input.extra },
+    snapshot: input.snapshot,
   })
 }
 
@@ -180,6 +190,21 @@ async function lockSpace(
 }
 
 /**
+ * The most events one calendar deletion keeps in its audit snapshot: a
+ * calendar can hold far more, and the snapshot is a single row kept forever.
+ * Past it the snapshot says `truncated` and the real `eventCount`.
+ */
+const MAXIMUM_SNAPSHOT_EVENTS = 5000
+
+/** The events of a deleted calendar as the snapshot keeps them. */
+export function eventsSnapshot(rows: EventRow[], total: number) {
+  return {
+    events: rows.map((row) => snapshotOf(row)),
+    ...(total > rows.length && { truncated: true, eventCount: total }),
+  }
+}
+
+/**
  * Creates a calendar inside the caller's transaction: serializes creations in
  * the space (the caps cannot be overshot), enforces both caps and audits it.
  * The caller checks `canCreateCalendar` first and publishes after commit.
@@ -238,6 +263,7 @@ export async function createCalendarWithCaps(
     action: "calendar.create",
     organizationId,
     calendar: row,
+    snapshot: { after: snapshotOf(row) },
   })
   return { row, sharedCount: await countShared(tx, organizationId) }
 }
@@ -269,12 +295,17 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
     // A space always keeps one shared calendar; if the creation hook failed
     // (or this ran mid-deploy), repair it before answering. Counted across
     // the whole space: a restricted viewer may simply not see any of them.
-    let sharedCount = await countShared(db, organizationId)
+    let [sharedCount, rows] = await Promise.all([
+      countShared(db, organizationId),
+      selectRows(),
+    ])
     if (sharedCount === 0) {
       await ensureDefaultCalendar(organizationId, viewer.userId)
-      sharedCount = await countShared(db, organizationId)
+      ;[sharedCount, rows] = await Promise.all([
+        countShared(db, organizationId),
+        selectRows(),
+      ])
     }
-    const rows = await selectRows()
 
     const shared = rows.filter(
       (row) => row.visibility === "space" && row.kind === "standard"
@@ -364,6 +395,7 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           organizationId,
           calendar: updated,
           extra: { changes },
+          snapshot: snapshotDelta(before, updated),
         })
       }
       return updated
@@ -497,17 +529,41 @@ export const calendarsRoutes = new Hono<SpaceEnv>()
           )
         }
       }
-      // Counted before the cascade takes the events away.
-      const [removed] = await tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(events)
-        .where(eq(events.calendarId, calendar.id))
+      // Read before the cascade takes them away: the events (overrides of a
+      // series included) and what each restricted role reached here.
+      const [removed, [removedCount]] = await Promise.all([
+        tx
+          .select(eventColumns)
+          .from(events)
+          .where(eq(events.calendarId, calendar.id))
+          .orderBy(asc(events.startsAt), asc(events.id))
+          .limit(MAXIMUM_SNAPSHOT_EVENTS),
+        tx
+          .select({ count: sql<number>`count(*)::int` })
+          .from(events)
+          .where(eq(events.calendarId, calendar.id)),
+      ])
+      const eventCount = removedCount?.count ?? removed.length
+      const access = await tx
+        .select({
+          roleId: roleCalendarAccess.roleId,
+          level: roleCalendarAccess.level,
+        })
+        .from(roleCalendarAccess)
+        .where(eq(roleCalendarAccess.calendarId, calendar.id))
       await tx.delete(calendars).where(eq(calendars.id, calendar.id))
       await recordCalendarAudit(tx, c, {
         action: "calendar.delete",
         organizationId,
         calendar,
-        extra: { count: removed?.count ?? 0 },
+        extra: { count: eventCount },
+        snapshot: {
+          before: {
+            ...snapshotOf(calendar),
+            ...(access.length > 0 && { access }),
+            ...eventsSnapshot(removed, eventCount),
+          },
+        },
       })
       return calendar
     })

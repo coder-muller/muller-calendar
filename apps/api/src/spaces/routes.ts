@@ -13,6 +13,7 @@ import { importRoutes } from "../calendar/import/routes"
 import { getDb } from "../db"
 import { organizations } from "../db/schema"
 import { ApiError } from "../http/errors"
+import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession } from "../http/session"
 import { realtimeRoutes } from "../realtime/routes"
 import { publishFromRequest, publishRevoke } from "../realtime/publish"
@@ -20,6 +21,7 @@ import { jsonBody } from "../http/validate"
 import { requireOwner, requireSpace, type SpaceEnv } from "./context"
 import { findOldestSpaceId } from "./db"
 import { appearanceRoutes } from "./appearance-routes"
+import { logoRoutes } from "./logo-routes"
 import { invitationsRoutes } from "./invitations-routes"
 import { membersRoutes } from "./members-routes"
 import { deleteSpaceAsOwner, leaveSpace, transferOwnership } from "./ownership"
@@ -107,6 +109,8 @@ export const spacesRoutes = new Hono<SpaceEnv>()
     await db.transaction((tx) =>
       deleteSpaceAsOwner(tx, space.organizationId, c.var.user.id)
     )
+
+    await deleteOwnedImages({ spaceIds: [space.organizationId] })
 
     // Everyone in the space, the owner included, loses it.
     void publishRevoke({ spaceId: space.organizationId })
@@ -207,5 +211,6 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/events", eventsRoutes)
   .route("/holidays", holidaysRoutes)
   .route("/appearance", appearanceRoutes)
+  .route("/logo", logoRoutes)
   .route("/audit", auditRoutes)
   .route("/imports", importRoutes)

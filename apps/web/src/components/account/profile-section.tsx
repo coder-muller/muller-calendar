@@ -1,21 +1,17 @@
 import { useState } from "react"
-import { IconTrash } from "@tabler/icons-react"
-
-import { Button } from "@workspace/ui/components/button"
 
 import { ChangeEmailDialog } from "@/components/account/change-email-dialog"
 import { nameFormSchema } from "@/components/account/schemas"
-import { ImageAddress } from "@/components/settings/image-address"
+import { ImageField } from "@/components/images/image-field"
 import {
   EditableValue,
   InlineTextField,
 } from "@/components/settings/inline-text-field"
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-rows"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { useUpdateImage, useUpdateName } from "@/lib/account/mutations"
+import { usePhotoOps, useUpdateName } from "@/lib/account/mutations"
 import { apiErrorMessage } from "@/lib/api"
 import { useSessionUser } from "@/lib/auth/use-session-user"
-import { toast } from "@/lib/toast"
 
 /** The name rule of the account forms, as a single-value schema. */
 const nameSchema = nameFormSchema.shape.name
@@ -40,45 +36,7 @@ function ProfileBody({
 }) {
   const [emailOpen, setEmailOpen] = useState(false)
   const update = useUpdateName()
-  const updateImage = useUpdateImage()
-
-  async function saveImage(image: string | null) {
-    try {
-      await updateImage.mutateAsync({ image })
-    } catch (failure) {
-      throw new Error(
-        apiErrorMessage(
-          failure,
-          "Não foi possível salvar a foto. Tente novamente."
-        ),
-        { cause: failure }
-      )
-    }
-  }
-
-  async function removeImage() {
-    const previous = user.image ?? null
-    try {
-      await saveImage(null)
-      toast.success("Foto removida", {
-        action: {
-          label: "Desfazer",
-          onClick: () =>
-            void saveImage(previous).catch((undo: unknown) =>
-              toast.error(
-                undo instanceof Error
-                  ? undo.message
-                  : "Não foi possível salvar."
-              )
-            ),
-        },
-      })
-    } catch (failure) {
-      toast.error(
-        failure instanceof Error ? failure.message : "Não foi possível salvar."
-      )
-    }
-  }
+  const photoOps = usePhotoOps()
 
   return (
     <SettingsGroup heading="Perfil">
@@ -97,33 +55,13 @@ function ProfileBody({
           </div>
         </div>
       </SettingsRow>
-      <SettingsRow
-        inline
-        label="Foto"
-        description="Aparece no seu menu e para as pessoas dos seus espaços."
-      >
-        {user.image ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Remover foto"
-            disabled={updateImage.isPending}
-            onClick={() => void removeImage()}
-            className="rounded-lg text-muted-foreground hover:text-foreground max-sm:size-11"
-          >
-            <IconTrash aria-hidden className="size-4" />
-          </Button>
-        ) : null}
-        <ImageAddress
-          value={user.image ?? ""}
-          onSave={(next) => saveImage(next === "" ? null : next)}
-          triggerLabel="Usar o endereço de uma foto"
-          saveLabel="Salvar endereço da foto"
-          inputId="profile-image-url"
-        />
-        <MemberAvatar name={user.name} image={user.image} size="lg" />
-      </SettingsRow>
+      <ImageField
+        kind="user"
+        name={user.name}
+        value={user.image ?? null}
+        ops={photoOps}
+        className="px-4 py-4 sm:px-5"
+      />
       <SettingsRow
         label="Nome"
         description="Como você aparece para as pessoas dos seus espaços."

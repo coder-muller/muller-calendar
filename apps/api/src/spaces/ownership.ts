@@ -1,7 +1,7 @@
 import { and, eq, or } from "drizzle-orm"
 
 import { deletePrivateCalendars } from "../calendar/db"
-import { recordAudit } from "../audit/record"
+import { recordAudit, snapshotOf } from "../audit/record"
 import { members, organizationRoles, organizations, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { findOldestSpaceId, repairActiveSpace, type Executor } from "./db"
@@ -31,7 +31,12 @@ export async function transferOwnership(
   const { organizationId, currentUserId, actor, targetMemberId, after } = input
 
   const locked = await tx
-    .select({ id: members.id, userId: members.userId, role: members.role })
+    .select({
+      id: members.id,
+      userId: members.userId,
+      role: members.role,
+      createdAt: members.createdAt,
+    })
     .from(members)
     .where(
       and(
@@ -115,6 +120,23 @@ export async function transferOwnership(
       after.type === "keep"
         ? { role: roleRefOf(after.role, roles) }
         : { note: "left" },
+    // The two roles that changed hands; a member who left is `removed`.
+    snapshot: {
+      before: {
+        members: [
+          { id: current.id, userId: current.userId, role: current.role },
+          { id: target.id, userId: target.userId, role: target.role },
+        ],
+      },
+      after: {
+        members: [
+          after.type === "keep"
+            ? { id: current.id, userId: current.userId, role: after.role }
+            : { id: current.id, userId: current.userId, removed: true },
+          { id: target.id, userId: target.userId, role: OWNER_ROLE },
+        ],
+      },
+    },
   })
   if (after.type === "leave") {
     await recordAudit(tx, {
@@ -122,6 +144,7 @@ export async function transferOwnership(
       actor,
       action: "member.leave",
       details: { role: roleRefOf(current.role, roles) },
+      snapshot: { before: snapshotOf(current) },
     })
   }
 }
@@ -133,7 +156,12 @@ async function lockMembership(
   userId: string
 ) {
   const [row] = await tx
-    .select({ id: members.id, role: members.role })
+    .select({
+      id: members.id,
+      userId: members.userId,
+      role: members.role,
+      createdAt: members.createdAt,
+    })
     .from(members)
     .where(
       and(
@@ -194,6 +222,7 @@ export async function leaveSpace(
     details: {
       role: roleRefOf(membership.role, await loadRoles(tx, organizationId)),
     },
+    snapshot: { before: snapshotOf(membership) },
   })
   return findOldestSpaceId(tx, userId)
 }

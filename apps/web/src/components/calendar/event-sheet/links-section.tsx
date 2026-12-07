@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { IconLink, IconPlus, IconVideo, IconX } from "@tabler/icons-react"
 import { MAXIMUM_EVENT_LINKS } from "api/calendar-shared"
 
@@ -9,9 +9,32 @@ import { cn } from "@workspace/ui/lib/utils"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { parseLink } from "@/components/calendar/event-sheet/link-input"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
-import { describeLink } from "@/lib/calendar/links"
+import { describeLink, isHttpUrl } from "@/lib/calendar/links"
 
 /** A saved link: what it is (Meet, Zoom, a host) and a way to remove it. */
+/** An anchor for http(s) links only; anything else stored is inert text. */
+function LinkBody({
+  url,
+  className,
+  children,
+}: {
+  url: string
+  className: string
+  children: ReactNode
+}) {
+  if (!isHttpUrl(url)) return <span className={className}>{children}</span>
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={className}
+    >
+      {children}
+    </a>
+  )
+}
+
 function LinkItem({ url, onRemove }: { url: string; onRemove: () => void }) {
   const link = describeLink(url)
   const isCall = link.kind !== "link"
@@ -25,10 +48,8 @@ function LinkItem({ url, onRemove }: { url: string; onRemove: () => void }) {
       >
         <Icon className="size-4" />
       </span>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
+      <LinkBody
+        url={url}
         className="min-w-0 flex-1 rounded-sm text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <span className="block truncate font-medium">{link.label}</span>
@@ -37,7 +58,7 @@ function LinkItem({ url, onRemove }: { url: string; onRemove: () => void }) {
             {link.host}
           </span>
         ) : null}
-      </a>
+      </LinkBody>
       <Button
         type="button"
         variant="ghost"

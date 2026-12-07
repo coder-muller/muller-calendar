@@ -153,6 +153,14 @@ export type WireAuditEntry = {
   actor: { id: string | null; name: string; image: string | null } | null
   target: { id: string; label: string } | null
   details: AuditDetails
+  /** Whether a data snapshot (`AuditSnapshot`) exists for the entry. */
+  hasData: boolean
+}
+
+/** The JSON data an entry kept: a full record, or only the changed fields. */
+export type AuditSnapshot = {
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
 }
 
 export type AuditPage = {

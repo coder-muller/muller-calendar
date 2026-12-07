@@ -3,6 +3,7 @@ import { join, resolve } from "node:path"
 
 import { getEnv } from "./env"
 import { startRealtimeListener } from "./realtime/listener"
+import { r2Origin } from "./images/r2"
 import { createServer } from "./server"
 
 // Fail at boot, not on the first sign-up, when the environment is wrong
@@ -28,5 +29,8 @@ startRealtimeListener()
 
 export default {
   port,
-  fetch: createServer({ webDist }).fetch,
+  fetch: createServer({
+    webDist,
+    uploadOrigin: r2Origin(env.R2_ACCOUNT_ID),
+  }).fetch,
 }

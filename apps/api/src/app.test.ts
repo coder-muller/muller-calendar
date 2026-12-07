@@ -9,10 +9,9 @@ describe("api", () => {
     expect(await res.json()).toEqual({ status: "ok" })
   })
 
-  test("GET /api/hello", async () => {
+  test("GET /api/hello is gone", async () => {
     const res = await app.request("/api/hello")
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ message: "Hello World" })
+    expect(res.status).toBe(404)
   })
 })
 
@@ -24,6 +23,10 @@ describe("session required", () => {
     process.env.BETTER_AUTH_SECRET ??=
       "test-secret-with-at-least-32-characters!!"
     process.env.BETTER_AUTH_URL ??= "http://localhost:5173"
+    process.env.R2_ACCOUNT_ID ??= "test-account"
+    process.env.R2_ACCESS_KEY_ID ??= "test-key"
+    process.env.R2_SECRET_ACCESS_KEY ??= "test-secret"
+    process.env.R2_BUCKET ??= "test-bucket"
   })
 
   const routes: [string, string][] = [
@@ -43,6 +46,16 @@ describe("session required", () => {
     ["POST", "/api/account/confirmation-code"],
     ["GET", "/api/account/owned-spaces"],
     ["DELETE", "/api/account"],
+    ["POST", "/api/account/photo/upload-url"],
+    ["PUT", "/api/account/photo"],
+    ["DELETE", "/api/account/photo"],
+    ["POST", "/api/spaces/logo/upload-url"],
+    ["PUT", "/api/spaces/logo"],
+    ["DELETE", "/api/spaces/logo"],
+    [
+      "GET",
+      "/api/images/users/u1/avatar/2b1f0c52-4b0e-4d6a-8f55-0d8a7b1c9e11.webp",
+    ],
   ]
 
   test.each(routes)(
@@ -60,6 +73,19 @@ describe("session required", () => {
       })
     }
   )
+
+  test.each([
+    ["GET", "/api/me"],
+    ["GET", "/api/account/owned-spaces"],
+    ["DELETE", "/api/account"],
+    ["GET", "/api/spaces/members"],
+    ["GET", "/api/spaces/realtime"],
+    ["GET", "/api/admin/users"],
+  ])("%s %s is never cached, errors included", async (method, path) => {
+    const res = await app.request(path, { method })
+    expect(res.status).toBe(401)
+    expect(res.headers.get("Cache-Control")).toBe("no-store")
+  })
 })
 
 describe("auth mount", () => {

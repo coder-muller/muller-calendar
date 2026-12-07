@@ -138,6 +138,5 @@ describe("space fields", () => {
     expect(() => validateSpaceFields({ name: "Casa" })).not.toThrow()
     expect(() => validateSpaceFields({ name: "   " })).toThrow()
     expect(() => validateSpaceFields({ name: "x".repeat(61) })).toThrow()
-    expect(() => validateSpaceFields({ logo: "ftp://x" })).toThrow()
   })
 })

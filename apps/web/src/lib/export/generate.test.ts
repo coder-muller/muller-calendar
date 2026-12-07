@@ -60,7 +60,7 @@ describe("generateExportFile", () => {
     await expect(generateExportFile(doc)).rejects.toThrow()
     expect(FakeWorker.all[0].terminated).toBe(true)
 
-    // ...and the next export uses a fresh worker, not the main thread.
+    // ...and the next export uses a fresh worker, a new worker.
     FakeWorker.onPost = (worker, { id }) => {
       queueMicrotask(() => answer(worker, id))
     }
@@ -68,21 +68,16 @@ describe("generateExportFile", () => {
     expect(FakeWorker.all).toHaveLength(2)
   })
 
-  test("a worker that fails before answering falls back to the main thread, and abort still rejects", async () => {
+  test("a worker that fails before answering rejects with the user-facing error, and abort still rejects", async () => {
     FakeWorker.all = []
     FakeWorker.onPost = (worker) => {
       queueMicrotask(() => worker.emit("error"))
     }
-    // The first worker answered in the previous test, so break it by hand
-    // until the pool holds one that never answered.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      // oxlint-disable-next-line no-await-in-loop
-      await generateExportFile(doc).catch(() => {})
-    }
-    const file = await generateExportFile(doc)
-    expect(file.size).toBeGreaterThan(0)
+    await expect(generateExportFile(doc)).rejects.toThrow(
+      "Falha ao gerar o arquivo."
+    )
 
-    // On the main thread now: an abort rejects without waiting for the render.
+    FakeWorker.onPost = () => {}
     const controller = new AbortController()
     const pending = generateExportFile(doc, { signal: controller.signal })
     controller.abort()

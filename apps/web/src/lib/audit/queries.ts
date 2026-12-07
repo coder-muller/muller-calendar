@@ -1,5 +1,9 @@
-import type { AuditPage } from "api/audit-shared"
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query"
+import type { AuditPage, AuditSnapshot } from "api/audit-shared"
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query"
 
 import { api, unwrap } from "@/lib/api"
 import type { AuditSearch } from "@/lib/audit/search"
@@ -39,5 +43,27 @@ export function useAuditLog(filters: AuditSearch) {
     placeholderData: keepPreviousData,
     staleTime: 0,
     enabled: spaceId !== null,
+  })
+}
+
+/**
+ * The data snapshot of one audit entry. Lazy (`enabled` is the caller's
+ * "opened" flag) and cached for good: a snapshot never changes once written.
+ */
+export function useAuditSnapshot(entryId: string, enabled: boolean) {
+  const spaceId = useActiveSpaceId()
+
+  return useQuery({
+    queryKey: queryKeys.auditSnapshot(spaceId, entryId),
+    queryFn: ({ signal }): Promise<AuditSnapshot> =>
+      unwrap(
+        api.api.spaces.audit[":entryId"].snapshot.$get(
+          { param: { entryId } },
+          spaceRequest(spaceId, signal)
+        )
+      ),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    enabled: enabled && spaceId !== null,
   })
 }

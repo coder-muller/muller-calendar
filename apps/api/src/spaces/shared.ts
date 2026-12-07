@@ -77,8 +77,8 @@ export type DefaultRoleDefinition = {
 }
 
 /**
- * The roles every space starts with, editable afterwards. Their keys stay
- * `admin` and `member` so memberships keep pointing at them.
+ * The roles every space starts with. Afterwards they are ordinary roles:
+ * renamed, edited or deleted like any other.
  */
 export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
   {
@@ -100,10 +100,6 @@ export const DEFAULT_ROLES: readonly DefaultRoleDefinition[] = [
     permissions: {},
   },
 ]
-
-export const DEFAULT_ROLE_KEYS: readonly string[] = DEFAULT_ROLES.map(
-  (role) => role.key
-)
 
 /** The role an invitation gets when none is picked. */
 export const DEFAULT_MEMBER_ROLE = "member"
@@ -294,6 +290,9 @@ const SPACE_LOGO_BASE =
 export function spaceLogoUrl(seed: string): string {
   return `${SPACE_LOGO_BASE}&seed=${encodeURIComponent(seed)}`
 }
+
+/** What `randomLogoSeed` produces; the only seeds the server accepts. */
+export const SPACE_LOGO_SEED_PATTERN = /^[0-9a-z]{8}$/
 
 /** A short random seed, like DiceBear's own examples (e.g. "fulvs24d"). */
 export function randomLogoSeed(): string {

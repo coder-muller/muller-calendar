@@ -32,11 +32,21 @@ export function AccountPage() {
             : "Seu perfil, segurança e sessões."
         }
       />
-      <ProfileSection />
-      <PasswordSection />
-      <PasskeysSection />
-      <SessionsSection />
-      <DangerSection />
+      <div id="perfil" className="scroll-mt-24 empty:hidden">
+        <ProfileSection />
+      </div>
+      <div id="senha" className="scroll-mt-24 empty:hidden">
+        <PasswordSection />
+      </div>
+      <div id="passkeys" className="scroll-mt-24 empty:hidden">
+        <PasskeysSection />
+      </div>
+      <div id="sessoes" className="scroll-mt-24 empty:hidden">
+        <SessionsSection />
+      </div>
+      <div id="excluir-conta" className="scroll-mt-24 empty:hidden">
+        <DangerSection />
+      </div>
     </PageContainer>
   )
 }

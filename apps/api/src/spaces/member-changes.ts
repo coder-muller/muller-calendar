@@ -2,7 +2,12 @@ import { and, eq, inArray } from "drizzle-orm"
 
 import { deletePrivateCalendars } from "../calendar/db"
 import { assertCanGrantCalendarAccess } from "../calendar/role-access"
-import { actorOf, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf,
+} from "../audit/record"
 import { members, organizationRoles, users } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { assertCanGrant, requirePermission, type SpaceContext } from "./context"
@@ -31,6 +36,7 @@ async function lockCallerAndTarget(
       id: members.id,
       userId: members.userId,
       role: members.role,
+      createdAt: members.createdAt,
     })
     .from(members)
     .where(
@@ -59,10 +65,17 @@ async function lockCallerAndTarget(
     ),
   }
   const [person] = await tx
-    .select({ name: users.name })
+    .select({ name: users.name, email: users.email })
     .from(users)
     .where(eq(users.id, target.userId))
-  return { caller, target, targetName: person?.name ?? "", roles, fresh }
+  return {
+    caller,
+    target,
+    targetName: person?.name ?? "",
+    targetEmail: person?.email ?? "",
+    roles,
+    fresh,
+  }
 }
 
 export async function changeMemberRole(
@@ -137,6 +150,7 @@ export async function changeMemberRole(
         },
       ],
     },
+    snapshot: snapshotDelta({ role: target.role }, { role }),
   })
 }
 
@@ -146,11 +160,8 @@ export async function removeMember(
   actor: AuditActor,
   targetMemberId: string
 ) {
-  const { target, targetName, roles, fresh } = await lockCallerAndTarget(
-    tx,
-    space,
-    targetMemberId
-  )
+  const { target, targetName, targetEmail, roles, fresh } =
+    await lockCallerAndTarget(tx, space, targetMemberId)
   requirePermission(fresh, { member: ["delete"] })
 
   if (hasOwnerRole(target.role)) {
@@ -183,6 +194,16 @@ export async function removeMember(
     action: "member.remove",
     target: { id: target.userId, label: targetName },
     details: { role: roleRefOf(target.role, roles) },
+    // Enough to invite the person again with the same role.
+    snapshot: {
+      before: snapshotOf({
+        id: target.id,
+        userId: target.userId,
+        role: target.role,
+        createdAt: target.createdAt,
+        user: { name: targetName, email: targetEmail },
+      }),
+    },
   })
   return { userId: target.userId }
 }

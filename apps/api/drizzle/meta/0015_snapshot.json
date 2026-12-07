@@ -1,5 +1,5 @@
 {
-  "id": "e20012f6-b4ae-4d7d-89fe-2467ee2c19c7",
+  "id": "aa05d99c-f727-41ff-a354-b4c0a5f3fc89",
   "prevId": "b875045a-64c2-4229-9f72-90d2106187ac",
   "version": "7",
   "dialect": "postgresql",
@@ -553,6 +553,12 @@
         },
         "metadata": {
           "name": "metadata",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_role_label": {
+          "name": "owner_role_label",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1570,12 +1576,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "import_key": {
-          "name": "import_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp",
@@ -1673,28 +1673,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "events_calendarId_importKey_uidx": {
-          "name": "events_calendarId_importKey_uidx",
-          "columns": [
-            {
-              "expression": "calendar_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "import_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"events\".\"import_key\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}

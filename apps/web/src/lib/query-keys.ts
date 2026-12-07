@@ -53,6 +53,14 @@ export const queryKeys = {
   /** The audit log under one set of filters (an infinite list of pages). */
   auditLog: (spaceId: string | null, filters: AuditSearch) =>
     ["space", spaceId, "audit", filters] as const,
+  /** The data snapshot of one audit entry (immutable once written). */
+  auditSnapshot: (spaceId: string | null, entryId: string) =>
+    ["space", spaceId, "audit", "snapshot", entryId] as const,
+
+  /** Prefix of every cached page of the platform's accounts (/admin). */
+  adminUsers: ["admin", "users"] as const,
+  /** The accounts matching one search (an infinite list of pages). */
+  adminUserSearch: (q: string) => ["admin", "users", q] as const,
 
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,

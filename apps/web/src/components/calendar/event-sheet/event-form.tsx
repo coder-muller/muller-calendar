@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconAlignLeft } from "@tabler/icons-react"
 import {
@@ -59,6 +59,7 @@ import type {
   SeriesScope,
   VisibleEvent,
 } from "@/lib/calendar/types"
+import { outlastsItsRepeat } from "@/lib/calendar/repeat-length"
 import { toast } from "@/lib/toast"
 
 const MS_PER_DAY = 86_400_000
@@ -66,52 +67,63 @@ const MS_PER_DAY = 86_400_000
 /** One sheet exists at a time; the container focuses the title by this id. */
 export const EVENT_TITLE_ID = "event-sheet-title"
 
-const schema = z
-  .object({
-    calendarId: z.string().min(1, "Escolha um calendário."),
-    title: z
-      .string()
-      .trim()
-      .min(1, "Dê um título ao evento.")
-      .max(EVENT_TITLE_MAX, `Use até ${EVENT_TITLE_MAX} caracteres no título.`),
-    description: z
-      .string()
-      .max(EVENT_DESCRIPTION_MAX, "A descrição está longa demais."),
-    allDay: z.boolean(),
-    start: z.date(),
-    end: z.date(),
-    links: z.array(z.string()).max(MAXIMUM_EVENT_LINKS),
-    recurrence: z.custom<RecurrenceRule | null>(
-      (value) =>
-        value === null || recurrenceRuleSchema.safeParse(value).success,
-      "Confira a repetição do evento."
-    ),
-  })
-  .refine((value) => value.end.getTime() > value.start.getTime(), {
-    message: "O fim precisa ser depois do início.",
-    path: ["end"],
-  })
-  .refine(
-    (value) =>
-      value.recurrence?.ends.kind !== "until" ||
-      value.recurrence.ends.date >= toDateKey(value.start),
-    {
-      message: "A repetição não pode terminar antes do evento.",
-      path: ["recurrence"],
-    }
-  )
-  .refine(
-    (value) =>
-      value.end.getTime() - value.start.getTime() <=
-      MAXIMUM_EVENT_DAYS * MS_PER_DAY,
-    {
-      message: `O evento pode durar no máximo ${MAXIMUM_EVENT_DAYS} dias.`,
+function buildSchema(initial: Parameters<typeof outlastsItsRepeat>[1]) {
+  return z
+    .object({
+      calendarId: z.string().min(1, "Escolha um calendário."),
+      title: z
+        .string()
+        .trim()
+        .min(1, "Dê um título ao evento.")
+        .max(
+          EVENT_TITLE_MAX,
+          `Use até ${EVENT_TITLE_MAX} caracteres no título.`
+        ),
+      description: z
+        .string()
+        .max(EVENT_DESCRIPTION_MAX, "A descrição está longa demais."),
+      allDay: z.boolean(),
+      start: z.date(),
+      end: z.date(),
+      links: z.array(z.string()).max(MAXIMUM_EVENT_LINKS),
+      recurrence: z.custom<RecurrenceRule | null>(
+        (value) =>
+          value === null || recurrenceRuleSchema.safeParse(value).success,
+        "Confira a repetição do evento."
+      ),
+    })
+    .refine((value) => value.end.getTime() > value.start.getTime(), {
+      message: "O fim precisa ser depois do início.",
       path: ["end"],
-    }
-  )
+    })
+    .refine(
+      (value) =>
+        value.recurrence?.ends.kind !== "until" ||
+        value.recurrence.ends.date >= toDateKey(value.start),
+      {
+        message: "A repetição não pode terminar antes do evento.",
+        path: ["recurrence"],
+      }
+    )
+    .refine(
+      (value) =>
+        value.end.getTime() - value.start.getTime() <=
+        MAXIMUM_EVENT_DAYS * MS_PER_DAY,
+      {
+        message: `O evento pode durar no máximo ${MAXIMUM_EVENT_DAYS} dias.`,
+        path: ["end"],
+      }
+    )
+    .refine((value) => !outlastsItsRepeat(value, initial), {
+      message:
+        "A duração do evento precisa ser menor que o intervalo de repetição.",
+      path: ["end"],
+    })
+}
 
-type Input = z.input<typeof schema>
-type Output = z.output<typeof schema>
+type Schema = ReturnType<typeof buildSchema>
+type Input = z.input<Schema>
+type Output = z.output<Schema>
 
 /** What the form starts from; the container builds it for create and edit. */
 export type FormInitial = {
@@ -181,6 +193,20 @@ export function EventForm({
   const askScope = useAskScope()
   const isCreate = mode === "create"
 
+  // Editing keeps what it started from: an old series that already repeats
+  // faster than it lasts can still be retitled.
+  const [schema] = useState(() =>
+    buildSchema(
+      isCreate
+        ? null
+        : {
+            start: initial.schedule.start,
+            end: initial.schedule.end,
+            allDay: initial.schedule.allDay,
+            recurrence: initial.recurrence,
+          }
+    )
+  )
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(schema),
     defaultValues: {

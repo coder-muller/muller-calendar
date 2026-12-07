@@ -1,4 +1,4 @@
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion, domMax } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -53,7 +53,7 @@ export function SpaceSettingsPage() {
       (current.me.permissions.organization?.includes("update") ?? false))
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <PageContainer>
         <PageHeader
           title="Geral"
@@ -67,10 +67,12 @@ export function SpaceSettingsPage() {
         {current ? (
           <div className="grid gap-10">
             <GeneralSection space={current.space} canEdit={canEdit} />
-            <AppearanceSection
-              palette={current.space.eventPalette}
-              canEdit={canEdit}
-            />
+            <div id="aparencia" className="scroll-mt-24">
+              <AppearanceSection
+                palette={current.space.eventPalette}
+                canEdit={canEdit}
+              />
+            </div>
             <div id="feriados" className="scroll-mt-24">
               <HolidaysSection canEdit={canEdit} />
             </div>
@@ -79,10 +81,14 @@ export function SpaceSettingsPage() {
                 <div id="transfer" className="scroll-mt-24">
                   <TransferSection spaceName={current.space.name} />
                 </div>
-                <DangerZone spaceName={current.space.name} />
+                <div id="excluir-espaco" className="scroll-mt-24">
+                  <DangerZone spaceName={current.space.name} />
+                </div>
               </>
             ) : (
-              <LeaveSection spaceName={current.space.name} />
+              <div id="sair-do-espaco" className="scroll-mt-24">
+                <LeaveSection spaceName={current.space.name} />
+              </div>
             )}
           </div>
         ) : query.isError ? (

@@ -3,7 +3,12 @@ import { isAPIError } from "better-auth/api"
 import { Hono } from "hono"
 import { z } from "zod"
 
-import { actorOf, recordAudit } from "../audit/record"
+import {
+  actorOf,
+  recordAudit,
+  snapshotDelta,
+  snapshotOf,
+} from "../audit/record"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import { invitations, members, users } from "../db/schema"
@@ -37,6 +42,29 @@ type InviteResult = {
   email: string
   status: InviteStatus
   invitationId?: string
+}
+
+type InviteOutcome = InviteResult & { snapshot?: Record<string, unknown> }
+
+/** What recreates an invitation: never its link or any token. */
+function invitationSnapshot(row: {
+  id: string
+  email: string
+  role?: string | null
+  status?: string
+  expiresAt: Date | string
+  createdAt?: Date | string
+  inviterId: string
+}) {
+  return snapshotOf({
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    status: row.status,
+    expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
+    inviterId: row.inviterId,
+  })
 }
 
 const spaceBucket = (organizationId: string) => `invite-space:${organizationId}`
@@ -215,7 +243,8 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
           email,
           role
         )
-        results.push(result)
+        const { snapshot, ...publicResult } = result
+        results.push(publicResult)
 
         const slot = reservedByEmail.get(email)
         if (result.status === "invited" && result.invitationId) {
@@ -226,6 +255,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
             action: "invitation.create",
             target: { id: result.invitationId, label: email },
             details: { role: roleRefOf(role, roles) },
+            snapshot: { after: snapshot },
           })
           // Starts the invitation's own resend cooldown.
           // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose
@@ -313,6 +343,11 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       actor: actorOf(c),
       action: "invitation.resend",
       target: { id: renewed.id, label: invitation.email },
+      // Only the renewed deadline changes.
+      snapshot: snapshotDelta(
+        { expiresAt: invitation.expiresAt },
+        { expiresAt: renewed.expiresAt }
+      ),
     })
     void publishFromRequest(c, space.organizationId, ["space"])
     return c.json({ invitationId: renewed.id, expiresAt: renewed.expiresAt })
@@ -347,6 +382,7 @@ export const invitationsRoutes = new Hono<SpaceEnv>()
       action: "invitation.cancel",
       target: { id: invitation.id, label: invitation.email },
       details: { role: roleRefOf(invitation.role, roles) },
+      snapshot: { before: invitationSnapshot(invitation) },
     })
 
     void publishFromRequest(c, space.organizationId, ["space"])
@@ -358,13 +394,18 @@ async function invite(
   organizationId: string,
   email: string,
   role: string
-): Promise<InviteResult> {
+): Promise<InviteOutcome> {
   try {
     const created = await auth.api.createInvitation({
       headers,
       body: { email, role, organizationId },
     })
-    return { email, status: "invited", invitationId: created.id }
+    return {
+      email,
+      status: "invited",
+      invitationId: created.id,
+      snapshot: invitationSnapshot(created),
+    }
   } catch (error) {
     // A race with another invite or join: the answer is still per email.
     const code = isAPIError(error)

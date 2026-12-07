@@ -19,7 +19,11 @@ import { Kbd } from "@/components/calendar/event-peek/key-cap"
 import { PeekDescription } from "@/components/calendar/event-peek/peek-description"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { describeEventStatus } from "@/lib/calendar/event-status"
-import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
+import {
+  describeLink,
+  isHttpUrl,
+  primaryMeetingLink,
+} from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { VisibleEvent } from "@/lib/calendar/types"
 import { toast } from "@/lib/toast"
@@ -103,7 +107,7 @@ export function PeekCard({
     ? { url: meetingUrl, label: describeLink(meetingUrl).label }
     : null
   const otherLinks = event.links
-    .filter((url) => url !== meetingUrl)
+    .filter((url) => url !== meetingUrl && isHttpUrl(url))
     .slice(0, MAX_OTHER_LINKS)
     .map((url) => ({ url, label: describeLink(url).label }))
 

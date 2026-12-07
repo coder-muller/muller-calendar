@@ -70,7 +70,6 @@ export type SpaceRole = {
   label: string
   permissions: PermissionMap
   isOwner: boolean
-  isDefault: boolean
   memberCount: number
   /** Whether I may invite with, assign or put someone in this role. */
   assignable: boolean
@@ -117,6 +116,9 @@ export type ConfirmationAction =
   | "delete-space"
   | "transfer-ownership"
   | "add-passkey"
+  | "ban-user"
+  | "revoke-user-sessions"
+  | "remove-user"
 
 /**
  * The same shape with type aliases instead of interfaces, so it is accepted

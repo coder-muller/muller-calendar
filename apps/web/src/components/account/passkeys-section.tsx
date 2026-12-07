@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react"
 import {
   AnimatePresence,
   LazyMotion,
-  domAnimation,
+  domMax,
   m,
   useReducedMotion,
 } from "motion/react"
@@ -33,6 +33,7 @@ import {
   PASSKEY_NAME_MAX,
   passkeyProvider,
 } from "@/components/account/passkey-names"
+import { useCommandIntent } from "@/components/search/search-provider"
 import { SettingsSection } from "@/components/spaces/settings-section"
 import {
   useDeletePasskey,
@@ -68,6 +69,7 @@ export function PasskeysSection() {
   const passkeys = usePasskeys()
   const [adding, setAdding] = useState(false)
   const [supported] = useState(supportsPasskeys)
+  useCommandIntent("add-passkey", () => setAdding(true), supported)
   // Lives here, not in the list: the list unmounts with the last passkey, and
   // the dialog must outlive that to finish its exit. The passkey stays set
   // while the dialog fades out, so its name does too.
@@ -122,7 +124,7 @@ export function PasskeysSection() {
             </Button>
           </div>
         ) : count > 0 ? (
-          <LazyMotion features={domAnimation} strict>
+          <LazyMotion features={domMax} strict>
             <PasskeyList
               passkeys={passkeys.data}
               onRemove={(passkey) => {

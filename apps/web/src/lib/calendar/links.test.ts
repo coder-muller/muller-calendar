@@ -86,3 +86,11 @@ describe("shortLinkText", () => {
     for (const url of urls) expect(shortLinkText(url)).toBe(url)
   })
 })
+
+describe("non-http links", () => {
+  test("are never a meeting link", () => {
+    const evil = "javascript://meet.google.com/%0Aalert(1)"
+    expect(describeLink(evil).kind).toBe("link")
+    expect(primaryMeetingLink([evil])).toBeUndefined()
+  })
+})

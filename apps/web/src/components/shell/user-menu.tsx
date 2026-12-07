@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router"
+import { ADMIN_ROLE } from "api/admin-shared"
 import {
   IconBrightness,
   IconDeviceDesktop,
@@ -6,6 +7,7 @@ import {
   IconMail,
   IconMoon,
   IconSettings,
+  IconShieldLock,
   IconSun,
   IconUser,
 } from "@tabler/icons-react"
@@ -157,6 +159,13 @@ export function UserMenu() {
             <IconSettings aria-hidden />
             Configurações
           </DropdownMenuItem>
+          {/* Only admins (set by hand in the database) ever see this. */}
+          {user.role === ADMIN_ROLE ? (
+            <DropdownMenuItem className={ITEM} render={<Link to="/admin" />}>
+              <IconShieldLock aria-hidden />
+              Administração
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="-mx-1.5" />
         <ThemeRow />

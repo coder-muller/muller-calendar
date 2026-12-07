@@ -1,11 +1,12 @@
 import { useRef, useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { IconUserPlus } from "@tabler/icons-react"
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion, domMax } from "motion/react"
 
 import { Button } from "@workspace/ui/components/button"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
+import { useCommandIntent } from "@/components/search/search-provider"
 import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { apiErrorMessage } from "@/lib/api"
@@ -50,6 +51,11 @@ export function MembersPage() {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
 
   const roles = rolesQuery.data?.roles
+  useCommandIntent(
+    "invite-member",
+    () => setInviting(true),
+    canInvite && roles !== undefined
+  )
   const me = current.data?.me
   const data = membersQuery.data
 
@@ -132,7 +138,7 @@ export function MembersPage() {
   const failed = membersQuery.isError || current.isError
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <PageContainer>
         <PageHeader
           title="Membros"
@@ -199,11 +205,13 @@ export function MembersPage() {
                 })
               }
             />
-            <InvitationsSection
-              invitations={data.invitations}
-              canResend={canInvite}
-              canCancel={canCancelInvites}
-            />
+            <div id="convites-pendentes" className="scroll-mt-24 empty:hidden">
+              <InvitationsSection
+                invitations={data.invitations}
+                canResend={canInvite}
+                canCancel={canCancelInvites}
+              />
+            </div>
           </div>
         )}
       </PageContainer>
