@@ -12,7 +12,7 @@ import {
 } from "@tabler/icons-react"
 import { Link } from "@tanstack/react-router"
 import { m, useReducedMotion } from "motion/react"
-import { useEffect, useRef, useState, type ComponentType } from "react"
+import { useLayoutEffect, useRef, useState, type ComponentType } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -85,7 +85,7 @@ function ModeControl({
           aria-pressed={mode === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "relative min-h-11 rounded-md px-3 text-sm font-medium transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] sm:min-h-9",
+            "relative min-h-11 rounded-md px-3 text-sm font-medium transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] [@media(pointer:fine)]:min-h-9",
             mode === option.value
               ? "text-foreground"
               : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground"
@@ -129,7 +129,7 @@ function Section({
       <div
         className={cn(
           complete &&
-            "md:sticky md:top-[calc(env(safe-area-inset-top)+5rem)] md:self-start"
+            "md:self-start md:[@media(min-height:22rem)]:sticky md:[@media(min-height:22rem)]:top-[calc(env(safe-area-inset-top)+5rem)]"
         )}
       >
         <h2
@@ -155,7 +155,7 @@ function Section({
             aria-expanded={open}
             aria-controls={detailsId}
             onClick={onToggle}
-            className="mt-2 -ml-2 flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-[color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] [@media(hover:hover)]:hover:text-foreground"
+            className="mt-2 -ml-2 flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] [@media(hover:hover)]:hover:text-foreground"
           >
             {open ? "Ocultar detalhes" : "Ler detalhes"}
             <IconChevronDown
@@ -262,8 +262,10 @@ export function LegalDocumentView({
   const icons = HIGHLIGHT_ICONS[slug]
 
   // Land on the linked section inside THIS document (the other one may still
-  // be fading out with the same ids), or at the top after a switch.
-  useEffect(() => {
+  // be fading out with the same ids), or at the top after a switch. A layout
+  // effect: the scroll happens before the first paint, so a deep link never
+  // flashes the top of the page first.
+  useLayoutEffect(() => {
     const fresh = !landed.current
     landed.current = true
     const target = hash

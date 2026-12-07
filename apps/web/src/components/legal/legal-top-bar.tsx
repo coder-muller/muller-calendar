@@ -102,21 +102,27 @@ export function LegalTopBar({
           </Link>
           <div className="flex shrink-0 items-center gap-0.5">
             {children}
-            {signedIn ? (
-              <Link to={DEFAULT_AFTER_SIGN_IN} className={backLink}>
-                Abrir o app
-              </Link>
-            ) : (
-              <Link to="/sign-in" className={backLink}>
-                Entrar
-              </Link>
-            )}
+            <Link
+              to={signedIn ? DEFAULT_AFTER_SIGN_IN : "/sign-in"}
+              className={backLink}
+            >
+              {/* The longer label is always laid out (invisible), so the
+                  session answer swaps the words without moving the bar. */}
+              <span className="grid justify-items-center">
+                <span aria-hidden className="invisible col-start-1 row-start-1">
+                  Abrir o app
+                </span>
+                <span className="col-start-1 row-start-1">
+                  {signedIn ? "Abrir o app" : "Entrar"}
+                </span>
+              </span>
+            </Link>
           </div>
         </div>
         <m.div
           aria-hidden
           style={{ scaleX: scrollYProgress }}
-          className="absolute inset-x-0 bottom-[-1px] h-px origin-left bg-foreground/60"
+          className="absolute inset-x-0 bottom-[-1px] h-px origin-left bg-foreground/60 will-change-transform"
         />
       </header>
     </>
@@ -125,5 +131,5 @@ export function LegalTopBar({
 
 const backLink = cn(
   buttonVariants({ variant: "ghost" }),
-  "-mr-2 min-h-11 px-3 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
+  "-mr-2 min-h-11 px-2 whitespace-nowrap text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:px-3 [@media(hover:hover)]:hover:text-foreground [@media(pointer:fine)]:min-h-9"
 )

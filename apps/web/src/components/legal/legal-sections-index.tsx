@@ -23,7 +23,7 @@ import { useMediaQuery } from "./use-media-query"
 
 const triggerClass = cn(
   buttonVariants({ variant: "ghost" }),
-  "min-h-11 gap-1.5 px-2.5 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:min-h-9 [@media(hover:hover)]:hover:text-foreground"
+  "min-h-11 gap-1.5 px-2 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:px-2.5 [@media(hover:hover)]:hover:text-foreground [@media(pointer:fine)]:min-h-9"
 )
 
 function SectionList({
@@ -47,7 +47,7 @@ function SectionList({
                 aria-current={current ? "location" : undefined}
                 onClick={() => onPick(section.id)}
                 className={cn(
-                  "flex min-h-11 w-full items-baseline gap-3 rounded-md px-3 py-2.5 text-left text-[15px] leading-snug transition-[background-color,color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
+                  "flex min-h-11 w-full items-baseline gap-3 rounded-md px-3 py-2.5 text-left text-[15px] leading-snug transition-[background-color,color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]",
                   current
                     ? "bg-muted font-medium text-foreground"
                     : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted/60 [@media(hover:hover)]:hover:text-foreground"
@@ -121,13 +121,13 @@ export function LegalSectionsIndex({
           showSwipeHandle
         >
           <DrawerContent className="bg-card data-[swipe-direction=down]:rounded-t-2xl">
-            <DrawerHeader className="pt-1 text-left">
+            <DrawerHeader className="pt-1 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] text-left">
               <DrawerTitle className="text-base">Seções</DrawerTitle>
               <DrawerDescription className="sr-only">
                 Escolha uma seção para ir direto a ela.
               </DrawerDescription>
             </DrawerHeader>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(env(safe-area-inset-bottom),1rem)]">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1 pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(env(safe-area-inset-bottom),1rem)] pl-[max(0.5rem,env(safe-area-inset-left))]">
               <SectionList sections={sections} active={active} onPick={pick} />
             </div>
           </DrawerContent>

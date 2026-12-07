@@ -193,7 +193,7 @@ export function LegalLayout() {
                     hashScrollIntoView={false}
                     aria-current={current ? "page" : undefined}
                     className={cn(
-                      "block rounded-md font-display text-3xl leading-tight font-medium tracking-tight transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] sm:text-5xl",
+                      "block rounded-md font-display text-3xl leading-tight font-medium tracking-tight [overflow-wrap:anywhere] transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] sm:text-5xl",
                       current
                         ? "text-foreground"
                         : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground"

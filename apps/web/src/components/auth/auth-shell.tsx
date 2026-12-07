@@ -33,7 +33,7 @@ export function AuthHeading({
  * darker, and its hit area grows (the `after`) without moving the text.
  */
 const consentLink =
-  "relative rounded-xs text-foreground/80 underline decoration-foreground/30 underline-offset-2 transition-[color,text-decoration-color] duration-150 outline-none after:absolute after:-inset-x-1 after:-inset-y-3 hover:text-foreground hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+  "relative rounded-xs text-foreground/80 underline decoration-foreground/30 underline-offset-2 transition-[color,text-decoration-color] duration-150 ease-[var(--ease-out-strong)] outline-none after:absolute after:-inset-x-1 after:-inset-y-3.5 focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:hover)]:hover:text-foreground [@media(hover:hover)]:hover:decoration-foreground"
 
 /** An email inside a sentence: wraps as a whole, breaking only when it must. */
 export function AuthEmail({ children }: { children: ReactNode }) {

@@ -9,7 +9,7 @@ import { GlossaryTerm } from "./glossary-term"
 import { classifyHref, parseInline, type InlineNode } from "./legal-text"
 
 const linkClass =
-  "rounded-xs text-foreground underline decoration-foreground/30 decoration-1 underline-offset-[3px] [overflow-wrap:anywhere] transition-[text-decoration-color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring hover:decoration-foreground"
+  "rounded-xs text-foreground underline decoration-foreground/30 decoration-1 underline-offset-[3px] [overflow-wrap:anywhere] transition-[text-decoration-color] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:decoration-foreground"
 
 function LegalLink({ label, href }: { label: string; href: string }) {
   const target = classifyHref(href)
