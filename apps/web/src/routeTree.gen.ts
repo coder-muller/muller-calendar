@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AuthedRouteImport } from './routes/_authed'
+import { Route as LegalRouteImport } from './routes/_legal'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth.forgot-password'
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth.reset-password'
@@ -20,6 +21,8 @@ import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
 import { Route as AuthedShellRouteImport } from './routes/_authed._shell'
 import { Route as AuthedAdminRouteImport } from './routes/_authed.admin'
 import { Route as AuthedOnboardingRouteImport } from './routes/_authed.onboarding'
+import { Route as LegalPrivacyRouteImport } from './routes/_legal.privacy'
+import { Route as LegalTermsRouteImport } from './routes/_legal.terms'
 import { Route as InviteIdRouteImport } from './routes/invite.$id'
 import { Route as AuthedShellCalendarRouteImport } from './routes/_authed._shell.calendar'
 import { Route as AuthedShellSettingsRouteImport } from './routes/_authed._shell.settings'
@@ -43,6 +46,10 @@ const AuthRoute = AuthRouteImport.update({
 } as any)
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalRoute = LegalRouteImport.update({
+  id: '/_legal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -83,6 +90,16 @@ const AuthedOnboardingRoute = AuthedOnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
   getParentRoute: () => AuthedRoute,
+} as any)
+const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => LegalRoute,
+} as any)
+const LegalTermsRoute = LegalTermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => LegalRoute,
 } as any)
 const InviteIdRoute = InviteIdRouteImport.update({
   id: '/invite/$id',
@@ -157,6 +174,8 @@ export interface FileRoutesByFullPath {
   '/sign-up': typeof AuthSignUpRoute
   '/admin': typeof AuthedAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
+  '/privacy': typeof LegalPrivacyRoute
+  '/terms': typeof LegalTermsRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings': typeof AuthedShellSettingsRouteWithChildren
@@ -178,6 +197,8 @@ export interface FileRoutesByTo {
   '/sign-up': typeof AuthSignUpRoute
   '/admin': typeof AuthedAdminRoute
   '/onboarding': typeof AuthedOnboardingRoute
+  '/privacy': typeof LegalPrivacyRoute
+  '/terms': typeof LegalTermsRoute
   '/invite/$id': typeof InviteIdRoute
   '/calendar': typeof AuthedShellCalendarRoute
   '/settings/account': typeof AuthedShellSettingsAccountRoute
@@ -194,6 +215,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
   '/_authed': typeof AuthedRouteWithChildren
+  '/_legal': typeof LegalRouteWithChildren
   '/app': typeof AppRoute
   '/_auth/forgot-password': typeof AuthForgotPasswordRoute
   '/_auth/reset-password': typeof AuthResetPasswordRoute
@@ -202,6 +224,8 @@ export interface FileRoutesById {
   '/_authed/_shell': typeof AuthedShellRouteWithChildren
   '/_authed/admin': typeof AuthedAdminRoute
   '/_authed/onboarding': typeof AuthedOnboardingRoute
+  '/_legal/privacy': typeof LegalPrivacyRoute
+  '/_legal/terms': typeof LegalTermsRoute
   '/invite/$id': typeof InviteIdRoute
   '/_authed/_shell/calendar': typeof AuthedShellCalendarRoute
   '/_authed/_shell/settings': typeof AuthedShellSettingsRouteWithChildren
@@ -225,6 +249,8 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/admin'
     | '/onboarding'
+    | '/privacy'
+    | '/terms'
     | '/invite/$id'
     | '/calendar'
     | '/settings'
@@ -246,6 +272,8 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/admin'
     | '/onboarding'
+    | '/privacy'
+    | '/terms'
     | '/invite/$id'
     | '/calendar'
     | '/settings/account'
@@ -261,6 +289,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_auth'
     | '/_authed'
+    | '/_legal'
     | '/app'
     | '/_auth/forgot-password'
     | '/_auth/reset-password'
@@ -269,6 +298,8 @@ export interface FileRouteTypes {
     | '/_authed/_shell'
     | '/_authed/admin'
     | '/_authed/onboarding'
+    | '/_legal/privacy'
+    | '/_legal/terms'
     | '/invite/$id'
     | '/_authed/_shell/calendar'
     | '/_authed/_shell/settings'
@@ -286,6 +317,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
   AuthedRoute: typeof AuthedRouteWithChildren
+  LegalRoute: typeof LegalRouteWithChildren
   AppRoute: typeof AppRoute
   InviteIdRoute: typeof InviteIdRoute
 }
@@ -311,6 +343,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_legal': {
+      id: '/_legal'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof LegalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app': {
@@ -368,6 +407,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/onboarding'
       preLoaderRoute: typeof AuthedOnboardingRouteImport
       parentRoute: typeof AuthedRoute
+    }
+    '/_legal/privacy': {
+      id: '/_legal/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof LegalPrivacyRouteImport
+      parentRoute: typeof LegalRoute
+    }
+    '/_legal/terms': {
+      id: '/_legal/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof LegalTermsRouteImport
+      parentRoute: typeof LegalRoute
     }
     '/invite/$id': {
       id: '/invite/$id'
@@ -519,10 +572,23 @@ const AuthedRouteChildren: AuthedRouteChildren = {
 const AuthedRouteWithChildren =
   AuthedRoute._addFileChildren(AuthedRouteChildren)
 
+interface LegalRouteChildren {
+  LegalPrivacyRoute: typeof LegalPrivacyRoute
+  LegalTermsRoute: typeof LegalTermsRoute
+}
+
+const LegalRouteChildren: LegalRouteChildren = {
+  LegalPrivacyRoute: LegalPrivacyRoute,
+  LegalTermsRoute: LegalTermsRoute,
+}
+
+const LegalRouteWithChildren = LegalRoute._addFileChildren(LegalRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
   AuthedRoute: AuthedRouteWithChildren,
+  LegalRoute: LegalRouteWithChildren,
   AppRoute: AppRoute,
   InviteIdRoute: InviteIdRoute,
 }

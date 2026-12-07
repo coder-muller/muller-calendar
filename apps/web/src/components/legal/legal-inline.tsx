@@ -1,0 +1,90 @@
+import { Link } from "@tanstack/react-router"
+import { useMemo, type ReactNode } from "react"
+
+import { classifyHref, parseInline, type InlineNode } from "./legal-text"
+
+const linkClass =
+  "rounded-xs text-foreground underline decoration-foreground/30 decoration-1 underline-offset-[3px] [text-decoration-skip-ink:auto] [overflow-wrap:anywhere] transition-[text-decoration-color] duration-150 ease-[var(--ease-out-strong)] outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:decoration-foreground"
+
+function LegalLink({ label, href }: { label: string; href: string }) {
+  const target = classifyHref(href)
+
+  if (target.kind === "route") {
+    // The router lands on the hash (the sections' scroll margin clears the
+    // sticky header) or at the top of the other document.
+    if (target.to === "/terms" || target.to === "/privacy") {
+      return (
+        <Link to={target.to} hash={target.hash} className={linkClass}>
+          {label}
+        </Link>
+      )
+    }
+    return (
+      <a href={href} className={linkClass}>
+        {label}
+      </a>
+    )
+  }
+  if (target.kind === "anchor") {
+    return (
+      <a href={`#${target.id}`} className={linkClass}>
+        {label}
+      </a>
+    )
+  }
+  if (target.kind === "mailto") {
+    return (
+      <a href={target.href} className={linkClass}>
+        {label}
+      </a>
+    )
+  }
+  return (
+    <a
+      href={target.href}
+      target="_blank"
+      rel="noreferrer"
+      className={linkClass}
+    >
+      {label}
+      <span className="sr-only"> (abre em nova aba)</span>
+    </a>
+  )
+}
+
+function render(nodes: readonly InlineNode[]): ReactNode[] {
+  // Keyed by where each node starts in its text: stable and unique.
+  let at = 0
+  return nodes.map((node) => {
+    const key = at
+    at += nodeLength(node)
+    switch (node.type) {
+      case "bold":
+        return (
+          <strong key={key} className="font-medium text-foreground">
+            {render(node.children)}
+          </strong>
+        )
+      case "link":
+        return <LegalLink key={key} label={node.label} href={node.href} />
+      default:
+        return <span key={key}>{node.text}</span>
+    }
+  })
+}
+
+function nodeLength(node: InlineNode): number {
+  if (node.type === "bold") {
+    return node.children.reduce((sum, child) => sum + nodeLength(child), 0)
+  }
+  return node.type === "text" ? node.text.length : node.label.length
+}
+
+/**
+ * The documents' inline markup (`**bold**`, `[label](href)`) as
+ * elements. Every piece of document text goes through here.
+ */
+export function LegalInline({ text }: { text: string }) {
+  const nodes = useMemo(() => render(parseInline(text)), [text])
+  return <span>{nodes}</span>
+}
