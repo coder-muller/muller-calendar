@@ -2,13 +2,16 @@
  * Real-browser UX timing (headless Chromium via playwright-core).
  *
  *   bun run perf:browser --label baseline [--root <repo>] [--port 3200]
- *       [--runs 5] [--profiles normal,cpu4x] [--only cold,warm,interact]
+ *       [--runs 5] [--profiles normal,cpu4x,net,net-cpu4x]
+ *       [--only cold,warm,interact] [--profile-cpu]
  *       [--headed] [--executable <path to chrome>]
  *
  * Starts the API from --root with WEB_DIST=<root>/apps/web/dist (the built web
  * app) against calendar_perf, and logs in as owner@perf.local by adding the
- * signed session cookie. Per profile (normal / cpu4x = 4x CPU throttling via
- * CDP) and per run (fresh browser context each):
+ * signed session cookie. Per profile and per run (fresh browser context each).
+ * A profile is "normal", "cpu<N>x" (N x CPU throttling via CDP), "net" (100 ms
+ * RTT, 10 Mbps down, 5 Mbps up, as seen over the internet; localhost hides
+ * waterfalls and bytes) or both joined by a dash ("net-cpu4x"). Phases:
  *
  *   cold    cache disabled; /calendar?date=2026-12-07 (week view)
  *   warm    cache enabled, primed by a first visit, then a second load
@@ -17,11 +20,18 @@
  *
  * Writes perf-results/browser-<label>.json and prints a median / p90 table.
  * Run it when the machine is quiet: every number is wall-clock.
+ *
+ * --profile-cpu instead records ONE cold load (cpu4x, no network throttle) with
+ * the V8 sampling profiler until the first event is visible, writes
+ * perf-results/cpu-<label>.cpuprofile (open it in DevTools) and prints the top
+ * 25 self-time functions plus the DOM size. Function names are mapped through
+ * the bundle's .map files when they exist next to the built assets (build with
+ * `vite build --sourcemap hidden`).
  */
 // Steps run one after another on purpose: every number is a wall-clock sample
 // taken while nothing else runs in the browser.
 /* oxlint-disable eslint/no-await-in-loop */
-import { mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -53,7 +63,13 @@ const EXECUTABLE = option("executable")
 const PATH = option("path", "/calendar?date=2026-12-07")!
 const SETTLE_MS = Number(option("settle", "1500"))
 const TIMEOUT = 45_000
-const CPU_RATE: Record<string, number> = { normal: 1, cpu4x: 4 }
+const PROFILE_CPU = flag("profile-cpu")
+/** "net": 100 ms RTT, ~10 Mbps down, ~5 Mbps up (bytes per second for CDP). */
+const NET = {
+  latency: 100,
+  downloadThroughput: (10 * 1_000_000) / 8,
+  uploadThroughput: (5 * 1_000_000) / 8,
+}
 
 // ---------------------------------------------------------------------------
 // Stats
@@ -199,7 +215,123 @@ function collect(page: Page): Collector {
   return c
 }
 
-type LoadMetrics = {
+/** One request seen through CDP, times in ms since the page's time origin. */
+type NetEntry = {
+  url: string
+  type: string
+  /** Epoch seconds and CDP monotonic seconds of requestWillBeSent. */
+  wall: number
+  ts: number
+  endTs: number
+  encoded: number
+  /** URL of the script or document that triggered it. */
+  initiator: string
+}
+
+const isJsUrl = (url: string) => /\.m?js$/.test(new URL(url).pathname)
+const isEventsUrl = (url: string) =>
+  url.includes("/api/spaces/events") && !url.includes("/search")
+
+/** Records every request of a CDP session (needs Network.enable). */
+function trackNetwork(cdp: CDPSession) {
+  const entries = new Map<string, NetEntry>()
+  cdp.on("Network.requestWillBeSent", (e) => {
+    // A redirect re-fires this with the same id: keep the first hop.
+    if (entries.has(e.requestId) || e.request.url.startsWith("data:")) return
+    entries.set(e.requestId, {
+      url: e.request.url,
+      type: e.type ?? "Other",
+      wall: e.wallTime,
+      ts: e.timestamp,
+      endTs: NaN,
+      encoded: 0,
+      initiator: e.initiator.url ?? e.initiator.stack?.callFrames[0]?.url ?? "",
+    })
+  })
+  cdp.on("Network.loadingFinished", (e) => {
+    const r = entries.get(e.requestId)
+    if (!r) return
+    r.endTs = e.timestamp
+    r.encoded = e.encodedDataLength
+  })
+  return { entries, reset: () => entries.clear() }
+}
+type NetTracker = ReturnType<typeof trackNetwork>
+
+type NetMetrics = {
+  criticalJsKB: number
+  criticalJsRequests: number
+  requestsBeforeEvent: number
+  transferredAllKB: number
+  htmlDoneMs: number
+  lastJsStartMs: number
+  lastJsDoneMs: number
+  eventsStartMs: number
+  eventsDoneMs: number
+  eventsRequests: number
+  waterfallDepth: number
+}
+
+/** Derives the critical-path numbers: everything that STARTED before the first event was visible. */
+function netMetrics(
+  tracker: NetTracker,
+  timeOrigin: number,
+  firstEvent: number
+): NetMetrics {
+  const list = [...tracker.entries.values()]
+    .map((r) => {
+      const start = r.wall * 1000 - timeOrigin
+      return {
+        url: r.url,
+        type: r.type,
+        initiator: r.initiator,
+        encoded: r.encoded,
+        start,
+        end: start + (r.endTs - r.ts) * 1000,
+      }
+    })
+    .toSorted((a, b) => a.start - b.start)
+  const critical = list.filter((r) => r.start < firstEvent)
+  const critJs = critical.filter((r) => r.type === "Script" || isJsUrl(r.url))
+  const events = list.filter((r) => isEventsUrl(r.url))
+  // Longest initiator chain among the critical requests: document -> script
+  // -> imported chunk -> fetch. Approximate (initiators are the script that
+  // called fetch/import, not always the one that gated it), but it shows
+  // whether the page loads in rounds.
+  const byUrl = new Map<string, number>()
+  for (const [i, r] of critical.entries())
+    if (!byUrl.has(r.url)) byUrl.set(r.url, i)
+  const depths: number[] = []
+  const depthOf = (i: number, seen = new Set<number>()): number => {
+    const known = depths[i]
+    if (known !== undefined) return known
+    seen.add(i)
+    const parent = byUrl.get(critical[i].initiator)
+    const d =
+      parent === undefined || parent === i || seen.has(parent)
+        ? 1
+        : 1 + depthOf(parent, seen)
+    depths[i] = d
+    return d
+  }
+  let depth = 0
+  for (let i = 0; i < critical.length; i++) depth = Math.max(depth, depthOf(i))
+  return {
+    criticalJsKB: critJs.reduce((a, r) => a + r.encoded, 0) / 1024,
+    criticalJsRequests: critJs.length,
+    requestsBeforeEvent: critical.length,
+    transferredAllKB: list.reduce((a, r) => a + r.encoded, 0) / 1024,
+    htmlDoneMs: list.find((r) => r.type === "Document")?.end ?? NaN,
+    lastJsStartMs: Math.max(...critJs.map((r) => r.start)),
+    lastJsDoneMs: Math.max(...critJs.map((r) => r.end)),
+    eventsStartMs: events[0]?.start ?? NaN,
+    eventsDoneMs: events[0]?.end ?? NaN,
+    eventsRequests: events.length,
+    waterfallDepth: depth,
+  }
+}
+
+type LoadMetrics = NetMetrics & {
   firstEventMs: number
   fcpMs: number
   lcpMs: number
@@ -212,12 +344,32 @@ type LoadMetrics = {
   longTaskBeforeEventMs: number
   longTaskCount: number
   heapUsedMB: number
+  /** Browser main-thread time up to the first event (CDP Performance domain). */
+  scriptMs: number
+  layoutMs: number
+  styleMs: number
+  taskMs: number
+  domNodes: number
+  mainDomNodes: number
+  eventBlocks: number
+}
+
+/** DOM size, read in the page: whole document, <main>, and week event blocks. */
+function readDom(page: Page) {
+  return page.evaluate(() => ({
+    domNodes: document.querySelectorAll("*").length,
+    mainDomNodes: (
+      document.querySelector("main") ?? document.body
+    ).querySelectorAll("*").length,
+    eventBlocks: document.querySelectorAll("[data-event-id]").length,
+  }))
 }
 
 async function readLoad(
   page: Page,
   cdp: CDPSession,
-  c: Collector
+  c: Collector,
+  net: NetTracker
 ): Promise<LoadMetrics> {
   await page.waitForFunction(
     () => window.perfMarks.firstEvent !== null,
@@ -226,6 +378,10 @@ async function readLoad(
       timeout: TIMEOUT,
     }
   )
+  // Main-thread time spent so far (cumulative seconds), taken at the first event.
+  const atEvent = (await cdp.send("Performance.getMetrics")).metrics
+  const at = (name: string) =>
+    (atEvent.find((m) => m.name === name)?.value ?? NaN) * 1000
   await sleep(SETTLE_MS)
   const data = await page.evaluate(() => {
     const perf = window.perfMarks
@@ -238,17 +394,21 @@ async function readLoad(
       .filter((e) => /\.m?js$/.test(new URL(e.name).pathname))
     return {
       perf,
+      timeOrigin: performance.timeOrigin,
       encoded: res.reduce((a, e) => a + e.transferSize, 0),
       decoded: res.reduce((a, e) => a + e.decodedBodySize, 0),
       jsNetwork: res.filter((e) => e.transferSize > 0).length,
     }
   })
+  const dom = await readDom(page)
   await cdp.send("HeapProfiler.collectGarbage")
   const metrics = (await cdp.send("Performance.getMetrics")).metrics
   const heap = metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? NaN
   const lt = data.perf.longTasks
   const firstEvent = data.perf.firstEvent ?? NaN
   return {
+    ...netMetrics(net, data.timeOrigin, firstEvent),
+    ...dom,
     firstEventMs: firstEvent,
     fcpMs: data.perf.fcp ?? NaN,
     lcpMs: data.perf.lcp ?? NaN,
@@ -263,6 +423,10 @@ async function readLoad(
       .reduce((a, [, d]) => a + d, 0),
     longTaskCount: lt.length,
     heapUsedMB: heap / 1024 / 1024,
+    scriptMs: at("ScriptDuration"),
+    layoutMs: at("LayoutDuration"),
+    styleMs: at("RecalcStyleDuration"),
+    taskMs: at("TaskDuration"),
   }
 }
 
@@ -492,7 +656,22 @@ async function timeSearch(page: Page, term: string) {
 // Runs
 // ---------------------------------------------------------------------------
 
-type Profile = { name: string; rate: number }
+type Profile = { name: string; rate: number; net: boolean }
+
+/** "normal", "cpu4x", "net", "net-cpu4x". */
+function parseProfile(name: string): Profile {
+  let rate = 1
+  let net = false
+  for (const part of name.split("-")) {
+    if (part === "net") net = true
+    else if (part !== "normal") {
+      const n = /^cpu(\d+(?:\.\d+)?)x$/.exec(part)
+      if (!n) throw new Error(`Unknown profile "${name}"`)
+      rate = Number(n[1])
+    }
+  }
+  return { name, rate, net }
+}
 
 async function newPage(
   browser: Browser,
@@ -528,7 +707,12 @@ async function newPage(
   })
   if (profile.rate !== 1)
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.rate })
-  return { context, page, cdp, c: collect(page) }
+  if (profile.net)
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      ...NET,
+    })
+  return { context, page, cdp, c: collect(page), net: trackNetwork(cdp) }
 }
 
 type RunResult = {
@@ -569,7 +753,7 @@ async function runOnce(
   }
 
   if (ONLY.has("cold")) {
-    const { context, page, cdp, c } = await newPage(
+    const { context, page, cdp, c, net } = await newPage(
       browser,
       profile,
       cookieValue,
@@ -577,7 +761,7 @@ async function runOnce(
     )
     try {
       await page.goto(`${base}${PATH}`, { waitUntil: "commit" })
-      result.cold = await readLoad(page, cdp, c)
+      result.cold = await readLoad(page, cdp, c, net)
     } finally {
       addErrors(c)
       await context.close()
@@ -585,7 +769,7 @@ async function runOnce(
   }
 
   if (ONLY.has("warm") || ONLY.has("interact")) {
-    const { context, page, cdp, c } = await newPage(
+    const { context, page, cdp, c, net } = await newPage(
       browser,
       profile,
       cookieValue,
@@ -599,8 +783,9 @@ async function runOnce(
       await page.goto("about:blank")
       c.requests = 0
       c.jsRequests = 0
+      net.reset()
       await page.goto(`${base}${PATH}`, { waitUntil: "commit" })
-      result.warm = await readLoad(page, cdp, c)
+      result.warm = await readLoad(page, cdp, c, net)
 
       if (ONLY.has("interact")) {
         // Each step is isolated: a timeout (a search that takes over 10 s and
@@ -693,7 +878,259 @@ const LOAD_KEYS: [keyof LoadMetrics, string, number][] = [
   ["longTaskBeforeEventMs", "long tasks before 1st event (ms)", 0],
   ["longTaskCount", "long task count", 0],
   ["heapUsedMB", "JS heap used (MB)", 1],
+  ["criticalJsKB", "critical JS transferred (KB)", 0],
+  ["criticalJsRequests", "critical JS requests", 0],
+  ["requestsBeforeEvent", "requests started before 1st event", 0],
+  ["transferredAllKB", "all bytes transferred (KB)", 0],
+  ["htmlDoneMs", "HTML received (ms)", 0],
+  ["lastJsStartMs", "last critical JS request started (ms)", 0],
+  ["lastJsDoneMs", "last critical JS received (ms)", 0],
+  ["eventsStartMs", "events request started (ms)", 0],
+  ["eventsDoneMs", "events response done (ms)", 0],
+  ["eventsRequests", "events requests", 0],
+  ["waterfallDepth", "waterfall depth (chain)", 0],
+  ["scriptMs", "main thread: script by 1st event (ms)", 0],
+  ["layoutMs", "main thread: layout by 1st event (ms)", 0],
+  ["styleMs", "main thread: style recalc by 1st event (ms)", 0],
+  ["taskMs", "main thread: all tasks by 1st event (ms)", 0],
+  ["domNodes", "DOM nodes", 0],
+  ["mainDomNodes", "DOM nodes in <main>", 0],
+  ["eventBlocks", "event blocks", 0],
 ]
+
+// ---------------------------------------------------------------------------
+// CPU profile of one cold load
+// ---------------------------------------------------------------------------
+
+type CpuNode = {
+  id: number
+  callFrame: {
+    functionName: string
+    url: string
+    lineNumber: number
+    columnNumber: number
+  }
+}
+type CpuProfile = {
+  nodes: CpuNode[]
+  samples: number[]
+  timeDeltas: number[]
+}
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+/** Decodes one source map segment (base64 VLQ fields). */
+function decodeVlq(segment: string) {
+  const out: number[] = []
+  let value = 0
+  let shift = 0
+  for (const ch of segment) {
+    const digit = B64.indexOf(ch)
+    value += (digit & 31) << shift
+    if (digit & 32) shift += 5
+    else {
+      out.push(value & 1 ? -(value >> 1) : value >> 1)
+      value = 0
+      shift = 0
+    }
+  }
+  return out
+}
+
+type SourceMap = {
+  sources: string[]
+  names: string[]
+  /** Per generated line: [genCol, source, line, col, name | -1]. */
+  lines: number[][][]
+}
+
+function loadSourceMap(file: string): SourceMap | null {
+  if (!existsSync(file)) return null
+  const raw: { sources: string[]; names: string[]; mappings: string } =
+    JSON.parse(readFileSync(file, "utf8"))
+  let source = 0
+  let line = 0
+  let col = 0
+  let name = 0
+  const lines = raw.mappings.split(";").map((lineText) => {
+    let genCol = 0
+    const segments: number[][] = []
+    for (const seg of lineText ? lineText.split(",") : []) {
+      const f = decodeVlq(seg)
+      genCol += f[0]
+      if (f.length < 4) continue
+      source += f[1]
+      line += f[2]
+      col += f[3]
+      if (f.length > 4) name += f[4]
+      segments.push([genCol, source, line, col, f.length > 4 ? name : -1])
+    }
+    return segments
+  })
+  return { sources: raw.sources, names: raw.names, lines }
+}
+
+/** Original position of a generated (0-based) line/column, or null. */
+function originalPosition(map: SourceMap, line: number, column: number) {
+  const segments = map.lines[line] ?? []
+  let lo = 0
+  let hi = segments.length - 1
+  let found = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (segments[mid][0] <= column) {
+      found = mid
+      lo = mid + 1
+    } else hi = mid - 1
+  }
+  if (found < 0) return null
+  const [, source, srcLine, srcCol, name] = segments[found]
+  return {
+    file: map.sources[source].replace(/^(\.\.\/)+/, ""),
+    line: srcLine + 1,
+    column: srcCol + 1,
+    name: name >= 0 ? map.names[name] : undefined,
+  }
+}
+
+/** Records one cold load at cpu4x until the first event is visible. */
+async function profileCpu(browser: Browser, cookieValue: string, base: string) {
+  const profile = parseProfile("cpu4x")
+  const { context, page, cdp, c, net } = await newPage(
+    browser,
+    profile,
+    cookieValue,
+    { cacheDisabled: true }
+  )
+  try {
+    await cdp.send("Profiler.enable")
+    await cdp.send("Profiler.setSamplingInterval", { interval: 100 })
+    await cdp.send("Profiler.start")
+    await page.goto(`${base}${PATH}`, { waitUntil: "commit" })
+    await page.waitForFunction(
+      () => window.perfMarks.firstEvent !== null,
+      undefined,
+      { timeout: TIMEOUT }
+    )
+    const { profile: recorded } = await cdp.send("Profiler.stop")
+    const cpu: CpuProfile = {
+      nodes: recorded.nodes,
+      samples: recorded.samples ?? [],
+      timeDeltas: recorded.timeDeltas ?? [],
+    }
+    const marks = await page.evaluate(() => ({
+      firstEvent: window.perfMarks.firstEvent,
+      timeOrigin: performance.timeOrigin,
+    }))
+    const dom = await readDom(page)
+    const netStats = netMetrics(net, marks.timeOrigin, marks.firstEvent ?? NaN)
+    return { cpu, marks, dom, netStats, requests: c.requests }
+  } finally {
+    await context.close()
+  }
+}
+
+const fmtMs = (us: number) => (us / 1000).toFixed(1).padStart(8)
+
+function reportCpuProfile(
+  cpu: CpuProfile,
+  distAssets: string,
+  firstEvent: number | null
+) {
+  // Sample i lasts until sample i + 1 (timeDeltas[i + 1]).
+  const nodes = new Map(cpu.nodes.map((n) => [n.id, n]))
+  const selfUs = new Map<number, number>()
+  for (const [i, id] of cpu.samples.entries()) {
+    selfUs.set(id, (selfUs.get(id) ?? 0) + (cpu.timeDeltas[i + 1] ?? 0))
+  }
+  const maps = new Map<string, SourceMap | null>()
+  const mapFor = (url: string) => {
+    if (!url) return null
+    const base = new URL(url).pathname.split("/").pop()!
+    if (!maps.has(base)) {
+      maps.set(base, loadSourceMap(join(distAssets, `${base}.map`)))
+    }
+    return maps.get(base)!
+  }
+  type Row = { label: string; where: string; us: number; script: string }
+  const rows = new Map<string, Row>()
+  let idleUs = 0
+  let totalUs = 0
+  for (const [id, us] of selfUs) {
+    const { callFrame: f } = nodes.get(id)!
+    if (f.functionName === "(idle)") {
+      idleUs += us
+      continue
+    }
+    totalUs += us
+    const script = f.url ? new URL(f.url).pathname.split("/").pop()! : ""
+    const original = f.url
+      ? mapFor(f.url) &&
+        originalPosition(mapFor(f.url)!, f.lineNumber, f.columnNumber)
+      : null
+    const name = f.functionName || "(anonymous)"
+    const label =
+      original?.name && original.name !== name
+        ? `${name} = ${original.name}`
+        : name
+    const where = original
+      ? `${original.file}:${original.line}`
+      : f.url
+        ? `${script}:${f.lineNumber + 1}:${f.columnNumber + 1}`
+        : f.functionName.startsWith("(")
+          ? ""
+          : "(no url: native or injected probe)"
+    const key = `${label}|${where}`
+    const row = rows.get(key) ?? { label, where, us: 0, script }
+    row.us += us
+    rows.set(key, row)
+  }
+  const sorted = [...rows.values()].toSorted((a, b) => b.us - a.us)
+  const pct = (us: number) => ((us / totalUs) * 100).toFixed(1).padStart(5)
+  console.log(
+    `\nCPU profile: ${(totalUs / 1000).toFixed(0)} ms busy (+ ${(idleUs / 1000).toFixed(0)} ms idle), first event at ${formatNumber(firstEvent ?? NaN)} ms, sourcemaps ${[...maps.values()].some(Boolean) ? "found" : "not found"}`
+  )
+  console.log(
+    "\nTop 25 self-time functions (cpu4x)\n      ms      %  function  @ location"
+  )
+  for (const r of sorted.slice(0, 25)) {
+    console.log(
+      `${fmtMs(r.us)}  ${pct(r.us)}  ${r.label}  @ ${r.where || "(native)"}`
+    )
+  }
+  const perScript = new Map<string, number>()
+  for (const r of sorted) {
+    const key = r.script || r.label
+    perScript.set(key, (perScript.get(key) ?? 0) + r.us)
+  }
+  console.log("\nSelf time by script (top 12)\n      ms      %  script")
+  for (const [name, us] of [...perScript]
+    .toSorted((a, b) => b[1] - a[1])
+    .slice(0, 12)) {
+    console.log(`${fmtMs(us)}  ${pct(us)}  ${name}`)
+  }
+}
+
+async function runProfileCpu(
+  browser: Browser,
+  cookieValue: string,
+  base: string
+) {
+  console.log("  profiling one cold load at cpu4x...")
+  const { cpu, marks, dom, netStats, requests } = await profileCpu(
+    browser,
+    cookieValue,
+    base
+  )
+  mkdirSync(RESULTS_DIR, { recursive: true })
+  const file = join(RESULTS_DIR, `cpu-${LABEL}.cpuprofile`)
+  writeFileSync(file, JSON.stringify(cpu))
+  reportCpuProfile(cpu, join(ROOT, "apps/web/dist/assets"), marks.firstEvent)
+  console.log(
+    `\nDOM after load: ${dom.domNodes} nodes total, ${dom.mainDomNodes} in <main>, ${dom.eventBlocks} event blocks (${requests} requests, critical JS ${formatNumber(netStats.criticalJsKB)} KB in ${netStats.criticalJsRequests} requests)`
+  )
+  console.log(`\nWrote ${file}`)
+}
 
 async function main() {
   console.log(
@@ -718,13 +1155,19 @@ async function main() {
     profiles,
   }
   const rows: string[][] = []
+  if (PROFILE_CPU) {
+    try {
+      await runProfileCpu(browser, cookieValue, api.baseUrl)
+    } finally {
+      await browser.close()
+      await api.stop()
+      await sessions.cleanup()
+    }
+    return
+  }
   try {
     for (const name of PROFILES) {
-      const profile: Profile = {
-        name,
-        rate:
-          CPU_RATE[name] ?? Number(name.replace("cpu", "").replace("x", "")),
-      }
+      const profile = parseProfile(name)
       const results: RunResult[] = []
       for (let i = 0; i < RUNS; i++) {
         process.stdout.write(`  [${name}] run ${i + 1}/${RUNS}... `)
@@ -772,6 +1215,7 @@ async function main() {
       }
       profiles[name] = {
         cpuThrottle: profile.rate,
+        networkThrottle: profile.net ? NET : null,
         summary,
         errors,
         runs: results,

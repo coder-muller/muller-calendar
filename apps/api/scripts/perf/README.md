@@ -75,7 +75,8 @@ bun run perf:snapshot --root /tmp/mc-baseline --label baseline   # GETs only, ~3
 bun run perf:snapshot --label after                              # this checkout
 bun run perf:compare baseline after                              # exit 1 on any diff
 bun run perf:browser --root /tmp/mc-baseline --label baseline    # perf-results/browser-baseline.json + table
-bun run perf:browser --label after --runs 5 --profiles normal,cpu4x
+bun run perf:browser --label after --runs 5 --profiles normal,cpu4x,net,net-cpu4x
+bun run perf:browser --label after-prof --profile-cpu           # CPU profile of one cold load
 ```
 
 - **Snapshot** writes `perf-results/snapshots/<label>/<user>.<name>.json` for
@@ -98,3 +99,34 @@ bun run perf:browser --label after --runs 5 --profiles normal,cpu4x
   errors, failed requests and 4xx/5xx. Options: `--runs`, `--profiles`,
   `--only cold,warm,interact`, `--headed`, `--settle <ms>`. Wall-clock numbers:
   run on a quiet machine.
+- **Profiles** combine with a dash: `normal`, `cpu4x` (any `cpu<N>x`), `net`
+  (CDP `Network.emulateNetworkConditions`: 100 ms RTT, 10 Mbps down, 5 Mbps up)
+  and `net-cpu4x`. Real users reach the server over the internet, so use `net`
+  to see waterfalls and bytes that localhost hides. Cold loads have the cache
+  disabled.
+- **Critical path metrics** (per load, from CDP `Network.*` events): JS bytes
+  (encoded, headers included) and JS request count that STARTED before the first
+  event was visible ("critical JS", next to the existing totals), requests
+  started before the first event, all bytes transferred, when the HTML arrived,
+  when the last critical JS request started and finished, when the first
+  `/api/spaces/events` request started and finished, and the waterfall depth
+  (longest initiator chain: document -> script -> imported chunk -> fetch;
+  approximate, since the initiator is the script that called `import`/`fetch`).
+  Request start is when the browser queued it, so with HTTP/1.1 (the local
+  server) many small chunks queue behind 6 connections: compare "last critical
+  JS request started" with "last critical JS received". Also the main-thread
+  time up to the first event (`Performance.getMetrics`: script, layout, style
+  recalc, all tasks) and the DOM size after load (all nodes, nodes in `<main>`,
+  `[data-event-id]` blocks).
+- **`--profile-cpu`**: records ONE cold load at cpu4x (no network throttle) with
+  the V8 sampling profiler (100 us) until the first event is visible, writes
+  `perf-results/cpu-<label>.cpuprofile` (load it in DevTools > Performance or
+  speedscope), and prints the top 25 self-time functions with script and line,
+  self time by script, and the DOM counts. Function names and locations are
+  mapped through `<root>/apps/web/dist/assets/*.map` when present; the normal
+  build has none, so build with `cd <root>/apps/web && bunx vite build
+  --sourcemap hidden` (identical code, no `sourceMappingURL` comment). Without
+  maps it still prints the minified name and `bundle.js:line:col`. A function
+  called `visible` with no URL is this tool's own probe: it reads layout, so the
+  first forced layout of the page is attributed to it (that is real layout work,
+  not probe overhead).
