@@ -97,6 +97,22 @@ export function useUpdateSpace() {
 }
 
 /**
+ * Renames the owner's position (owner only). It shows in the members list,
+ * the switcher and the invitations, so the whole space scope refreshes.
+ */
+export function useRenameOwnerLabel() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (input: { label: string }) =>
+      (await unwrap(api.api.spaces["owner-label"].$patch({ json: input })))
+        .ownerLabel,
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.spaceScope }),
+  })
+}
+
+/**
  * Read when a call starts and sent with it: a space switched mid-upload must
  * not receive the logo. The editor refuses undo/retry across spaces.
  */
@@ -223,7 +239,7 @@ export function useDeleteSpace() {
 
 /**
  * Hands the active space to another member, after the e-mailed code or a passkey. `after`
- * says what happens to me: keep a role, or leave.
+ * says what happens to me: stay with full access, or leave.
  */
 export function useTransferOwnership() {
   const refresh = useRefreshSpaces()

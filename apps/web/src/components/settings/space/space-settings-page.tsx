@@ -66,7 +66,11 @@ export function SpaceSettingsPage() {
 
         {current ? (
           <div className="grid gap-10">
-            <GeneralSection space={current.space} canEdit={canEdit} />
+            <GeneralSection
+              space={current.space}
+              canEdit={canEdit}
+              isOwner={current.me.isOwner}
+            />
             <div id="aparencia" className="scroll-mt-24">
               <AppearanceSection
                 palette={current.space.eventPalette}
