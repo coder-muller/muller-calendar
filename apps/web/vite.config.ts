@@ -60,7 +60,9 @@ function precompress(): Plugin {
 const CALENDAR_ROOT =
   /\/src\/(routes\/_authed(\._shell(\.calendar)?)?\.tsx|lib\/calendar\/prefetch\.ts)/
 // The entry's and the guests' screens (landing, sign-in, sign-up, password
-// reset, invitation): they must not download the calendar's code.
+// reset, invitation): the calendar's chunk is kept out of their own static
+// imports. A signed-out visit to /calendar still downloads it (calendar.html
+// preloads it) before the redirect to sign-in; the other guest pages do not.
 const ENTRY_ROOT = /\/src\/main\.tsx/
 const GUEST_ROOT =
   /\/src\/routes\/(index|_auth|_auth\.[\w-]+|invite\.\$id)\.tsx/

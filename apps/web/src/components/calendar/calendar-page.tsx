@@ -58,8 +58,10 @@ function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact, nav.count)
   const { openPanel: openExportPanel } = useExportActions()
-  // The panel's code loads after the calendar is up; the shortcut and the
-  // button make sure of it too.
+  // The panel's code loads once the first screen is ready and the browser is
+  // idle; the shortcut, the button (hover, focus, click) and the palette's
+  // command call `preloadExportPanel` too, which also lets the panel show
+  // itself before that.
   useEffect(() => whenIdle(preloadExportPanel, 1000), [])
   const openPanel = useCallback(() => {
     preloadExportPanel()
