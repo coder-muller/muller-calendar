@@ -138,3 +138,35 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   called `visible` with no URL is this tool's own probe: it reads layout, so the
   first forced layout of the page is attributed to it (that is real layout work,
   not probe overhead).
+
+## End-to-end regression suite (`perf:e2e`)
+
+Playwright (headless Chromium) flows that check UI, UX and data of a checkout
+against a clean baseline. Use a database of its own, never `calendar` or
+`calendar_perf`, and reseed before EACH run so every run starts identical:
+
+```sh
+export PERF_DB=calendar_perf_e2e
+bun run perf:seed --scale 0.1
+bun run perf:e2e --root /tmp/mc-base --label main-a     # port 3500, build <root>/apps/web first
+bun run perf:seed --scale 0.1
+bun run perf:e2e --root . --label branch
+bun run perf:e2e-compare main-a branch                  # exit 1 on a diff
+```
+
+- `--only 04,11d` runs the steps whose id starts with one of the prefixes.
+- Steps (desktop 1440x900, phone 390x844 for 14): 01 views/nav/today/mini-month,
+  02 create by drag, 03 edit + history, 04 drag + resize, 05 delete + undo,
+  06 recurring scopes, 07 context menu + duplicate, 08 palette, 09 sidebar
+  hide/solo, 10 export PDF/Excel, 11a-f settings (space, members access,
+  invitations, audit, import, account), 12 space switcher, 13 restricted intern,
+  14 phone. Light theme, `Date` fixed at 2026-12-07T15:00-03:00, reduced motion.
+- Output: `perf-results/e2e/<label>/results.json` (per step status, console /
+  page errors, failed requests, undeclared 4xx, observed `data`) and
+  `<step>[--name].png`.
+- Compare decodes both PNGs on a canvas in Chromium (no dependency), reports
+  the % of differing pixels per screenshot (flag > 0.1%, `--tolerance` per
+  channel, default 3), writes diff images to `perf-results/e2e/diff-<A>-<B>/`
+  and diffs each step's observed `data`.
+- The baseline must be the branch's merge base (`git archive main | tar -x -C
+  <dir>`, copy `.env`, `bun install`, build web), not an older checkout.
