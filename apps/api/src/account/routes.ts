@@ -11,7 +11,7 @@ import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody } from "../http/validate"
 import { deleteSpace, transferOwnership } from "../spaces/ownership"
-import { loadMemberAccess } from "../calendar/member-access"
+import { loadMembershipsAccess } from "../calendar/member-access"
 import { ACCESS_PRESETS, presetOf } from "../spaces/shared"
 import { CONFIRMATION_ACTIONS } from "./confirmation-code"
 import { issueConfirmationCode } from "./confirmation-store"
@@ -270,11 +270,11 @@ export const accountRoutes = new Hono<SessionEnv>()
         })
         .from(members)
         .where(eq(members.userId, userId))
+      const access = await loadMembershipsAccess(
+        tx,
+        remaining.map((membership) => membership.id)
+      )
       for (const membership of remaining) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
-        const access = await loadMemberAccess(tx, membership.organizationId, [
-          membership.id,
-        ])
         // oxlint-disable-next-line eslint/no-await-in-loop -- sequential inside one transaction
         await recordAudit(tx, {
           organizationId: membership.organizationId,

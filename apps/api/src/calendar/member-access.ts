@@ -1,8 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, getTableName, sql, type SQL } from "drizzle-orm"
+import type { PgColumn } from "drizzle-orm/pg-core"
 
 import { calendars, memberAccess, memberCalendarAccess } from "../db/schema"
 import { ApiError } from "../http/errors"
-import type { Executor } from "../spaces/db"
+import { anyOf, type Executor } from "../spaces/db"
 import {
   ACCESS_PRESETS,
   ALL_PERMISSIONS,
@@ -244,47 +245,72 @@ export function planMemberAccess(input: {
 /** The access of a member with no row: "Básico". */
 export const BASIC_ACCESS: MemberAccess = ACCESS_PRESETS.basic
 
-/** Grants of the given members (or the whole space), by member. */
-export async function loadCalendarGrants(
-  executor: Executor,
-  organizationId: string,
-  memberIds?: readonly string[]
-): Promise<Map<string, Record<string, CalendarAccessLevel>>> {
-  if (memberIds?.length === 0) return new Map()
-  // The join keeps a stale row of another space (or of a calendar that is not
-  // shared) from ever granting anything, and caps holidays at "read".
-  const rows = await executor
-    .select({
-      memberId: memberCalendarAccess.memberId,
-      calendarId: memberCalendarAccess.calendarId,
-      level: memberCalendarAccess.level,
-      kind: calendars.kind,
-    })
-    .from(memberCalendarAccess)
-    .innerJoin(calendars, eq(calendars.id, memberCalendarAccess.calendarId))
-    .where(
-      and(
-        eq(memberCalendarAccess.organizationId, organizationId),
-        eq(calendars.organizationId, organizationId),
-        eq(calendars.visibility, "space"),
-        memberIds
-          ? inArray(memberCalendarAccess.memberId, [...memberIds])
-          : undefined
-      )
+/**
+ * A restricted member's grants as one scalar subquery: a JSON object of
+ * calendar id → level, so a member's stored access costs no query of its own.
+ * The join keeps a stale row of another space (or of a calendar that is not
+ * shared) from ever granting anything, and caps holidays at "read". Null for a
+ * member who is not restricted (their grants never count). Read it with
+ * `parseGrants`.
+ */
+export function calendarGrantsSql(member: {
+  id: PgColumn
+  organizationId: PgColumn
+  restricted: PgColumn
+}) {
+  // Drizzle leaves the table off a column when a query reads one table, which
+  // would make these references ambiguous inside the subquery: always qualify.
+  const id = qualified(member.id)
+  const organizationId = qualified(member.organizationId)
+  const grantMember = qualified(memberCalendarAccess.memberId)
+  const grantCalendar = qualified(memberCalendarAccess.calendarId)
+  const grantOrganization = qualified(memberCalendarAccess.organizationId)
+  const grantLevel = qualified(memberCalendarAccess.level)
+  const calendarId = qualified(calendars.id)
+  const calendarOrganization = qualified(calendars.organizationId)
+  return sql<unknown>`case when ${qualified(member.restricted)} then (
+    select coalesce(
+      jsonb_object_agg(
+        ${grantCalendar},
+        case when ${qualified(calendars.kind)} = 'holidays' then 'read' else ${grantLevel} end
+      ),
+      '{}'::jsonb
     )
+    from ${memberCalendarAccess}
+    inner join ${calendars} on ${calendarId} = ${grantCalendar}
+    where ${grantMember} = ${id}
+      and ${grantOrganization} = ${organizationId}
+      and ${calendarOrganization} = ${organizationId}
+      and ${qualified(calendars.visibility)} = 'space'
+  ) end`
+}
 
-  const grants = new Map<string, Record<string, CalendarAccessLevel>>()
-  for (const row of rows) {
-    if (!isCalendarAccessLevel(row.level)) continue
-    const forMember = grants.get(row.memberId) ?? {}
-    forMember[row.calendarId] = capLevel(row.kind, row.level)
-    grants.set(row.memberId, forMember)
+function qualified(column: PgColumn) {
+  return sql.raw(`"${getTableName(column.table)}"."${column.name}"`)
+}
+
+/** The value of `calendarGrantsSql`, keeping only known levels. */
+export function parseGrants(
+  value: unknown
+): Record<string, CalendarAccessLevel> {
+  let object: unknown = value
+  if (typeof object === "string") {
+    try {
+      object = JSON.parse(object)
+    } catch {
+      return {}
+    }
+  }
+  const grants: Record<string, CalendarAccessLevel> = {}
+  if (typeof object !== "object" || object === null) return grants
+  for (const [calendarId, level] of Object.entries(object)) {
+    if (isCalendarAccessLevel(level)) grants[calendarId] = level
   }
   return grants
 }
 
 /** A stored row with its grants as the access it stands for. */
-function accessFromRow(
+export function accessFromRow(
   row: { permissions: unknown; calendarsRestricted: boolean } | undefined,
   grants: Record<string, CalendarAccessLevel> | undefined
 ): MemberAccess {
@@ -304,32 +330,51 @@ function accessFromRow(
  * A member with no row reads as "Básico". The owner has no row either, so
  * callers settle the owner before using this.
  */
-export async function loadMemberAccess(
+async function loadMemberAccess(
   executor: Executor,
   organizationId: string,
   memberIds?: readonly string[]
 ): Promise<Map<string, MemberAccess>> {
   if (memberIds?.length === 0) return new Map()
-  const [rows, grants] = await Promise.all([
-    executor
-      .select({
-        memberId: memberAccess.memberId,
-        permissions: memberAccess.permissions,
-        calendarsRestricted: memberAccess.calendarsRestricted,
-      })
-      .from(memberAccess)
-      .where(
-        and(
-          eq(memberAccess.organizationId, organizationId),
-          memberIds ? inArray(memberAccess.memberId, [...memberIds]) : undefined
-        )
-      ),
-    loadCalendarGrants(executor, organizationId, memberIds),
-  ])
+  return readMemberAccess(
+    executor,
+    and(
+      eq(memberAccess.organizationId, organizationId),
+      memberIds ? anyOf(memberAccess.memberId, memberIds) : undefined
+    )
+  )
+}
+
+/**
+ * The stored access of memberships that may sit in different spaces, in one
+ * statement (a member id belongs to one space; its grants are read against it).
+ */
+export async function loadMembershipsAccess(
+  executor: Executor,
+  memberIds: readonly string[]
+): Promise<Map<string, MemberAccess>> {
+  if (memberIds.length === 0) return new Map()
+  return readMemberAccess(executor, anyOf(memberAccess.memberId, memberIds))
+}
+
+async function readMemberAccess(executor: Executor, where: SQL | undefined) {
+  const rows = await executor
+    .select({
+      memberId: memberAccess.memberId,
+      permissions: memberAccess.permissions,
+      calendarsRestricted: memberAccess.calendarsRestricted,
+      grants: calendarGrantsSql({
+        id: memberAccess.memberId,
+        organizationId: memberAccess.organizationId,
+        restricted: memberAccess.calendarsRestricted,
+      }),
+    })
+    .from(memberAccess)
+    .where(where)
   return new Map(
     rows.map((row) => [
       row.memberId,
-      accessFromRow(row, grants.get(row.memberId)),
+      accessFromRow(row, parseGrants(row.grants)),
     ])
   )
 }
@@ -360,15 +405,15 @@ export async function writeMemberAccess(
   const isBasic =
     Object.keys(permissions).length === 0 && !calendarAccess.restricted
 
+  const entries = Object.entries(calendarAccess.levels)
+  // In order: the grants are deleted before they are inserted again.
   await tx
     .delete(memberCalendarAccess)
     .where(eq(memberCalendarAccess.memberId, memberId))
-
   if (isBasic) {
     await tx.delete(memberAccess).where(eq(memberAccess.memberId, memberId))
     return
   }
-
   await tx
     .insert(memberAccess)
     .values({
@@ -385,8 +430,6 @@ export async function writeMemberAccess(
         updatedAt: new Date(),
       },
     })
-
-  const entries = Object.entries(calendarAccess.levels)
   if (calendarAccess.restricted && entries.length > 0) {
     await tx.insert(memberCalendarAccess).values(
       entries.map(([calendarId, level]) => ({

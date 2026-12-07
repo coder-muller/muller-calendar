@@ -1,12 +1,15 @@
-import { and, asc, desc, eq, gt } from "drizzle-orm"
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
 import { actorOf } from "../audit/record"
 import {
+  accessFromRow,
   BASIC_ACCESS,
+  calendarAccessToWire,
+  calendarGrantsSql,
   levelOn,
-  loadMemberAccess,
+  parseGrants,
   type CalendarAccess,
 } from "../calendar/member-access"
 import {
@@ -15,11 +18,18 @@ import {
   type CalendarColor,
 } from "../calendar/shared"
 import { getDb } from "../db"
-import { calendars, invitations, members, users } from "../db/schema"
+import {
+  calendars,
+  invitations,
+  memberAccess,
+  members,
+  organizations,
+  users,
+} from "../db/schema"
 import { jsonBody } from "../http/validate"
 import { publishFromRequest, publishRevoke } from "../realtime/publish"
 import { requirePermission, type SpaceEnv } from "./context"
-import { loadOwnerLabel } from "./db"
+import { ownerLabelOf } from "./db"
 import { changeMemberAccess, removeMember } from "./member-changes"
 import { canSeeMemberEmails, visibleEmail } from "./member-emails"
 import { hasOwnerRole } from "./permissions"
@@ -116,67 +126,144 @@ function viewOf(access: MemberAccess, visibleIds: ReadonlySet<string>) {
   }
 }
 
+/** One row of the member list, with the stored access when it was asked for. */
+type MemberListRow = {
+  id: string
+  userId: string
+  role: string
+  createdAt: Date
+  name: string
+  email: string
+  image: string | null
+  ownerLabel: string
+  stored: MemberAccess | undefined
+}
+
+/**
+ * The members, their people, the owner's label and (for whoever may read
+ * everyone's access) every member's stored access with their grants: ONE
+ * statement instead of one per table. The owner label is an uncorrelated
+ * scalar subquery (read once), so it rides on the rows.
+ */
+async function loadMemberList(
+  organizationId: string,
+  withAccess: boolean
+): Promise<MemberListRow[]> {
+  const db = getDb()
+  const columns = {
+    id: members.id,
+    userId: members.userId,
+    role: members.role,
+    createdAt: members.createdAt,
+    name: users.name,
+    email: users.email,
+    image: users.image,
+    ownerLabel: sql<
+      string | null
+    >`(select ${organizations.ownerRoleLabel} from ${organizations} where ${organizations.id} = ${organizationId})`,
+  }
+  const rows = await (withAccess
+    ? db
+        .select({
+          ...columns,
+          permissions: memberAccess.permissions,
+          calendarsRestricted: memberAccess.calendarsRestricted,
+          grants: calendarGrantsSql({
+            id: members.id,
+            organizationId: members.organizationId,
+            restricted: memberAccess.calendarsRestricted,
+          }),
+        })
+        .from(members)
+        .innerJoin(users, eq(users.id, members.userId))
+        .leftJoin(memberAccess, eq(memberAccess.memberId, members.id))
+        .where(eq(members.organizationId, organizationId))
+        .orderBy(asc(members.createdAt))
+    : db
+        .select({
+          ...columns,
+          permissions: sql<null>`null`,
+          calendarsRestricted: sql<null>`null`,
+          grants: sql<null>`null`,
+        })
+        .from(members)
+        .innerJoin(users, eq(users.id, members.userId))
+        .where(eq(members.organizationId, organizationId))
+        .orderBy(asc(members.createdAt)))
+
+  return rows.map((row): MemberListRow => ({
+    id: row.id,
+    userId: row.userId,
+    role: row.role,
+    createdAt: row.createdAt,
+    name: row.name,
+    email: row.email,
+    image: row.image,
+    ownerLabel: ownerLabelOf(row.ownerLabel),
+    stored:
+      withAccess && row.permissions !== null
+        ? accessFromRow(
+            {
+              permissions: row.permissions,
+              calendarsRestricted: row.calendarsRestricted ?? false,
+            },
+            parseGrants(row.grants)
+          )
+        : undefined,
+  }))
+}
+
 export const membersRoutes = new Hono<SpaceEnv>()
   .get("/", async (c) => {
     const space = c.var.space
     const { organizationId, memberId, permissions } = space
-    const db = getDb()
     // Only people who manage members or invitations read real addresses.
     const reveal = canSeeMemberEmails(permissions)
     // Whoever may change access reads everyone's; the rest only their own.
     const readsAll = canGrant(permissions, { member: ["update"] })
 
-    const [ownerLabel, shared, memberRows, invitationRows, stored] =
-      await Promise.all([
-        loadOwnerLabel(db, organizationId),
-        loadVisibleCalendars(organizationId, space.calendarAccess),
-        db
-          .select({
-            id: members.id,
-            userId: members.userId,
-            role: members.role,
-            createdAt: members.createdAt,
-            name: users.name,
-            email: users.email,
-            image: users.image,
-          })
-          .from(members)
-          .innerJoin(users, eq(users.id, members.userId))
-          .where(eq(members.organizationId, organizationId))
-          .orderBy(asc(members.createdAt)),
-        db
-          .select({
-            id: invitations.id,
-            email: invitations.email,
-            accessPreset: invitations.accessPreset,
-            expiresAt: invitations.expiresAt,
-            createdAt: invitations.createdAt,
-            inviterName: users.name,
-          })
-          .from(invitations)
-          .innerJoin(users, eq(users.id, invitations.inviterId))
-          .where(
-            and(
-              eq(invitations.organizationId, organizationId),
-              eq(invitations.status, "pending"),
-              gt(invitations.expiresAt, new Date())
-            )
+    const [shared, memberRows, invitationRows] = await Promise.all([
+      loadVisibleCalendars(organizationId, space.calendarAccess),
+      loadMemberList(organizationId, readsAll),
+      getDb()
+        .select({
+          id: invitations.id,
+          email: invitations.email,
+          accessPreset: invitations.accessPreset,
+          expiresAt: invitations.expiresAt,
+          createdAt: invitations.createdAt,
+          inviterName: users.name,
+        })
+        .from(invitations)
+        .innerJoin(users, eq(users.id, invitations.inviterId))
+        .where(
+          and(
+            eq(invitations.organizationId, organizationId),
+            eq(invitations.status, "pending"),
+            gt(invitations.expiresAt, new Date())
           )
-          .orderBy(desc(invitations.createdAt)),
-        // Everyone's access for those who may change it, else only their own.
-        loadMemberAccess(db, organizationId, readsAll ? undefined : [memberId]),
-      ])
+        )
+        .orderBy(desc(invitations.createdAt)),
+    ])
     const visibleIds = new Set(shared.map((calendar) => calendar.id))
 
-    const accessOf = (member: { id: string; role: string }) => {
+    const accessOf = (member: MemberListRow) => {
       if (!readsAll && member.id !== memberId) return null
       // The owner holds everything and has no stored row.
       if (hasOwnerRole(member.role)) return ACCESS_PRESETS.full
-      return viewOf(stored.get(member.id) ?? BASIC_ACCESS, visibleIds)
+      // Without the right to read everyone's, the caller's own access is
+      // what the request already resolved.
+      const stored = readsAll
+        ? (member.stored ?? BASIC_ACCESS)
+        : {
+            permissions: space.permissions,
+            calendarAccess: calendarAccessToWire(space.calendarAccess),
+          }
+      return viewOf(stored, visibleIds)
     }
 
     return c.json({
-      ownerLabel,
+      ownerLabel: memberRows[0]?.ownerLabel ?? ownerLabelOf(null),
       calendars: shared,
       members: memberRows.map((member) => ({
         id: member.id,
@@ -210,31 +297,37 @@ export const membersRoutes = new Hono<SpaceEnv>()
     requirePermission(space, { member: ["update"] })
 
     const body = c.req.valid("json")
+    const memberId = c.req.param("memberId")
     const saved = await getDb().transaction((tx) =>
-      changeMemberAccess(tx, space, actorOf(c), c.req.param("memberId"), {
+      changeMemberAccess(tx, space, actorOf(c), memberId, {
         // Unknown keys are dropped here.
         permissions: sanitizePermissions(body.permissions),
         calendarAccess: body.calendarAccess,
       })
     )
 
-    // Permissions and calendar reach decide canEdit/canDelete in calendars and
-    // events too, and which calendars the member sees at all.
+    // Permissions and calendar reach decide canEdit/canDelete and which
+    // calendars the member sees, but only for the member whose access changed:
+    // their calendars and events refresh, everyone else's views are the same.
+    // The members list (and history) is the space's.
     if (saved.changed) {
-      void publishFromRequest(c, space.organizationId, [
-        "space",
-        "calendars",
-        "events",
-      ])
+      void publishFromRequest(c, space.organizationId, ["space"])
+      void publishFromRequest(
+        c,
+        space.organizationId,
+        ["calendars", "events"],
+        { userId: saved.targetUserId }
+      )
     }
 
-    const visible = await loadVisibleCalendars(
-      space.organizationId,
-      space.calendarAccess
+    // The shared calendars the caller reaches (the ones read, locked, by the
+    // save), so a grant the caller cannot see is left out.
+    const visibleIds = new Set(
+      saved.shared
+        .filter((item) => levelOn(space.calendarAccess, item.id) !== undefined)
+        .map((item) => item.id)
     )
-    return c.json({
-      access: viewOf(saved.access, new Set(visible.map((item) => item.id))),
-    })
+    return c.json({ access: viewOf(saved.access, visibleIds) })
   })
 
   .delete("/:memberId", async (c) => {
@@ -250,11 +343,10 @@ export const membersRoutes = new Hono<SpaceEnv>()
       spaceId: space.organizationId,
       userId: removed.userId,
     })
-    void publishFromRequest(c, space.organizationId, [
-      "space",
-      "calendars",
-      "events",
-    ])
+    // Nobody else's calendars or events change: the private calendars that
+    // went were only theirs to see, the shared ones and every event stay (the
+    // person's account and name stay too). The members list and history do.
+    void publishFromRequest(c, space.organizationId, ["space"])
 
     return c.json({ ok: true })
   })

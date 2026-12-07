@@ -63,13 +63,15 @@ export function publishRevoke(input: { spaceId: string; userId?: string }) {
 /**
  * `publishChange` for the caller's active space, echoing their tab's origin
  * to their own streams. `audience: "actor"` keeps it to the caller's streams
- * (their private calendars, their hidden toggles); the default is the space.
+ * (their private calendars, their hidden toggles); `{ userId }` keeps it to
+ * that person's streams (what changed is only their own view); the default is
+ * the space.
  */
 export function publishFromRequest(
   c: Context<SpaceEnv>,
   spaceId: string,
   topics: RealtimeTopic[],
-  audience: "space" | "actor" = "space"
+  audience: "space" | "actor" | { userId: string } = "space"
 ) {
   const actorId = c.var.user.id
   return publishChange({
@@ -77,6 +79,11 @@ export function publishFromRequest(
     topics,
     origin: parseOrigin(c.req.header(ORIGIN_HEADER)),
     actorId,
-    userId: audience === "actor" ? actorId : undefined,
+    userId:
+      audience === "actor"
+        ? actorId
+        : typeof audience === "object"
+          ? audience.userId
+          : undefined,
   })
 }

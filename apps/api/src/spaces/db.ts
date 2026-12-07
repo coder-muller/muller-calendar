@@ -1,12 +1,22 @@
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, sql, type SQLWrapper } from "drizzle-orm"
 
 import { getDb } from "../db"
-import { members, organizations, sessions } from "../db/schema"
+import { members, sessions } from "../db/schema"
 import { OWNER_ROLE_LABEL } from "./shared"
 
 type Db = ReturnType<typeof getDb>
 /** Either the pool or a transaction: both expose the same query builders. */
 export type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0]
+
+/**
+ * `column in (...)` with ONE array parameter. `inArray` writes one placeholder
+ * per value, so every list length is a different statement text and, with
+ * server-side prepared statements, a separate prepared statement per
+ * connection. An empty list matches nothing (`= any('{}')` is false).
+ */
+export function anyOf(column: SQLWrapper, values: readonly string[]) {
+  return sql`${column} = any(${sql.param([...values])}::text[])`
+}
 
 export async function isMember(
   executor: Executor,
@@ -71,16 +81,4 @@ export async function repairActiveSpace(
 /** What the space calls its owner position ("Dono" until it renames it). */
 export function ownerLabelOf(label: string | null | undefined) {
   return label?.trim() || OWNER_ROLE_LABEL
-}
-
-export async function loadOwnerLabel(
-  executor: Executor,
-  organizationId: string
-) {
-  const [row] = await executor
-    .select({ label: organizations.ownerRoleLabel })
-    .from(organizations)
-    .where(eq(organizations.id, organizationId))
-    .limit(1)
-  return ownerLabelOf(row?.label)
 }

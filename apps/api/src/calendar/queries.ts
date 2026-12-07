@@ -1,9 +1,9 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm"
+import { and, eq, or } from "drizzle-orm"
 
 import { calendars } from "../db/schema"
 import { ApiError } from "../http/errors"
 import type { SpaceContext, SpaceEnv } from "../spaces/context"
-import type { Executor } from "../spaces/db"
+import { anyOf, type Executor } from "../spaces/db"
 import { canSeeCalendar, type Viewer } from "./access"
 
 /** What a calendar row needs for access checks and responses. */
@@ -66,8 +66,9 @@ export function visibleTo(
       own,
       and(
         eq(calendars.visibility, "space"),
-        // `in ()` is invalid SQL: nothing granted means nothing shared.
-        granted.length > 0 ? inArray(calendars.id, granted) : sql`false`
+        // One array parameter keeps the statement text the same whatever is
+        // granted; nothing granted matches nothing.
+        anyOf(calendars.id, granted)
       )
     )
   )
