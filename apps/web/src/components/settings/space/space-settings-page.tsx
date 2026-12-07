@@ -83,7 +83,10 @@ export function SpaceSettingsPage() {
             {current.me.isOwner ? (
               <>
                 <div id="transfer" className="scroll-mt-24">
-                  <TransferSection spaceName={current.space.name} />
+                  <TransferSection
+                    spaceName={current.space.name}
+                    ownerLabel={current.space.ownerLabel}
+                  />
                 </div>
                 <div id="excluir-espaco" className="scroll-mt-24">
                   <DangerZone spaceName={current.space.name} />

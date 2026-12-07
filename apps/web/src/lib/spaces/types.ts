@@ -5,11 +5,8 @@ import type {
   EventPalette,
   MemberAccess,
   MemberCalendarAccess,
-  PermissionMap as SharedPermissionMap,
+  PermissionMap,
 } from "api/spaces-shared"
-
-/** A member's permissions: per resource, the actions it allows. */
-export type PermissionMap = SharedPermissionMap
 
 export type SpaceSummary = {
   id: string

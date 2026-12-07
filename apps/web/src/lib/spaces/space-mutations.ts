@@ -15,7 +15,7 @@ import {
 } from "@/lib/spaces/logo-api"
 import { useRefreshSpaces } from "@/lib/spaces/refresh"
 import { getBelievedSpaceId } from "@/lib/spaces/space-header"
-import type { ConfirmationProof, TransferAfter } from "@/lib/spaces/types"
+import type { ConfirmationProof } from "@/lib/spaces/types"
 
 /**
  * better-auth requires a slug; the server only fills it in when absent, so we
@@ -229,35 +229,6 @@ export function useDeleteSpace() {
       // one fails, or the screen would keep showing a deleted space.
       try {
         await activate(result.nextSpaceId)
-      } finally {
-        await refresh()
-      }
-      return result
-    },
-  })
-}
-
-/**
- * Hands the active space to another member, after the e-mailed code or a passkey. `after`
- * says what happens to me: stay with full access, or leave.
- */
-export function useTransferOwnership() {
-  const refresh = useRefreshSpaces()
-
-  return useMutation({
-    mutationFn: async (
-      input: {
-        memberId: string
-        after: TransferAfter
-      } & ConfirmationProof
-    ) => {
-      const result = await unwrap(
-        api.api.spaces["transfer-ownership"].$post({ json: input })
-      )
-      // The transfer is done on the server: refresh whatever happens next.
-      try {
-        // Left: the active space is gone from my list, move to the next one.
-        if (result.left) await activate(result.nextSpaceId)
       } finally {
         await refresh()
       }
