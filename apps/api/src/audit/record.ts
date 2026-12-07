@@ -117,17 +117,16 @@ function normalizeJson(value: unknown): unknown {
 
 /**
  * A full record as a compact snapshot: dates as ISO strings, null and
- * undefined keys dropped, `organizationId` (the entry already has it) and
- * `omit` left out.
+ * undefined keys dropped and `organizationId` (the entry already has it) left
+ * out.
  */
 export function snapshotOf(
-  row: Record<string, unknown>,
-  omit: readonly string[] = []
+  row: Record<string, unknown>
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(row)) {
     if (value === null || value === undefined) continue
-    if (key === "organizationId" || omit.includes(key)) continue
+    if (key === "organizationId") continue
     result[key] = normalizeJson(value)
   }
   return result

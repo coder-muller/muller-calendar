@@ -552,9 +552,9 @@ const FULL_SWEEP_EVERY_MS = 60 * 60 * 1000
  */
 export async function purgeOrphans(
   executor: Executor,
-  organizationId: string,
-  now = Date.now()
+  organizationId: string
 ) {
+  const now = Date.now()
   const cutoff = new Date(now - EVENT_RESTORE_WINDOW_MS)
   const gone = (candidates: SQL | undefined) => {
     const recent = alias(eventActivity, "recent")

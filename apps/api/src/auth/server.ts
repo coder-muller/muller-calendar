@@ -32,7 +32,6 @@ import { getEnv } from "../env"
 import { publishChange } from "../realtime/publish"
 import { resolveMemberContext } from "../spaces/context"
 import { findOldestSpaceId, isMember, repairActiveSpace } from "../spaces/db"
-import { defaultSpaceLogo } from "../spaces/logo"
 import { hasOwnerRole } from "../spaces/permissions"
 import {
   ac,
@@ -41,6 +40,8 @@ import {
   DEFAULT_EVENT_PALETTE,
   INVITATION_EXPIRES_IN_DAYS,
   presetOrBasic,
+  randomLogoSeed,
+  spaceLogoUrl,
   memberRole,
   owner,
   OWNER_ROLE,
@@ -573,7 +574,7 @@ function createAuth() {
         },
         organizationHooks: {
           beforeCreateOrganization: async ({ organization: draft }) => ({
-            data: { ...draft, logo: draft.logo || defaultSpaceLogo() },
+            data: { ...draft, logo: draft.logo || spaceLogoUrl(randomLogoSeed()) },
           }),
           afterCreateOrganization: async ({ organization: created, user }) => {
             await insertDefaultCalendar(getDb(), created.id, user.id)

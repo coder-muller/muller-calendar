@@ -195,7 +195,7 @@ export type Fixtures = {
   sharedCalendar: string
   privateCalendar: string
   s2Calendar: string
-  addMember: (spaceId: string, role: string) => Promise<Actor>
+  addMember: (spaceId: string) => Promise<Actor>
   /** Uniquely-named tab origin accepted by the API's origin pattern. */
   origin: () => string
 }
@@ -316,8 +316,8 @@ export async function createFixtures(): Promise<Fixtures> {
     sharedCalendar,
     privateCalendar,
     s2Calendar,
-    addMember: (spaceId, role) =>
-      createActor(`extra${(counter += 1)}`, spaceId, role),
+    addMember: (spaceId) =>
+      createActor(`extra${(counter += 1)}`, spaceId, "member"),
     origin: () => `o${prefix}${(counter += 1)}`,
   }
 }

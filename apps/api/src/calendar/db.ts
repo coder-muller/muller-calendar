@@ -6,7 +6,6 @@ import {
   DEFAULT_HOLIDAY_CATEGORIES,
   HOLIDAYS_CALENDAR_COLOR,
   HOLIDAYS_CALENDAR_NAME,
-  type HolidayCategory,
 } from "./holidays"
 import { DEFAULT_CALENDAR_COLOR, DEFAULT_CALENDAR_NAME } from "./shared"
 
@@ -32,8 +31,7 @@ export async function insertDefaultCalendar(
  */
 export async function insertHolidaysCalendar(
   executor: Executor,
-  organizationId: string,
-  categories: readonly HolidayCategory[] = DEFAULT_HOLIDAY_CATEGORIES
+  organizationId: string
 ) {
   await executor
     .insert(calendars)
@@ -44,7 +42,7 @@ export async function insertHolidaysCalendar(
       color: HOLIDAYS_CALENDAR_COLOR,
       visibility: "space",
       kind: "holidays",
-      holidayCategories: [...categories],
+      holidayCategories: [...DEFAULT_HOLIDAY_CATEGORIES],
     })
     .onConflictDoNothing()
 }

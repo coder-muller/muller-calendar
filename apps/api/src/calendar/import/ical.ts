@@ -251,9 +251,9 @@ function parseWallString(value: unknown, tzid: unknown): Wall | null {
   }
 }
 
-function parseWall(prop: JProp | undefined, value?: unknown): Wall | null {
+function parseWall(prop: JProp | undefined): Wall | null {
   if (!prop) return null
-  return parseWallString(value ?? prop[3], prop[1].tzid)
+  return parseWallString(prop[3], prop[1].tzid)
 }
 
 function wallMs(wall: Wall) {
