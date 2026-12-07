@@ -1,5 +1,10 @@
-import { useCallback, useRef, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  hashKey,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query"
 import type { AccessPresetKey, MemberAccess } from "api/spaces-shared"
 
 import { api, apiErrorMessage, unwrap, unwrapAuth } from "@/lib/api"
@@ -104,7 +109,32 @@ type SaveChain = {
   confirmed: MemberAccess
   /** The newest wanted access, not sent yet. */
   queued: MemberAccess | null
+  /** The newest access shown: what a refetch landing mid-chain must keep. */
+  wanted: MemberAccess
   running: boolean
+}
+
+function sameAccess(a: MemberAccess | null, b: MemberAccess): boolean {
+  return a !== null && JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Shows `access` for one member in the members cache. */
+function showAccess(
+  queryClient: QueryClient,
+  key: readonly unknown[],
+  memberId: string,
+  access: MemberAccess
+) {
+  queryClient.setQueryData<SpaceMembers>(key, (data) =>
+    data
+      ? {
+          ...data,
+          members: data.members.map((member) =>
+            member.id === memberId ? { ...member, access } : member
+          ),
+        }
+      : data
+  )
 }
 
 /**
@@ -123,21 +153,35 @@ export function useUpdateMemberAccess() {
   const chains = useRef(new Map<string, SaveChain>())
   const [saved, setSaved] = useState<Record<string, number>>({})
 
+  // A refetch (focus, realtime) can land while a save is in flight and bring
+  // back the access from before it. While a chain runs, its newest wanted
+  // access is put back over whatever arrived, so the next change is computed
+  // from what the person sees and nothing they did is lost.
+  useEffect(() => {
+    const key = queryKeys.members(spaceId)
+    const hash = hashKey(key)
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return
+      if (event.query.queryHash !== hash || chains.current.size === 0) return
+      const data = queryClient.getQueryData<SpaceMembers>(key)
+      for (const [memberId, chain] of chains.current) {
+        const shown = data?.members.find((member) => member.id === memberId)
+        // Compared by value: structural sharing may keep the cached object
+        // when it equals what is wanted, and putting it back is itself a
+        // cache update, so a reference check would loop.
+        if (shown && !sameAccess(shown.access, chain.wanted)) {
+          showAccess(queryClient, key, memberId, chain.wanted)
+        }
+      }
+    })
+  }, [queryClient, spaceId])
+
   const update = useCallback(
     async (memberId: string, next: MemberAccess) => {
       const key = queryKeys.members(spaceId)
 
       function show(access: MemberAccess) {
-        queryClient.setQueryData<SpaceMembers>(key, (data) =>
-          data
-            ? {
-                ...data,
-                members: data.members.map((member) =>
-                  member.id === memberId ? { ...member, access } : member
-                ),
-              }
-            : data
-        )
+        showAccess(queryClient, key, memberId, access)
       }
 
       async function drain(chain: SaveChain) {
@@ -161,6 +205,7 @@ export function useUpdateMemberAccess() {
               chain.confirmed = sending
             } catch (error) {
               chain.queued = null
+              chain.wanted = chain.confirmed
               show(chain.confirmed)
               const message = apiErrorMessage(
                 error,
@@ -192,10 +237,16 @@ export function useUpdateMemberAccess() {
           .getQueryData<SpaceMembers>(key)
           ?.members.find((member) => member.id === memberId)?.access
         if (!current) return
-        chain = { confirmed: current, queued: null, running: false }
+        chain = {
+          confirmed: current,
+          queued: null,
+          wanted: current,
+          running: false,
+        }
         chains.current.set(memberId, chain)
       }
 
+      chain.wanted = next
       show(next)
       chain.queued = next
       if (!chain.running) void drain(chain)
