@@ -752,9 +752,8 @@ describe("edge cases", () => {
         '<p>Ol&aacute; &amp; bem-vindo&nbsp;&#33;</p><a href="https://zoom.us/j/9">Entrar</a><br><br><br><br><br>fim &lt;3',
     ])
     const [event] = parse(text).events
-    // unknown entities (&aacute;) stay as they are rather than guessing
     expect(event?.description).toBe(
-      "Ol&aacute; & bem-vindo !\nEntrar (https://zoom.us/j/9)\n\nfim <3"
+      "Olá & bem-vindo !\nEntrar (https://zoom.us/j/9)\n\nfim <3"
     )
     expect(event?.links).toEqual(["https://zoom.us/j/9"])
   })

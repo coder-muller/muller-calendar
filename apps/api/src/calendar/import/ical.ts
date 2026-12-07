@@ -52,8 +52,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MINUTE_MS = 60 * 1000
 const MINIMUM_DURATION_MS = 15 * MINUTE_MS
 const UNTITLED = "(Sem título)"
-/** Verification window and size: first 1000 occurrences within 5 years. */
-const VERIFY_LIMIT = 1000
+/**
+ * Verification window and size: first 500 occurrences within 5 years. Each
+ * series costs about VERIFY_LIMIT iterations in two engines, so this bounds
+ * the work of a 20k-series file; a divergence past the 500th occurrence (far
+ * beyond a year for anything but daily rules) goes unchecked.
+ */
+const VERIFY_LIMIT = 500
 const VERIFY_YEARS_MS = 5 * 366 * DAY_MS
 
 // ---------------------------------------------------------------------------
@@ -115,12 +120,22 @@ function parseJcal(text: string): JComp[] | null {
   return calendars.length > 0 ? calendars : null
 }
 
+const isBegin = (line: string) => /^BEGIN:VEVENT/i.test(line)
+const isEnd = (line: string) => /^END:VEVENT/i.test(line)
+
 type Salvaged = { calendars: JComp[]; unreadable: ImportSkipped[] }
 
-/** One broken line makes ical.js throw for the whole file: retry one VEVENT at a time. */
+/**
+ * One broken line makes ical.js throw for the whole file: retry one VEVENT at
+ * a time. A single linear pass over the lines; a BEGIN:VEVENT that is never
+ * closed (before the next BEGIN or the end) is not an event.
+ */
 function salvage(text: string): Salvaged | null {
-  const first = text.search(/^BEGIN:VEVENT/im)
-  const header = first < 0 ? text : text.slice(0, first)
+  const lines = text.split(/\r\n|\n|\r/)
+  const firstLine = lines.findIndex(isBegin)
+  const header = (firstLine < 0 ? lines : lines.slice(0, firstLine)).join(
+    "\r\n"
+  )
   let calendar: JComp | undefined
   try {
     calendar = parseJcal(`${header}\r\nEND:VCALENDAR\r\n`)?.[0]
@@ -128,17 +143,31 @@ function salvage(text: string): Salvaged | null {
     return null
   }
   if (!calendar) return null
+
+  const blocks: string[][] = []
+  let open = -1
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]
+    if (isBegin(line)) {
+      open = index
+    } else if (isEnd(line) && open >= 0) {
+      blocks.push(lines.slice(open, index + 1))
+      open = -1
+    }
+  }
+
   const unreadable: ImportSkipped[] = []
-  for (const match of text.matchAll(/^BEGIN:VEVENT[\s\S]*?^END:VEVENT/gim)) {
+  for (const block of blocks) {
+    const body = block.join("\r\n")
     try {
       const parsed = parseJcal(
-        `BEGIN:VCALENDAR\r\n${match[0]}\r\nEND:VCALENDAR\r\n`
+        `BEGIN:VCALENDAR\r\n${body}\r\nEND:VCALENDAR\r\n`
       )
       const vevent = parsed?.[0]?.[2][0]
       if (vevent) calendar[2].push(vevent)
       else throw new Error("empty")
     } catch {
-      const summary = /^SUMMARY[^:\n]*:(.*)$/im.exec(match[0])?.[1]?.trim()
+      const summary = /^SUMMARY[^:\n]*:(.*)$/im.exec(body)?.[1]?.trim()
       unreadable.push({
         title: summary || UNTITLED,
         start: null,
@@ -332,15 +361,28 @@ type Texts = {
   linksDropped: number
 }
 
+/** First `max` UTF-16 units, never ending on half a surrogate pair. */
+function capUnits(text: string, max: number) {
+  if (text.length <= max) return text
+  const last = text.charCodeAt(max - 1)
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max)
+}
+
 function buildTexts(props: Map<string, JProp[]>): Texts {
   const rawTitle = (textOf(props.get("summary")?.[0]) ?? "")
     .replace(/\s+/g, " ")
     .trim()
   const title = truncateWithEllipsis(rawTitle || UNTITLED, EVENT_TITLE_MAX)
 
-  const rawDescription = textOf(props.get("description")?.[0]) ?? ""
+  // Only EVENT_DESCRIPTION_MAX characters survive, so a huge DESCRIPTION is
+  // cut before conversion (markup can shrink it, hence the 4x margin).
+  const fullDescription = textOf(props.get("description")?.[0]) ?? ""
+  const rawLimit = EVENT_DESCRIPTION_MAX * 4
+  const rawDescription = capUnits(fullDescription, rawLimit)
   const stripped = stripConferenceBlock(htmlToText(rawDescription))
   const description = truncateWithEllipsis(stripped.text, EVENT_DESCRIPTION_MAX)
+  const descriptionCut =
+    description.truncated || rawDescription.length < fullDescription.length
 
   const candidates = [
     textOf(props.get("x-google-conference")?.[0]),
@@ -364,7 +406,7 @@ function buildTexts(props: Map<string, JProp[]>): Texts {
     description: description.text === "" ? null : description.text,
     links,
     titleTruncated: title.truncated,
-    descriptionTruncated: description.truncated,
+    descriptionTruncated: descriptionCut,
     linksDropped,
   }
 }
@@ -456,7 +498,7 @@ function resolveTimes(
   }
 
   // A start inside a DST gap moves forward past the end: keep the wall length.
-  if (!allDay && endMs < startMs && endWall && !start.utc && !endWall.utc) {
+  if (!allDay && endMs <= startMs && endWall && !start.utc && !endWall.utc) {
     const length = wallMs(endWall) - wallMs(start)
     if (length > 0) endMs = startMs + length
   }
@@ -630,7 +672,8 @@ function localStart(times: Times, zone: string | null): LocalStart {
 function endOf(
   recur: Recur,
   times: Times,
-  zone: string | null
+  zone: string | null,
+  startZone: string
 ): RecurrenceRule["ends"] | null {
   const count = recur.count
   const until = recur.until
@@ -645,9 +688,22 @@ function endOf(
     const wall = parseWallString(until, null)
     if (!wall) return null
     let day = `${String(wall.year).padStart(4, "0")}-${String(wall.month).padStart(2, "0")}-${String(wall.day).padStart(2, "0")}`
-    if (wall.utc && !times.allDay && zone !== null) {
-      const instant = wallMs(wall)
-      day = formatDateOnly(new Date(instant + offsetAt(zone, instant)))
+    if (!wall.date && !times.allDay && zone !== null) {
+      // The rule's UNTIL is an instant, ours a local day: the day of the last
+      // occurrence that starts at or before it (the start's own day if none).
+      const untilMs = untilInstant(until, times, startZone)
+      const references =
+        untilMs === null ||
+        untilMs >= times.startsAt.getTime() + VERIFY_YEARS_MS
+          ? []
+          : referenceStarts(recur, times, startZone, untilMs)
+      const last = references.at(-1)
+      if (last !== undefined && references.length < VERIFY_LIMIT) {
+        day = formatDateOnly(new Date(last + offsetAt(zone, last)))
+      } else if (wall.utc) {
+        const instant = wallMs(wall)
+        day = formatDateOnly(new Date(instant + offsetAt(zone, instant)))
+      }
     }
     return { kind: "until", date: day }
   }
@@ -657,7 +713,8 @@ function endOf(
 function mapRule(
   recur: Recur,
   times: Times,
-  zone: string | null
+  zone: string | null,
+  startZone: string
 ): { rule: RecurrenceRule } | MapFailure {
   const unsupported = (why: string): MapFailure => ({
     reason: "unsupported_recurrence",
@@ -676,7 +733,7 @@ function mapRule(
   ) {
     return unsupported("INTERVAL")
   }
-  const ends = endOf(recur, times, zone)
+  const ends = endOf(recur, times, zone, startZone)
   if (ends === null) return unsupported("COUNT/UNTIL")
 
   const byday: Array<{ n: number | null; weekday: Weekday }> = []
@@ -773,42 +830,48 @@ function mapRule(
   return { rule: parsed.data }
 }
 
+function zoneOfStart(times: Times, context: Context) {
+  const start = times.start
+  return start.tzid && isValidTimeZone(start.tzid)
+    ? start.tzid
+    : context.defaultZone
+}
+
+/** The RRULE's UNTIL as an instant (ical.js would read it as UTC against a zoned DTSTART). */
+function untilInstant(
+  until: unknown,
+  times: Times,
+  startZone: string
+): number | null {
+  const start = times.start
+  const wall = parseWallString(until, null)
+  if (!wall) return null
+  if (wall.date) {
+    const endOfDay = utcMs(wall.year, wall.month, wall.day, 23, 59, 59)
+    return times.allDay || start.utc
+      ? endOfDay
+      : wallClockToInstant(startZone, endOfDay)
+  }
+  if (wall.utc || times.allDay) return wallMs(wall)
+  return wallClockToInstant(startZone, wallMs(wall))
+}
+
 /**
- * Compares the first occurrences of our engine against ical.js on the
- * original RRULE (exceptions ignored). Returns the first differing start, or
- * null when they agree.
+ * Start instants of the original RRULE according to ical.js (exceptions
+ * ignored): at most `limit`, inside the verification window, UNTIL (an
+ * instant, `Infinity` for none) applied after the first one.
  */
-function firstDifference(
-  input: SeriesInput,
+function referenceStarts(
   recur: Recur,
   times: Times,
-  context: Context
-): string | null {
-  const startMs = input.start.getTime()
+  startZone: string,
+  untilMs: number,
+  limit = VERIFY_LIMIT
+): number[] {
+  const startMs = times.startsAt.getTime()
   const windowEnd = startMs + VERIFY_YEARS_MS
   const start = times.start
-  const startZone =
-    start.tzid && isValidTimeZone(start.tzid) ? start.tzid : context.defaultZone
-
-  // UNTIL is applied here, as an instant, because ical.js would compare a
-  // zoned DTSTART with it as if both were UTC.
-  const { until, count, ...withoutUntil } = recur
-  let untilMs = Infinity
-  if (until !== undefined) {
-    const wall = parseWallString(until, null)
-    if (!wall) return "unreadable UNTIL"
-    if (wall.date) {
-      const endOfDay = utcMs(wall.year, wall.month, wall.day, 23, 59, 59)
-      untilMs =
-        times.allDay || start.utc
-          ? endOfDay
-          : wallClockToInstant(startZone, endOfDay)
-    } else if (wall.utc || times.allDay) {
-      untilMs = wallMs(wall)
-    } else {
-      untilMs = wallClockToInstant(startZone, wallMs(wall))
-    }
-  }
+  const { until: _until, count, ...withoutUntil } = recur
 
   // ical.js rolls a missing date (Feb 29 of a common year) over to the next
   // day, where RFC 5545 skips it. Those dates are dropped here, and COUNT is
@@ -832,7 +895,7 @@ function firstDifference(
       isDate: start.date,
     })
   )
-  for (let index = 0; index < VERIFY_LIMIT * 3; index++) {
+  for (let index = 0; index < limit * 3; index++) {
     const time = iterator.next()
     if (!time) break
     if (
@@ -859,9 +922,41 @@ function firstDifference(
           ? wall
           : wallClockToInstant(startZone, wall)
     if (instant >= windowEnd || (index > 0 && instant > untilMs)) break
-    if (expected.length >= VERIFY_LIMIT) break
+    if (expected.length >= limit) break
     expected.push(instant)
   }
+  return expected
+}
+
+/**
+ * Compares the first occurrences of our engine against ical.js on the
+ * original RRULE (exceptions ignored). Returns the first differing start, or
+ * null when they agree.
+ */
+function firstDifference(
+  input: SeriesInput,
+  recur: Recur,
+  times: Times,
+  context: Context
+): string | null {
+  const startMs = input.start.getTime()
+  const windowEnd = startMs + VERIFY_YEARS_MS
+  let untilMs = Infinity
+  if (recur.until !== undefined) {
+    const instant = untilInstant(
+      recur.until,
+      times,
+      zoneOfStart(times, context)
+    )
+    if (instant === null) return "unreadable UNTIL"
+    untilMs = instant
+  }
+  const expected = referenceStarts(
+    recur,
+    times,
+    zoneOfStart(times, context),
+    untilMs
+  )
 
   const actual = expandSeries(
     input,
@@ -938,7 +1033,7 @@ function mapSeries(
   for (const zone of candidates) {
     let failed: Failure
     try {
-      const mapped = mapRule(recur, times, zone)
+      const mapped = mapRule(recur, times, zone, zoneOfStart(times, context))
       if ("reason" in mapped) {
         failed = failure(mapped.reason, mapped.detail)
       } else {
@@ -986,12 +1081,15 @@ function readExdates(rec: Rec, series: MappedSeries, context: Context) {
         const midnight = utcMs(wall.year, wall.month, wall.day)
         const from = wallClockToInstant(series.zone, midnight)
         const to = wallClockToInstant(series.zone, midnight + DAY_MS)
+        // Only those that START on it: one begun the evening before and
+        // running past midnight stays.
         for (const occurrence of expandSeries(
           series.input,
           { from: new Date(from), to: new Date(to) },
           { limit: 20 }
         )) {
-          found.add(occurrence.start.getTime())
+          const startMs = occurrence.start.getTime()
+          if (startMs >= from && startMs < to) found.add(startMs)
         }
       } else {
         const instant = toInstant(wall, context, series.zone)
@@ -1034,11 +1132,36 @@ function hashKey(rec: Rec) {
   const start = stringOf(rec.props.get("dtstart")?.[0]) ?? ""
   const summary = stringOf(rec.props.get("summary")?.[0]) ?? ""
   const recurrenceId = stringOf(rec.props.get("recurrence-id")?.[0]) ?? ""
+  const end = stringOf(rec.props.get("dtend")?.[0]) ?? ""
+  const duration = stringOf(rec.props.get("duration")?.[0]) ?? ""
+  const description = stringOf(rec.props.get("description")?.[0]) ?? ""
   const hash = createHash("sha1")
-    .update(`${start}|${summary}|${recurrenceId}`)
+    .update(
+      JSON.stringify([start, summary, recurrenceId, end, duration, description])
+    )
     .digest("hex")
     .slice(0, 20)
   return `nouid:${hash}`
+}
+
+/** Longer keys would overflow a btree index entry: replaced by a stable hash. */
+const KEY_MAX = 200
+
+function shortKey(key: string) {
+  if (key.length <= KEY_MAX) return key
+  return `uidhash:${createHash("sha256").update(key).digest("hex")}`
+}
+
+/** A key no other event of the file has: `base`, then `base#index`, then numbered. */
+function uniqueKey(used: Set<string>, base: string, index: number) {
+  let key = shortKey(base)
+  for (let attempt = 0; used.has(key); attempt++) {
+    key = shortKey(
+      attempt === 0 ? `${base}#${index}` : `${base}#${index}#${attempt}`
+    )
+  }
+  used.add(key)
+  return key
 }
 
 function numberOf(prop: JProp | undefined) {
@@ -1132,14 +1255,14 @@ function processCalendar(
   const standalones: Rec[] = [...loose]
   const consumed = new Set<string>()
   const seenUids = new Map<string, number>()
+  const usedKeys = new Set<string>()
 
   for (const rec of heads) {
     try {
       const uid = rec.uid
       const repeated = uid !== null && seenUids.has(uid)
       if (uid !== null && !repeated) seenUids.set(uid, rec.index)
-      const key =
-        uid === null ? hashKey(rec) : repeated ? `${uid}#${rec.index}` : uid
+      const key = uniqueKey(usedKeys, uid ?? hashKey(rec), rec.index)
 
       if (rec.cancelled) {
         state.cancelled++
@@ -1241,7 +1364,11 @@ function processCalendar(
         adjust(state, overrideTexts, overrideTimes.extended)
         const originalStart = new Date(ms)
         event.overrides.push({
-          key: `${uid}#${originalStart.toISOString()}`,
+          key: uniqueKey(
+            usedKeys,
+            `${uid}#${originalStart.toISOString()}`,
+            override.index
+          ),
           originalStart,
           title: overrideTexts.title,
           description: overrideTexts.description,
@@ -1269,7 +1396,6 @@ function processCalendar(
     if (!consumed.has(uid)) standalones.push(...group)
   }
   standalones.sort((a, b) => a.index - b.index)
-  const usedKeys = new Set<string>()
   for (const rec of standalones) {
     try {
       const wall = parseWall(rec.props.get("recurrence-id")?.[0])
@@ -1279,12 +1405,13 @@ function processCalendar(
           : toInstant(wall, context)
         : null
       const base = rec.uid ?? hashKey(rec)
-      let key =
+      const key = uniqueKey(
+        usedKeys,
         ms === null
           ? `${base}#${rec.index}`
-          : `${base}#${new Date(ms).toISOString()}`
-      if (usedKeys.has(key)) key = `${base}#${rec.index}`
-      usedKeys.add(key)
+          : `${base}#${new Date(ms).toISOString()}`,
+        rec.index
+      )
       if (rec.cancelled) {
         state.cancelled++
         continue
