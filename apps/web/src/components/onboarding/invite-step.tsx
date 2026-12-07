@@ -22,16 +22,13 @@ import { SubmitButton } from "@/components/auth/submit-button"
 import { FormError } from "@/components/auth/text-field"
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { EmailChipsInput } from "@/components/spaces/email-chips-input"
-import { RoleSelect } from "@/components/spaces/role-select"
+import { PresetPicker } from "@/components/spaces/preset-picker"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
-import { useSpaceRoles, useCurrentSpace } from "@/lib/spaces/queries"
+import { useCurrentSpace } from "@/lib/spaces/queries"
 import { useInviteMembers } from "@/lib/spaces/member-mutations"
 import { inviteSchema, isValidEmail } from "@/lib/spaces/schemas"
 import type { InviteResult } from "@/lib/spaces/types"
-
-/** The default role of a new invitation: the one without any permission. */
-const DEFAULT_ROLE = "member"
 
 function CreatedSpace() {
   const { data } = useCurrentSpace()
@@ -54,7 +51,7 @@ function CreatedSpace() {
 }
 
 /**
- * "Convide sua equipe": several e-mails as chips and one role, or skip. The
+ * "Convide sua equipe": several e-mails as chips and one access, or skip. The
  * space already exists at this point, so there is no way back to the first
  * step; the created space is shown instead, and "Voltar" returns to the
  * calendar step.
@@ -72,14 +69,13 @@ export function InviteStep({
   onBack?: ((emails: string[]) => void) | undefined
 }) {
   const invite = useInviteMembers()
-  const roles = useSpaceRoles()
   const form = useForm<
     z.input<typeof inviteSchema>,
     unknown,
     z.output<typeof inviteSchema>
   >({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { emails: initialEmails, role: DEFAULT_ROLE },
+    defaultValues: { emails: initialEmails, preset: "basic" },
   })
   const { errors, isSubmitting } = form.formState
   // Only valid addresses become invitations, so only they are counted.
@@ -151,31 +147,30 @@ export function InviteStep({
           </Field>
 
           <Field
-            data-invalid={errors.role ? true : undefined}
+            data-invalid={errors.preset ? true : undefined}
             className="gap-1.5"
           >
             <FieldLabel
-              htmlFor="invite-role"
+              id="invite-preset-label"
               className="text-xs text-muted-foreground"
             >
-              Cargo
+              Acesso
             </FieldLabel>
             <Controller
               control={form.control}
-              name="role"
+              name="preset"
               render={({ field }) => (
-                <RoleSelect
-                  id="invite-role"
+                <PresetPicker
+                  aria-labelledby="invite-preset-label"
                   value={field.value}
                   onValueChange={field.onChange}
-                  roles={roles.data?.roles}
                   disabled={isSubmitting}
-                  aria-invalid={Boolean(errors.role)}
+                  aria-invalid={Boolean(errors.preset)}
                 />
               )}
             />
             <FieldError
-              errors={[errors.role]}
+              errors={[errors.preset]}
               className="animate-message-in text-xs"
             />
           </Field>

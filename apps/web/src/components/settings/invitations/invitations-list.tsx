@@ -12,6 +12,7 @@ import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { useMyInvitations } from "@/lib/spaces/queries"
+import { PRESET_LABEL } from "@/lib/spaces/member-access"
 import type { MyInvitation } from "@/lib/spaces/types"
 import {
   useAcceptInvitation,
@@ -146,7 +147,7 @@ export function InvitationsList() {
                   ? "Você entrou neste espaço."
                   : outcome === "rejected"
                     ? "Convite recusado."
-                    : `${invitation.roleLabel} · de ${invitation.inviterName} · expira em ${DAY.format(new Date(invitation.expiresAt))}`}
+                    : `${PRESET_LABEL[invitation.preset]} · de ${invitation.inviterName} · expira em ${DAY.format(new Date(invitation.expiresAt))}`}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2 max-sm:w-full">

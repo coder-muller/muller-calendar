@@ -10,6 +10,7 @@ import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useJoinSpace } from "@/components/onboarding/use-onboarding-actions"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { apiErrorMessage } from "@/lib/api"
+import { PRESET_LABEL } from "@/lib/spaces/member-access"
 import type { MyInvitation } from "@/lib/spaces/types"
 
 const EXPIRY = new Intl.DateTimeFormat("pt-BR", {
@@ -109,7 +110,7 @@ export function InvitationsStep({
                     </span>
                     {/* Wraps instead of truncating, so the expiry stays readable. */}
                     <span className="text-xs text-pretty text-muted-foreground">
-                      {invitation.roleLabel}
+                      {PRESET_LABEL[invitation.preset]}
                       <span aria-hidden> · </span>
                       <span className="sr-only">, </span>
                       de {invitation.inviterName}
