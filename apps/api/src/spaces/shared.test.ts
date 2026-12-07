@@ -98,6 +98,15 @@ describe("permissionEntries and diffPermissions", () => {
 })
 
 describe("presets", () => {
+  test("basic is nothing on every calendar; full is everything on every calendar", () => {
+    expect(ACCESS_PRESETS.basic).toEqual({
+      permissions: {},
+      calendarAccess: { restricted: false, levels: {} },
+    })
+    expect(ACCESS_PRESETS.full.permissions).toEqual(ALL_PERMISSIONS)
+    expect(ACCESS_PRESETS.full.calendarAccess.restricted).toBe(false)
+  })
+
   test("presetOf recognises each preset by content", () => {
     expect(presetOf(ACCESS_PRESETS.basic)).toBe("basic")
     expect(presetOf(ACCESS_PRESETS.full)).toBe("full")

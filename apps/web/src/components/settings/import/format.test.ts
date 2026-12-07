@@ -5,6 +5,7 @@ import {
   nameFromFile,
   quietNote,
   rangeLabel,
+  skippedDate,
   sumTallies,
 } from "@/components/settings/import/format"
 import { createLimiter } from "@/components/settings/import/import-request"
@@ -26,6 +27,13 @@ describe("rangeLabel", () => {
       "mar. 2026"
     )
     expect(rangeLabel(null)).toBeNull()
+  })
+})
+
+describe("skippedDate", () => {
+  test("all-day keys are not shifted by the time zone", () => {
+    expect(skippedDate("2026-03-01")).toContain("1")
+    expect(skippedDate(null)).toBe("Sem data")
   })
 })
 

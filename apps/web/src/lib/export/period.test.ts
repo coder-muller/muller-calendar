@@ -131,6 +131,10 @@ describe("resolvePeriod", () => {
 })
 
 describe("checkPeriod", () => {
+  test("a single day is fine", () => {
+    expect(checkPeriod("2026-12-05", "2026-12-05")).toBe("ok")
+  })
+
   test("invalid keys", () => {
     expect(checkPeriod("2026-02-30", "2026-03-01")).toBe("invalid")
     expect(checkPeriod("2026-03-01", "2026-13-01")).toBe("invalid")

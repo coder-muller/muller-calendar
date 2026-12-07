@@ -369,6 +369,13 @@ describe("exclude and limit", () => {
     expect(starts(series, FAR_PAST, FAR_FUTURE, { limit: 0 })).toEqual([])
   })
 
+  test("the default limit is 2000", () => {
+    const endless = timed({ freq: "daily" }, "2026-01-01T10:00:00Z")
+    expect(expandSeries(endless, window(FAR_PAST, FAR_FUTURE))).toHaveLength(
+      2000
+    )
+  })
+
   test("an empty or inverted window has nothing", () => {
     const endless = timed({ freq: "daily" }, "2026-01-01T10:00:00Z")
     expect(

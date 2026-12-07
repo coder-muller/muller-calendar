@@ -217,6 +217,19 @@ describe("document header", () => {
       createdBy: "Criado por",
     })
   })
+
+  zoned("format, layout and orientation follow the options", () => {
+    const doc = build([], {
+      format: "docx",
+      layout: "table",
+      orientation: "landscape",
+    })
+    expect([doc.format, doc.layout, doc.orientation]).toEqual([
+      "docx",
+      "table",
+      "landscape",
+    ])
+  })
 })
 
 describe("one timed event", () => {

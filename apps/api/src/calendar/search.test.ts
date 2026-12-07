@@ -8,6 +8,7 @@ import { events } from "../db/schema"
 import {
   escapeLike,
   matchCondition,
+  nameMatches,
   pageResults,
   textMatches,
   type Ranked,
@@ -113,6 +114,16 @@ describe("matchCondition", () => {
 
   test("no terms matches nothing", () => {
     expect(render([]).sql).toBe("false")
+  })
+
+  test("one boolean per term for the calendar names", () => {
+    const { sql: text, params } = dialect.sqlToQuery(
+      nameMatches(sql`name`, ["x", "y"])
+    )
+    expect(text).toBe(
+      "array[calendar_search_fold(name) like $1, calendar_search_fold(name) like $2]"
+    )
+    expect(params).toEqual(["%x%", "%y%"])
   })
 })
 

@@ -142,4 +142,14 @@ describe("renderXlsx", () => {
     expect((sheet.match(/<hyperlink /g) ?? []).length).toBe(3)
     expect(MAX_SHEET_HYPERLINKS).toBeLessThan(65_530)
   })
+
+  test("a calendar grouping keeps its group as a column", async () => {
+    const doc = makeDocument({
+      entries: 6,
+      grouping: "calendar",
+      fields: ["title"],
+    })
+    const strings = sharedStrings(unzipText(await renderXlsx(doc)))
+    expect(strings).toContain("Calendário")
+  })
 })

@@ -5,6 +5,8 @@ import {
   challengeRateBlock,
   judgePasskeyChallenge,
   parseTransports,
+  passkeyChallengeBucket,
+  passkeyGrantIdentifier,
   proofOf,
   relyingParty,
   withProof,
@@ -35,6 +37,16 @@ function apiCodeOf(parsed: ReturnType<typeof schema.safeParse>) {
 
 const rejects = (passkey: unknown) =>
   !schema.safeParse({ plan: [], passkey }).success
+
+describe("identifiers", () => {
+  test("a grant is bound to the session", () => {
+    expect(passkeyGrantIdentifier("s1")).toBe("passkey-grant:s1")
+  })
+
+  test("challenge requests of a user share one bucket", () => {
+    expect(passkeyChallengeBucket("u1")).toBe("passkey-challenge:u1")
+  })
+})
 
 describe("relyingParty", () => {
   test("uses the hostname as id and the origin as the only origin", () => {

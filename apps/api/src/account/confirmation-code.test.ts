@@ -46,6 +46,12 @@ describe("code generation", () => {
       expect(generateConfirmationCode()).toMatch(/^\d{6}$/)
     }
   })
+
+  test("identifier is per user and action", () => {
+    expect(confirmationIdentifier("delete-account", "u1")).toBe(
+      "confirm:delete-account:u1"
+    )
+  })
 })
 
 describe("hashing", () => {
