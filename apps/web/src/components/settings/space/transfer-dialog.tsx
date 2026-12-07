@@ -27,6 +27,7 @@ import {
   StepTransition,
   type StepDirection,
 } from "@/components/auth/step-transition"
+import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { ConfirmWithCodeDialog } from "@/components/spaces/confirm-with-code-dialog"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
 import { useTransferOwnership } from "@/lib/spaces/member-mutations"
@@ -116,7 +117,8 @@ function MemberChoice({
       <div
         role="radiogroup"
         aria-label="Quem assume o espaço"
-        className="-mx-1 grid max-h-64 gap-1.5 overflow-y-auto px-1 py-1"
+        {...SWIPE_IGNORE}
+        className="-mx-1 grid max-h-64 gap-1.5 overflow-y-auto overscroll-contain px-1 py-1"
       >
         {visible.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
@@ -387,6 +389,8 @@ export type TransferFlowProps = {
   initialMemberId: string | null
   /** Runs once the space has been handed over. */
   onTransferred?: () => void
+  /** Where focus lands when the flow closes (the opener may be gone). */
+  finalFocus?: () => HTMLElement | null
 }
 
 /**
@@ -404,7 +408,9 @@ export function TransferFlow({
   members,
   initialMemberId,
   onTransferred,
+  finalFocus,
 }: TransferFlowProps) {
+  const focus = finalFocus ? { finalFocus } : {}
   const mobile = useIsMobile()
   const transfer = useTransferOwnership()
   const [drawer, setDrawer] = useState(mobile)
@@ -438,7 +444,7 @@ export function TransferFlow({
 
   const steps: ReactNode = drawer ? (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent>
+      <DrawerContent {...focus}>
         <div className="px-4 pt-5 pb-[max(env(safe-area-inset-bottom),1rem)]">
           {body}
         </div>
@@ -446,7 +452,9 @@ export function TransferFlow({
     </Drawer>
   ) : (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">{body}</DialogContent>
+      <DialogContent className="sm:max-w-md" {...focus}>
+        {body}
+      </DialogContent>
     </Dialog>
   )
 
@@ -456,6 +464,7 @@ export function TransferFlow({
 
       {choice ? (
         <ConfirmWithCodeDialog
+          {...focus}
           open={confirmOpen}
           onOpenChange={(next) => {
             setConfirmOpen(next)

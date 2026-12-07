@@ -79,13 +79,15 @@ export function MembersPage() {
     []
   )
 
-  function openPanel(id: string) {
+  const openPanel = useCallback((id: string) => {
     setPanelMemberId(id)
     setPanelOpen(true)
-  }
+  }, [])
 
-  function ask(next: Confirmation) {
-    focusTarget.current = listRef.current
+  /** Asks to confirm; focus comes back to the row it was asked from. */
+  function ask(next: Confirmation, fromMemberId: string) {
+    focusTarget.current =
+      rowButtons.current.get(fromMemberId) ?? listRef.current
     setConfirmation(next)
     setConfirmOpen(true)
   }
@@ -159,10 +161,18 @@ export function MembersPage() {
     }
   }
 
-  const failed = membersQuery.isError || current.isError
-  const panelMember = data?.members.find(
-    (member) => member.id === panelMemberId
+  // A failed background refetch keeps the data: stale beats nothing.
+  const failed =
+    (membersQuery.isError && !data) || (current.isError && !current.data)
+  const found = data?.members.find((member) => member.id === panelMemberId)
+  // Someone else may remove the person while their panel is open: the panel
+  // keeps the last view, read-only, and closes so its exit still plays.
+  const [lastPanelMember, setLastPanelMember] = useState<SpaceMember | null>(
+    null
   )
+  if (found && found !== lastPanelMember) setLastPanelMember(found)
+  const panelMember = found ?? lastPanelMember
+  if (panelOpen && data && panelMemberId && !found) setPanelOpen(false)
   const panelAccess = panelMember?.access ?? null
   const ownerLabel = data?.ownerLabel ?? current.data?.space.ownerLabel ?? ""
   const candidates = (data?.members ?? []).filter(
@@ -246,6 +256,7 @@ export function MembersPage() {
           description="O que esta pessoa pode fazer no espaço."
         >
           <MemberAccessPanel
+            key={panelMember.id}
             member={panelMember}
             access={
               panelAccess ?? {
@@ -256,8 +267,8 @@ export function MembersPage() {
             calendars={data.calendars}
             ownerLabel={ownerLabel}
             viewer={viewer}
-            canUpdate={canUpdateMembers}
-            canDelete={canRemoveMembers}
+            canUpdate={canUpdateMembers && Boolean(found)}
+            canDelete={canRemoveMembers && Boolean(found)}
             savedVersion={access.savedVersion(panelMember.id)}
             onChange={(next) => void access.update(panelMember.id, next)}
             onTransfer={(member) => {
@@ -267,17 +278,22 @@ export function MembersPage() {
             }}
             onRemove={(member) => {
               setPanelOpen(false)
-              ask({ kind: "remove", member })
+              ask({ kind: "remove", member }, member.id)
             }}
             onLeave={() => {
               setPanelOpen(false)
-              ask({ kind: "leave", spaceName: current.data?.space.name ?? "" })
+              ask(
+                { kind: "leave", spaceName: current.data?.space.name ?? "" },
+                panelMember.id
+              )
             }}
           />
         </MemberAccessShell>
       ) : null}
 
-      {me?.isOwner && current.data ? (
+      {/* Not gated on being the owner: the transfer itself makes me stop
+          being one, and the flow must still finish and close. */}
+      {current.data ? (
         <TransferFlow
           open={transferOpen}
           onOpenChange={setTransferOpen}
@@ -285,6 +301,9 @@ export function MembersPage() {
           ownerLabel={ownerLabel}
           members={candidates}
           initialMemberId={transferTo}
+          finalFocus={() =>
+            rowButtons.current.get(transferTo ?? "") ?? listRef.current
+          }
         />
       ) : null}
 
