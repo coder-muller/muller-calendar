@@ -1,4 +1,4 @@
-import { IconDownload } from "@tabler/icons-react"
+import { IconPrinter } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
@@ -37,7 +37,7 @@ export function ExportTrigger() {
           }}
           className="size-8 rounded-lg bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
-          <IconDownload aria-hidden className="size-4" stroke={1.75} />
+          <IconPrinter aria-hidden className="size-4" stroke={1.75} />
         </Button>
       </ShortcutTooltip>
     </HeaderSlot>
