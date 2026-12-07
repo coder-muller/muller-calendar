@@ -86,6 +86,14 @@
   --animate-slide-in-next: slide-in-next 220ms var(--ease-out-strong) backwards;
   --animate-slide-in-prev: slide-in-prev 220ms var(--ease-out-strong) backwards;
   --animate-pop-in: pop-in 160ms var(--ease-out-strong) backwards;
+  /* A tint that lights once and fades away: "this is the one". */
+  --animate-flash-out: flash-out 900ms var(--ease-out-strong) both;
+
+  @keyframes flash-out {
+    to {
+      opacity: 0;
+    }
+  }
 
   /* A time bar that runs out once, at constant speed. Callers pause it with
      animation-play-state, so it resumes where it stopped. */

@@ -1,5 +1,6 @@
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion, domAnimation, useReducedMotion } from "motion/react"
 
+import { AccessDemo } from "./access-demo"
 import { LandingCta } from "./landing-cta"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
@@ -23,6 +24,7 @@ export function LandingPage() {
 
 function Page() {
   const { vivid } = useStory()
+  const reduce = useReducedMotion() ?? false
 
   return (
     <div
@@ -32,6 +34,7 @@ function Page() {
       <LandingNav />
       <main>
         <LandingHero />
+        <AccessDemo reduce={reduce} />
         <LandingCta />
       </main>
     </div>
