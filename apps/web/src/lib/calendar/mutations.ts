@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { sameRule } from "api/calendar-recurrence"
+import { sameRule } from "api/calendar-rule"
 import type { CalendarColor, CalendarVisibility } from "api/calendar-shared"
 import { useCallback } from "react"
 

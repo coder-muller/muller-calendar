@@ -116,12 +116,16 @@ export async function listAudit(
       targetId: auditLog.targetId,
       targetLabel: auditLog.targetLabel,
       details: auditLog.details,
-      hasData: sql<boolean>`exists (select 1 from ${auditSnapshot} s where s.audit_id = ${auditLog.id})`,
+      // A left join on the snapshot's primary key probes the index once per
+      // page row. The `exists (select ...)` form was planned as a hashed
+      // subplan that seq-scanned the whole snapshot table on every request.
+      hasData: sql<boolean>`${auditSnapshot.auditId} is not null`,
       userName: users.name,
       userImage: users.image,
     })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.actorId))
+    .leftJoin(auditSnapshot, eq(auditSnapshot.auditId, auditLog.id))
     .where(and(...conditions))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(limit + 1)

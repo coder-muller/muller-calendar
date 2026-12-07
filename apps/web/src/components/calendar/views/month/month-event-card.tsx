@@ -1,6 +1,7 @@
 import { useDraggable } from "@dnd-kit/core"
 import { IconLock, IconVideo } from "@tabler/icons-react"
 import { cn } from "@workspace/ui/lib/utils"
+import { memo, useMemo } from "react"
 import type { CSSProperties } from "react"
 
 import { calendarColorStyle } from "@/lib/calendar/colors"
@@ -33,7 +34,11 @@ function cornersOf({ continuesBefore, continuesAfter }: CardShape) {
 }
 
 /** The inside of a card: tick or dot, title, icons, start time. */
-function CardFace({ item, bar, continuesBefore }: CardShape) {
+const CardFace = memo(function CardFace({
+  item,
+  bar,
+  continuesBefore,
+}: Pick<CardShape, "item" | "bar" | "continuesBefore">) {
   const color = calendarColorStyle(item.color)
   const showTime = !bar && !continuesBefore
 
@@ -74,10 +79,10 @@ function CardFace({ item, bar, continuesBefore }: CardShape) {
       ) : null}
     </>
   )
-}
+})
 
 /** The lifted copy under the finger: same face, deeper shadow, fills the overlay. */
-function OverlayCard(shape: CardShape) {
+const OverlayCard = memo(function OverlayCard(shape: CardShape) {
   const color = calendarColorStyle(shape.item.color)
   return (
     <div
@@ -89,8 +94,41 @@ function OverlayCard(shape: CardShape) {
         cornersOf(shape)
       )}
     >
-      <CardFace {...shape} />
+      <CardFace
+        item={shape.item}
+        bar={shape.bar}
+        continuesBefore={shape.continuesBefore}
+      />
     </div>
+  )
+})
+
+type MonthEventCardProps = {
+  item: MonthItem
+  /** The first day the card covers, for its tooltip. */
+  day: Date
+  bar: boolean
+  continuesBefore: boolean
+  continuesAfter: boolean
+  active: boolean
+  /** Grid placement: `gridColumn` as "start / end", `gridRow` as the row. */
+  gridColumn: string
+  gridRow: number
+  onOpen: (item: MonthItem, anchor: HTMLElement) => void
+}
+
+/** The day only matters as a calendar day (its tooltip), not as an object. */
+function sameCard(a: MonthEventCardProps, b: MonthEventCardProps): boolean {
+  return (
+    a.item === b.item &&
+    a.day.getTime() === b.day.getTime() &&
+    a.bar === b.bar &&
+    a.continuesBefore === b.continuesBefore &&
+    a.continuesAfter === b.continuesAfter &&
+    a.active === b.active &&
+    a.gridColumn === b.gridColumn &&
+    a.gridRow === b.gridRow &&
+    a.onOpen === b.onOpen
   )
 }
 
@@ -100,28 +138,25 @@ function OverlayCard(shape: CardShape) {
  * on one day) is a dot, the title and the start time in mono. Editable events
  * can be dragged to another day.
  */
-export function MonthEventCard({
+export const MonthEventCard = memo(function MonthEventCard({
   item,
   day,
   bar,
   continuesBefore,
   continuesAfter,
   active,
-  style,
+  gridColumn,
+  gridRow,
   onOpen,
-}: {
-  item: MonthItem
-  /** The first day the card covers, for its tooltip. */
-  day: Date
-  bar: boolean
-  continuesBefore: boolean
-  continuesAfter: boolean
-  active: boolean
-  /** Grid placement. */
-  style: CSSProperties
-  onOpen: (item: MonthItem, anchor: HTMLElement) => void
-}) {
-  const shape = { item, bar, continuesBefore, continuesAfter }
+}: MonthEventCardProps) {
+  const shape = useMemo(
+    () => ({ item, bar, continuesBefore, continuesAfter }),
+    [item, bar, continuesBefore, continuesAfter]
+  )
+  const style = useMemo<CSSProperties>(
+    () => ({ gridColumn, gridRow }),
+    [gridColumn, gridRow]
+  )
   const margins = cn(
     continuesBefore ? "-ml-px" : "ml-0.5",
     continuesAfter ? "-mr-px" : "mr-0.5"
@@ -160,7 +195,7 @@ export function MonthEventCard({
       onOpen={onOpen}
     />
   )
-}
+}, sameCard)
 
 function DraggableCard({
   shape,
@@ -181,13 +216,19 @@ function DraggableCard({
   const color = calendarColorStyle(item.color)
   const { activeItemId, recentlyDragged } = useMonthDrag()
   const canDrag = item.event?.canEdit === true
+  // Stable, so the draggable's data and the card face keep their identity
+  // while dnd-kit re-renders every host on a drag (see `EventBlock`).
+  const data = useMemo(
+    () => ({ item, from: null, overlay: <OverlayCard {...shape} /> }),
+    [item, shape]
+  )
 
   // A bar split over several weeks has one segment per week: the id is per
   // segment, the dimming is per event.
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `${item.id}@${toDateKey(day)}`,
     disabled: !canDrag,
-    data: { item, from: null, overlay: <OverlayCard {...shape} /> },
+    data,
   })
   const placeholder = activeItemId === item.id
   // E and Delete join dnd-kit's key handler instead of replacing it.
@@ -230,7 +271,7 @@ function DraggableCard({
         margins
       )}
     >
-      <CardFace {...shape} />
+      <CardFace item={item} bar={bar} continuesBefore={shape.continuesBefore} />
     </button>
   )
 }

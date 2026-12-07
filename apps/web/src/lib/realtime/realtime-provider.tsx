@@ -2,7 +2,8 @@ import { useEffect, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { queryKeys } from "@/lib/query-keys"
-import { POLL_MS, WATCHDOG_TICK_MS } from "@/lib/realtime/constants"
+import { WATCHDOG_TICK_MS } from "@/lib/realtime/constants"
+import { pollDelay } from "@/lib/realtime/poll-backoff"
 import {
   allKeys,
   keysForTopics,
@@ -83,7 +84,7 @@ export function RealtimeProvider({
     let failures = 0
     let lastEventAt = Date.now()
     let hiddenAt: number | null = document.hidden ? Date.now() : null
-    let poll: ReturnType<typeof setInterval> | null = null
+    let poll: ReturnType<typeof setTimeout> | null = null
     let reopen: ReturnType<typeof setTimeout> | null = null
     const probes = new AbortController()
 
@@ -94,18 +95,24 @@ export function RealtimeProvider({
         .some((query) => query.state.dataUpdatedAt > 0)
     }
 
+    // The first poll comes after POLL_MS, so a brief outage behaves as
+    // before; a long one backs off (30s, 60s, 120s, ...) to spare the API.
     function startPolling() {
       if (poll) return
-      poll = setInterval(() => {
+      let polls = 0
+      const tick = () => {
         scheduleInvalidation(
           queryClient,
           keysForTopics(space, ["calendars", "events"])
         )
-      }, POLL_MS)
+        polls += 1
+        poll = setTimeout(tick, pollDelay(polls))
+      }
+      poll = setTimeout(tick, pollDelay(polls))
     }
 
     function stopPolling() {
-      if (poll) clearInterval(poll)
+      if (poll) clearTimeout(poll)
       poll = null
     }
 

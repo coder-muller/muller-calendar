@@ -7,6 +7,9 @@ export const COALESCE_MS = 200
 /** While the stream is down, calendars and events refetch this often. */
 export const POLL_MS = 30_000
 
+/** The poll interval doubles on each poll of an outage, up to this. */
+export const POLL_MAX_MS = 120_000
+
 /** The server sends a `ping` frame this often. */
 export const HEARTBEAT_MS = 25_000
 

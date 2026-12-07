@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gt,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -59,7 +60,15 @@ import {
   visibleTo,
 } from "./queries"
 import { collectTop, type TopSource } from "./top-items"
-import { matchCondition, pageResults, textMatches, type Ranked } from "./search"
+import {
+  compareUpcoming,
+  comparePast,
+  matchCondition,
+  nameMatches,
+  pageResults,
+  textMatches,
+  type Ranked,
+} from "./search"
 import {
   EVENT_DESCRIPTION_MAX,
   EVENT_LINK_MAX,
@@ -82,7 +91,7 @@ import {
   eventColumns,
   isMaster,
   type MasterRow,
-  overrideStarts,
+  overrideStartsInRange,
   requireScope,
   type EventRow,
 } from "./series-db"
@@ -155,6 +164,38 @@ const deleteQuery = z.object({
 })
 
 type EventBody = z.output<typeof eventBody>
+
+/**
+ * What a range response needs of a stored event: nothing of the series
+ * bookkeeping (organization, exdates, rule) unless the row is a master, so
+ * the thousands of rows one window returns carry as little as possible.
+ */
+const rangeColumns = {
+  id: events.id,
+  calendarId: events.calendarId,
+  title: events.title,
+  description: events.description,
+  allDay: events.allDay,
+  links: events.links,
+  startsAt: events.startsAt,
+  endsAt: events.endsAt,
+  createdBy: events.createdBy,
+}
+
+const rangeMasterColumns = {
+  ...rangeColumns,
+  recurrence: events.recurrence,
+  timeZone: events.timeZone,
+  exdates: events.exdates,
+}
+
+/** Earliest start first, ties by id. */
+function byStart(
+  a: { sortStart: number; id: string },
+  b: { sortStart: number; id: string }
+) {
+  return a.sortStart - b.sortStart || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
 
 function toDto(
   row: Pick<
@@ -369,7 +410,7 @@ function seriesOfRow(row: EventRow): SeriesDto | null {
   return isMaster(row) ? seriesDto(row, row.startsAt, false) : null
 }
 
-function authorOf(event: EventRow, name: string | null) {
+function authorOf(event: { createdBy: string | null }, name: string | null) {
   return event.createdBy && name !== null ? { id: event.createdBy, name } : null
 }
 
@@ -490,80 +531,89 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const masters = alias(events, "masters")
 
     // Single events and overrides (an override carries its series' rule),
-    // the series that may have an occurrence in the window, and the generated
-    // holidays, fetched together.
-    const [singles, seriesRows, holidays] = await Promise.all([
-      db
-        .select({
-          event: eventColumns,
-          calendar: calendarColumns,
-          authorName: users.name,
-          master: {
-            id: masters.id,
-            recurrence: masters.recurrence,
-            timeZone: masters.timeZone,
-            startsAt: masters.startsAt,
-          },
-        })
-        .from(events)
-        .innerJoin(calendars, eq(calendars.id, events.calendarId))
-        .leftJoin(users, eq(users.id, events.createdBy))
-        .leftJoin(masters, eq(masters.id, events.seriesId))
-        .where(
-          and(
-            eq(events.organizationId, organizationId),
-            visibleTo(organizationId, viewer),
-            isNull(events.recurrence),
-            lt(events.startsAt, padded.endsAt),
-            // No event outlasts MAXIMUM_EVENT_DAYS, so one that overlaps the
-            // window started less than that before it (an event of exactly
-            // that length does: its end is past the window start). This lets
-            // the index skip everything older.
-            gt(
-              events.startsAt,
-              new Date(padded.startsAt.getTime() - MAXIMUM_EVENT_DAYS * DAY_MS)
-            ),
-            gt(events.endsAt, padded.startsAt)
-          )
-        )
-        .orderBy(asc(events.startsAt), asc(events.id))
-        // A hard ceiling instead of pagination (for now): the earliest win.
-        .limit(MAXIMUM_EVENTS_PER_QUERY),
-      // Series that may have an occurrence in the window.
-      db
-        .select({
-          event: eventColumns,
-          calendar: calendarColumns,
-          authorName: users.name,
-        })
-        .from(events)
-        .innerJoin(calendars, eq(calendars.id, events.calendarId))
-        .leftJoin(users, eq(users.id, events.createdBy))
-        .where(
-          and(
-            eq(events.organizationId, organizationId),
-            visibleTo(organizationId, viewer),
-            isNotNull(events.recurrence),
-            lt(events.startsAt, padded.endsAt),
-            or(
-              isNull(events.recurrenceEndsAt),
-              gt(events.recurrenceEndsAt, padded.startsAt)
+    // the series that may have an occurrence in the window, the overrides
+    // that exclude occurrences of those series, and the generated holidays,
+    // fetched together.
+    const [singles, seriesRows, overridden, holidays, calendarRows] =
+      await Promise.all([
+        db
+          .select({
+            event: { ...rangeColumns, originalStart: events.originalStart },
+            authorName: users.name,
+            master: {
+              id: masters.id,
+              recurrence: masters.recurrence,
+              timeZone: masters.timeZone,
+              startsAt: masters.startsAt,
+            },
+          })
+          .from(events)
+          .innerJoin(calendars, eq(calendars.id, events.calendarId))
+          .leftJoin(users, eq(users.id, events.createdBy))
+          .leftJoin(masters, eq(masters.id, events.seriesId))
+          .where(
+            and(
+              eq(events.organizationId, organizationId),
+              visibleTo(organizationId, viewer),
+              isNull(events.recurrence),
+              lt(events.startsAt, padded.endsAt),
+              // No event outlasts MAXIMUM_EVENT_DAYS, so one that overlaps the
+              // window started less than that before it (an event of exactly
+              // that length does: its end is past the window start). This lets
+              // the index skip everything older.
+              gt(
+                events.startsAt,
+                new Date(
+                  padded.startsAt.getTime() - MAXIMUM_EVENT_DAYS * DAY_MS
+                )
+              ),
+              gt(events.endsAt, padded.startsAt)
             )
           )
-        )
-        .orderBy(asc(events.startsAt), asc(events.id))
-        .limit(MAXIMUM_EVENTS_PER_QUERY),
-      holidayEvents(organizationId, viewer, padded),
-    ])
+          .orderBy(asc(events.startsAt), asc(events.id))
+          // A hard ceiling instead of pagination (for now): the earliest win.
+          .limit(MAXIMUM_EVENTS_PER_QUERY),
+        // Series that may have an occurrence in the window.
+        db
+          .select({ event: rangeMasterColumns, authorName: users.name })
+          .from(events)
+          .innerJoin(calendars, eq(calendars.id, events.calendarId))
+          .leftJoin(users, eq(users.id, events.createdBy))
+          .where(
+            and(
+              eq(events.organizationId, organizationId),
+              visibleTo(organizationId, viewer),
+              isNotNull(events.recurrence),
+              lt(events.startsAt, padded.endsAt),
+              or(
+                isNull(events.recurrenceEndsAt),
+                gt(events.recurrenceEndsAt, padded.startsAt)
+              )
+            )
+          )
+          .orderBy(asc(events.startsAt), asc(events.id))
+          .limit(MAXIMUM_EVENTS_PER_QUERY),
+        overrideStartsInRange(db, organizationId, padded),
+        holidayEvents(organizationId, viewer, padded),
+        // The calendars once, instead of their columns on every event row.
+        db
+          .select(calendarColumns)
+          .from(calendars)
+          .where(visibleTo(organizationId, viewer)),
+      ])
+    const calendarById = new Map(calendarRows.map((row) => [row.id, row]))
 
-    const overridden = await overrideStarts(
-      db,
-      seriesRows.map(({ event }) => event.id)
-    )
-
-    type Item = { sortStart: number; dto: ReturnType<typeof toDto> }
+    // Rows and occurrences are ranked by start, then id, before any response
+    // object exists: only what survives the cap is built (`build`).
+    type Item = {
+      sortStart: number
+      id: string
+      build: () => ReturnType<typeof toDto>
+    }
     const items: Item[] = []
-    for (const { event, calendar, authorName, master } of singles) {
+    for (const { event, authorName, master } of singles) {
+      const calendar = calendarById.get(event.calendarId)
+      if (!calendar) continue
       const series =
         master?.recurrence && event.originalStart
           ? seriesDto(
@@ -574,13 +624,11 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           : null
       items.push({
         sortStart: event.startsAt.getTime(),
-        dto: toDto(
-          event,
-          authorOf(event, authorName),
-          calendar,
-          viewer,
-          series
-        ),
+        id: series
+          ? occurrenceKey(series.id, event.originalStart ?? event.startsAt)
+          : event.id,
+        build: () =>
+          toDto(event, authorOf(event, authorName), calendar, viewer, series),
       })
     }
     // The earliest MAXIMUM_EVENTS_PER_QUERY of stored and expanded events
@@ -592,35 +640,45 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const earliestStart =
       padded.startsAt.getTime() - (MAXIMUM_EVENT_DAYS + 1) * DAY_MS
     const sources: TopSource<Item>[] = []
-    for (const { event, calendar, authorName } of seriesRows) {
-      if (!isMaster(event)) continue
+    for (const { event: row, authorName } of seriesRows) {
+      const calendar = calendarById.get(row.calendarId)
+      if (!calendar || row.recurrence === null) continue
+      const event = { ...row, recurrence: row.recurrence }
       sources.push({
         bound: Math.max(event.startsAt.getTime(), earliestStart),
-        expand: () => {
+        expand: (cutoff) => {
           const exclude = new Set(overridden.get(event.id))
           for (const date of event.exdates) exclude.add(date.getTime())
           const author = authorOf(event, authorName)
           return expandSeries(
             seriesInputOf(event),
             { from: padded.startsAt, to: padded.endsAt },
-            { exclude, limit: MAXIMUM_EVENTS_PER_QUERY }
+            {
+              exclude,
+              limit: MAXIMUM_EVENTS_PER_QUERY,
+              // Anything starting after the cutoff cannot make the cut.
+              startsBefore: cutoff === null ? undefined : cutoff + 1,
+            }
           ).map((occurrence) => ({
             sortStart: occurrence.start.getTime(),
-            dto: toDto(
-              { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
-              author,
-              calendar,
-              viewer,
-              seriesDto(event, occurrence.occurrence, false)
-            ),
+            id: occurrenceKey(event.id, occurrence.occurrence),
+            build: () =>
+              toDto(
+                {
+                  ...event,
+                  startsAt: occurrence.start,
+                  endsAt: occurrence.end,
+                },
+                author,
+                calendar,
+                viewer,
+                seriesDto(event, occurrence.occurrence, false)
+              ),
           }))
         },
       })
     }
 
-    const byStart = (a: Item, b: Item) =>
-      a.sortStart - b.sortStart ||
-      (a.dto.id < b.dto.id ? -1 : a.dto.id > b.dto.id ? 1 : 0)
     // The cap applies to stored and expanded events; holidays (a handful per
     // window) come on top of it.
     const capped = collectTop(items, sources, {
@@ -630,9 +688,14 @@ export const eventsRoutes = new Hono<SpaceEnv>()
       beyond: (bound, cutoff) => bound > cutoff,
     })
     const merged = [
-      ...capped,
+      ...capped.map((item) => ({
+        sortStart: item.sortStart,
+        id: item.id,
+        dto: item.build(),
+      })),
       ...holidays.map((holiday) => ({
         sortStart: holiday.startsAt.getTime(),
+        id: holiday.dto.id,
         dto: holiday.dto,
       })),
     ].toSorted(byStart)
@@ -650,26 +713,57 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     const db = getDb()
     const masters = alias(events, "masters")
 
+    // The calendars the viewer sees and has not hidden (a handful), with, per
+    // term, whether the calendar's name holds it. Resolving them first keeps
+    // the event queries on `events` alone, so the planner can use the trigram
+    // index or the start order without joining calendars row by row.
+    const [calendarRows, holidaysCalendar] = await Promise.all([
+      db
+        .select({
+          calendar: calendarColumns,
+          named: nameMatches(calendars.name, terms),
+        })
+        .from(calendars)
+        .leftJoin(
+          calendarPreferences,
+          and(
+            eq(calendarPreferences.calendarId, calendars.id),
+            eq(calendarPreferences.userId, viewer.userId)
+          )
+        )
+        .where(
+          and(
+            visibleTo(organizationId, viewer),
+            sql`${calendarPreferences.hidden} is not true`
+          )
+        ),
+      findHolidaysCalendar(organizationId, viewer, true),
+    ])
+    const calendarById = new Map(
+      calendarRows.map(({ calendar }) => [calendar.id, calendar])
+    )
+    const namedIds = terms.map((_, index) =>
+      calendarRows
+        .filter(({ named }) => named[index])
+        .map(({ calendar }) => calendar.id)
+    )
+
     // Rows of calendars the viewer sees and has not hidden, whose title,
     // description, links or calendar name hold every term.
     const matches = and(
       eq(events.organizationId, organizationId),
-      visibleTo(organizationId, viewer),
-      sql`${calendarPreferences.hidden} is not true`,
-      matchCondition(terms, [
-        events.title,
-        sql`coalesce(${events.description}, '')`,
-        sql`array_to_string(${events.links}, ' ')`,
-        calendars.name,
-      ])
+      inArray(events.calendarId, [...calendarById.keys()]),
+      matchCondition(terms, events.searchText, events.calendarId, namedIds)
     )
 
     // Singles and overrides of one bucket; `limit + 1` makes `hasMore` exact.
+    // An event ends after now only if it started less than the longest
+    // duration ago; one that ended by now started before now: both bounds let
+    // the start index skip the rest of the history.
     const singlesOf = (upcoming: boolean) =>
       db
         .select({
           event: eventColumns,
-          calendar: calendarColumns,
           authorName: users.name,
           master: {
             id: masters.id,
@@ -679,21 +773,21 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           },
         })
         .from(events)
-        .innerJoin(calendars, eq(calendars.id, events.calendarId))
-        .leftJoin(
-          calendarPreferences,
-          and(
-            eq(calendarPreferences.calendarId, calendars.id),
-            eq(calendarPreferences.userId, viewer.userId)
-          )
-        )
         .leftJoin(users, eq(users.id, events.createdBy))
         .leftJoin(masters, eq(masters.id, events.seriesId))
         .where(
           and(
             matches,
             isNull(events.recurrence),
-            upcoming ? gt(events.endsAt, now) : lte(events.endsAt, now)
+            upcoming
+              ? and(
+                  gt(events.endsAt, now),
+                  gt(
+                    events.startsAt,
+                    new Date(nowMs - MAXIMUM_EVENT_DAYS * DAY_MS)
+                  )
+                )
+              : and(lte(events.endsAt, now), lt(events.startsAt, now))
           )
         )
         .orderBy(
@@ -702,64 +796,72 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         )
         .limit(limit + 1)
 
-    const [upcomingRows, pastRows, seriesRows, holidaysCalendar] =
-      await Promise.all([
-        singlesOf(true),
-        singlesOf(false),
-        db
-          .select({
-            event: eventColumns,
-            calendar: calendarColumns,
-            authorName: users.name,
-            recurrenceEndsAt: events.recurrenceEndsAt,
-          })
-          .from(events)
-          .innerJoin(calendars, eq(calendars.id, events.calendarId))
-          .leftJoin(
-            calendarPreferences,
-            and(
-              eq(calendarPreferences.calendarId, calendars.id),
-              eq(calendarPreferences.userId, viewer.userId)
-            )
-          )
-          .leftJoin(users, eq(users.id, events.createdBy))
-          .where(
-            and(
-              matches,
-              isNotNull(events.recurrence),
-              // A series over before the horizon has nothing to show.
-              or(
-                isNull(events.recurrenceEndsAt),
-                gt(events.recurrenceEndsAt, new Date(nowMs - horizonMs))
+    const seeNothing = calendarById.size === 0
+    const [upcomingRows, pastRows, seriesRows] = await Promise.all([
+      seeNothing ? [] : singlesOf(true),
+      seeNothing ? [] : singlesOf(false),
+      seeNothing
+        ? []
+        : db
+            .select({
+              event: eventColumns,
+              authorName: users.name,
+              recurrenceEndsAt: events.recurrenceEndsAt,
+              // The original starts of the series' overrides, as epoch
+              // milliseconds: they exclude occurrences, and reading them with
+              // the series saves a round trip after it (served by
+              // events_seriesId_originalStart_unique).
+              overrideStarts: sql<number[] | null>`(
+                select array_agg(round(extract(epoch from "override_starts"."original_start") * 1000)::float8)
+                from ${events} as "override_starts"
+                where "override_starts"."series_id" = ${events.id}
+              )`,
+            })
+            .from(events)
+            .leftJoin(users, eq(users.id, events.createdBy))
+            .where(
+              and(
+                matches,
+                isNotNull(events.recurrence),
+                // A series over before the horizon has nothing to show.
+                or(
+                  isNull(events.recurrenceEndsAt),
+                  gt(events.recurrenceEndsAt, new Date(nowMs - horizonMs))
+                )
               )
             )
-          )
-          // Past the cap, the most recently started series win: they are the
-          // likeliest to have occurrences near now.
-          .orderBy(desc(events.startsAt), asc(events.id))
-          .limit(SEARCH_MAX_SERIES),
-        findHolidaysCalendar(organizationId, viewer, true),
-      ])
+            // Past the cap, the most recently started series win: they are the
+            // likeliest to have occurrences near now.
+            .orderBy(desc(events.startsAt), asc(events.id))
+            .limit(SEARCH_MAX_SERIES),
+    ])
 
-    const overridden = await overrideStarts(
-      db,
-      seriesRows.map(({ event }) => event.id)
+    const overridden = new Map(
+      seriesRows.map(({ event, overrideStarts }) => [
+        event.id,
+        new Set((overrideStarts ?? []).map(Number)),
+      ])
     )
 
+    // Results are ranked before any response object exists (`Ranked.item` is
+    // the builder), so only the page itself is ever built.
     type Dto = ReturnType<typeof toDto>
-    const upcoming: Ranked<Dto>[] = []
-    const past: Ranked<Dto>[] = []
-    const rank = (dto: Dto, startsAt: Date): Ranked<Dto> => ({
+    type Result = Ranked<() => Dto>
+    const upcoming: Result[] = []
+    const past: Result[] = []
+    const rank = (dto: Dto, startsAt: Date): Result => ({
       start: startsAt.getTime(),
       id: dto.id,
-      item: dto,
+      item: () => dto,
     })
 
     for (const [rows, bucket] of [
       [upcomingRows, upcoming],
       [pastRows, past],
     ] as const) {
-      for (const { event, calendar, authorName, master } of rows) {
+      for (const { event, authorName, master } of rows) {
+        const calendar = calendarById.get(event.calendarId)
+        if (!calendar) continue
         const series =
           master?.recurrence && event.originalStart
             ? seriesDto(
@@ -795,18 +897,23 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     // ones back from now (the last `limit + 1` are the latest).
     const masterRows: {
       event: MasterRow
-      calendar: (typeof seriesRows)[number]["calendar"]
+      calendar: NonNullable<ReturnType<typeof calendarById.get>>
       authorName: string | null
       recurrenceEndsAt: Date | null
     }[] = []
-    for (const { event, ...rest } of seriesRows) {
-      if (isMaster(event)) masterRows.push({ event, ...rest })
+    for (const { event, authorName, recurrenceEndsAt } of seriesRows) {
+      const calendar = calendarById.get(event.calendarId)
+      if (calendar && isMaster(event)) {
+        masterRows.push({ event, calendar, authorName, recurrenceEndsAt })
+      }
     }
-    const dtoOf = (
+    const resultOf = (
       { event, calendar, authorName }: (typeof masterRows)[number],
       occurrence: ReturnType<typeof expandSeries>[number]
-    ) =>
-      rank(
+    ): Result => ({
+      start: occurrence.start.getTime(),
+      id: occurrenceKey(event.id, occurrence.occurrence),
+      item: () =>
         toDto(
           { ...event, startsAt: occurrence.start, endsAt: occurrence.end },
           authorOf(event, authorName),
@@ -814,34 +921,55 @@ export const eventsRoutes = new Hono<SpaceEnv>()
           viewer,
           seriesDto(event, occurrence.occurrence, false)
         ),
-        occurrence.start
-      )
+    })
     const excludedOf = (event: MasterRow) => {
       const exclude = new Set(overridden.get(event.id))
       for (const date of event.exdates) exclude.add(date.getTime())
       return exclude
     }
 
-    // Upcoming is never budgeted: each series adds at most `limit + 1` and
-    // there are at most SEARCH_MAX_SERIES of them, and any of them may hold
-    // the next result.
-    for (const row of masterRows) {
-      for (const occurrence of expandSeries(
-        seriesInputOf(row.event),
-        { from: now, to: new Date(nowMs + horizonMs) },
-        { exclude: excludedOf(row.event), limit: limit + 1 }
-      )) {
-        upcoming.push(dtoOf(row, occurrence))
-      }
-    }
+    // Only the soonest `limit + 1` upcoming results matter (the page, plus
+    // one to tell `hasMore`), so a series whose earliest possible occurrence
+    // is after the current cutoff (the start of the `limit + 1`-th soonest so
+    // far) is never expanded, and the rest stop at it. Series are tried by
+    // earliest possible start: nothing starts before the series or, to still
+    // be upcoming, more than its duration before now.
+    const upcomingSources: TopSource<Result>[] = masterRows
+      .map((row) => ({
+        bound: Math.max(
+          row.event.startsAt.getTime(),
+          nowMs - (row.event.endsAt.getTime() - row.event.startsAt.getTime())
+        ),
+        row,
+      }))
+      .toSorted((a, b) => a.bound - b.bound)
+      .map(({ bound, row }) => ({
+        bound,
+        expand: (cutoff) =>
+          expandSeries(
+            seriesInputOf(row.event),
+            { from: now, to: new Date(nowMs + horizonMs) },
+            {
+              exclude: excludedOf(row.event),
+              limit: limit + 1,
+              startsBefore: cutoff === null ? undefined : cutoff + 1,
+            }
+          ).map((occurrence) => resultOf(row, occurrence)),
+      }))
+    const upcomingItems = collectTop(upcoming, upcomingSources, {
+      limit: limit + 1,
+      compare: compareUpcoming,
+      startOf: (ranked) => ranked.start,
+      beyond: (bound, cutoff) => bound > cutoff,
+    })
 
     // Past results only fill what upcoming leaves of the page, plus one to
     // tell `hasMore`. So only the latest `pastNeeded` past items matter; a
     // series whose latest possible occurrence is before the current cutoff
     // (the pastNeeded-th latest so far) cannot change them. Series are tried
     // latest-ending first so the cutoff tightens quickly.
-    const pastNeeded = Math.max(0, limit + 1 - upcoming.length)
-    const pastSources: TopSource<Ranked<Dto>>[] = masterRows
+    const pastNeeded = Math.max(0, limit + 1 - upcomingItems.length)
+    const pastSources: TopSource<Result>[] = masterRows
       .map((row) => ({
         // Nothing past starts after now or after the series' last end.
         bound: Math.min(
@@ -869,21 +997,23 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               limit: SEARCH_SERIES_HORIZON_DAYS + 2,
             }
           ).filter((occurrence) => occurrence.end.getTime() <= nowMs)
-          return ended.slice(-(limit + 1)).map((o) => dtoOf(row, o))
+          return ended.slice(-(limit + 1)).map((o) => resultOf(row, o))
         },
       }))
     const pastItems = collectTop(past, pastSources, {
       limit: pastNeeded,
-      compare: (a, b) =>
-        b.start - a.start || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      compare: comparePast,
       startOf: (ranked) => ranked.start,
       beyond: (bound, cutoff) => bound < cutoff,
     })
 
-    const { items, hasMore } = pageResults(upcoming, pastItems, limit)
+    const { items, hasMore } = pageResults(upcomingItems, pastItems, limit)
     // Series past the cap were never expanded: there may be more.
     const capped = seriesRows.length >= SEARCH_MAX_SERIES
-    return c.json({ events: items, hasMore: hasMore || capped })
+    return c.json({
+      events: items.map((build) => build()),
+      hasMore: hasMore || capped,
+    })
   })
 
   .post("/", jsonBody(createBody), async (c) => {

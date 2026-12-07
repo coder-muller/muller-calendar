@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import type { ActivityDetails } from "../../calendar/activity"
-import type { RecurrenceRule } from "../../calendar/recurrence"
+import type { RecurrenceRule } from "../../calendar/recurrence-rule"
 import {
   CALENDAR_COLORS,
   CALENDAR_KINDS,
@@ -168,6 +168,14 @@ export const events = pgTable(
     originalStart: timestamp("original_start", { withTimezone: true }),
     /** Dedupe key of an imported event (iCal UID); null for events made here. */
     importKey: text("import_key"),
+    /**
+     * Title, description and links folded for search (lowercase, no Latin
+     * accents), one per line; computed by the database (`calendar_event_search_text`
+     * from the search migration), never written. Searched with `like`.
+     */
+    searchText: text("search_text").generatedAlwaysAs(
+      sql`calendar_event_search_text("title", "description", "links")`
+    ),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -195,6 +203,11 @@ export const events = pgTable(
     uniqueIndex("events_calendarId_importKey_uidx")
       .on(table.calendarId, table.importKey)
       .where(sql`${table.importKey} is not null`),
+    // Text search: trigrams of `searchText` (see `calendar/search.ts`).
+    index("events_searchText_trgm_idx").using(
+      "gin",
+      table.searchText.op("gin_trgm_ops")
+    ),
     check("events_ends_after_start", sql`${table.endsAt} > ${table.startsAt}`),
     check(
       "events_override_pair",
@@ -251,6 +264,15 @@ export const eventActivity = pgTable(
       table.createdAt
     ),
     index("eventActivity_organizationId_idx").on(table.organizationId),
+    // Deletions by age: the candidates of `purgeOrphans`.
+    index("eventActivity_deleted_idx")
+      .on(table.organizationId, table.createdAt)
+      .where(sql`${table.action} = 'deleted'`),
+    // The history list: newest first by `updatedAt`.
+    index("eventActivity_eventId_updatedAt_idx").on(
+      table.eventId,
+      table.updatedAt
+    ),
     check(
       "event_activity_action_known",
       sql`${table.action} in (${sql.join(

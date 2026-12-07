@@ -2,8 +2,9 @@ import { and, eq } from "drizzle-orm"
 import { createMiddleware } from "hono/factory"
 
 import {
+  calendarGrantsSql,
   FULL_ACCESS,
-  loadCalendarGrants,
+  parseGrants,
   resolveCalendarAccess,
   type CalendarAccess,
 } from "../calendar/member-access"
@@ -36,50 +37,51 @@ export type SpaceEnv = {
 }
 
 /**
- * What one member holds right now, read from the stored rows: the owner holds
- * everything, anyone else what `member_access` says (nothing stored reads as
- * "Básico"). The grants query only runs for a restricted member who does not
- * manage calendars.
+ * The membership row with what it holds, as ONE statement: the stored access
+ * (nothing stored reads as "Básico") and, for a restricted member, their
+ * grants as a scalar subquery. Callers add their own `where`.
  */
-export async function resolveMemberContext(
-  executor: Executor,
-  organizationId: string,
-  member: { id: string; role: string }
-): Promise<SpaceContext> {
-  const base = { organizationId, memberId: member.id }
-  if (hasOwnerRole(member.role)) {
-    return {
-      ...base,
-      isOwner: true,
-      permissions: ALL_PERMISSIONS,
-      calendarAccess: FULL_ACCESS,
-    }
-  }
-
-  const [row] = await executor
+function memberContextQuery(executor: Executor) {
+  return executor
     .select({
+      id: members.id,
+      role: members.role,
       permissions: memberAccess.permissions,
       calendarsRestricted: memberAccess.calendarsRestricted,
+      grants: calendarGrantsSql({
+        id: members.id,
+        organizationId: members.organizationId,
+        restricted: memberAccess.calendarsRestricted,
+      }),
     })
-    .from(memberAccess)
-    .where(eq(memberAccess.memberId, member.id))
-    .limit(1)
-  return contextFromRow(executor, base, row)
+    .from(members)
+    .leftJoin(memberAccess, eq(memberAccess.memberId, members.id))
 }
 
-async function contextFromRow(
-  executor: Executor,
-  base: { organizationId: string; memberId: string },
-  row: { permissions: unknown; calendarsRestricted: boolean } | null | undefined
-): Promise<SpaceContext> {
+type MemberContextRow = Awaited<ReturnType<typeof memberContextQuery>>[number]
+
+const OWNER_CONTEXT = {
+  isOwner: true,
+  permissions: ALL_PERMISSIONS,
+  calendarAccess: FULL_ACCESS,
+} as const
+
+function contextFromRow(
+  organizationId: string,
+  member: { id: string; role: string },
+  row: Pick<
+    MemberContextRow,
+    "permissions" | "calendarsRestricted" | "grants"
+  > | null
+): SpaceContext {
+  const base = { organizationId, memberId: member.id }
+  if (hasOwnerRole(member.role)) return { ...base, ...OWNER_CONTEXT }
+
   const permissions = sanitizePermissions(row?.permissions)
   const restricted = row?.calendarsRestricted ?? false
-  const needsGrants = restricted && !managesCalendars(permissions)
-  const grants = needsGrants
-    ? ((
-        await loadCalendarGrants(executor, base.organizationId, [base.memberId])
-      ).get(base.memberId) ?? {})
-    : {}
+  // Grants only matter for a restricted member who does not manage calendars.
+  const levels =
+    restricted && !managesCalendars(permissions) ? parseGrants(row?.grants) : {}
   return {
     ...base,
     isOwner: false,
@@ -87,15 +89,37 @@ async function contextFromRow(
     calendarAccess: resolveCalendarAccess({
       isOwner: false,
       permissions,
-      calendarAccess: { restricted, levels: grants },
+      calendarAccess: { restricted, levels },
     }),
   }
 }
 
 /**
- * Resolves the caller's membership in their active space. A session whose
- * active space is gone, or where they are no longer a member, is treated as
- * having none, so a stale session never acts on someone else's space.
+ * What one member holds right now, read from the stored rows: the owner holds
+ * everything (no query), anyone else what `member_access` says, in one
+ * statement.
+ */
+export async function resolveMemberContext(
+  executor: Executor,
+  organizationId: string,
+  member: { id: string; role: string }
+): Promise<SpaceContext> {
+  if (hasOwnerRole(member.role))
+    return contextFromRow(organizationId, member, null)
+
+  const [row] = await memberContextQuery(executor)
+    .where(
+      and(eq(members.id, member.id), eq(members.organizationId, organizationId))
+    )
+    .limit(1)
+  return contextFromRow(organizationId, member, row ?? null)
+}
+
+/**
+ * Resolves the caller's membership in their active space, in one statement. A
+ * session whose active space is gone, or where they are no longer a member,
+ * is treated as having none, so a stale session never acts on someone else's
+ * space.
  */
 async function loadSpaceContext(
   userId: string,
@@ -105,16 +129,7 @@ async function loadSpaceContext(
     throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
   }
 
-  const db = getDb()
-  const [member] = await db
-    .select({
-      id: members.id,
-      role: members.role,
-      permissions: memberAccess.permissions,
-      calendarsRestricted: memberAccess.calendarsRestricted,
-    })
-    .from(members)
-    .leftJoin(memberAccess, eq(memberAccess.memberId, members.id))
+  const [member] = await memberContextQuery(getDb())
     .where(
       and(
         eq(members.organizationId, organizationId),
@@ -124,26 +139,7 @@ async function loadSpaceContext(
     .limit(1)
 
   if (!member) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
-
-  if (hasOwnerRole(member.role)) {
-    return {
-      organizationId,
-      memberId: member.id,
-      isOwner: true,
-      permissions: ALL_PERMISSIONS,
-      calendarAccess: FULL_ACCESS,
-    }
-  }
-  return contextFromRow(
-    db,
-    { organizationId, memberId: member.id },
-    member.permissions === null
-      ? null
-      : {
-          permissions: member.permissions,
-          calendarsRestricted: member.calendarsRestricted ?? false,
-        }
-  )
+  return contextFromRow(organizationId, member, member)
 }
 
 /** Needs `requireSession` first. */

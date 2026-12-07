@@ -1,4 +1,16 @@
-import { and, eq, gte, inArray, type SQL } from "drizzle-orm"
+import {
+  and,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+} from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import {
   snapshotDelta,
@@ -8,6 +20,7 @@ import {
 import { events } from "../db/schema"
 import { ApiError } from "../http/errors"
 import { importKeyAfterMove } from "./import-key"
+import { MAXIMUM_EVENT_DAYS } from "./shared"
 import type { Executor } from "../spaces/db"
 import {
   copyHistory,
@@ -767,14 +780,57 @@ export async function deleteSeries(
   )
 }
 
-/** Original starts that have an override, per series. */
-export async function overrideStarts(executor: Executor, seriesIds: string[]) {
-  const starts = new Map<string, Set<number>>()
-  if (seriesIds.length === 0) return starts
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The same as `overrideStarts` for the series of a space that may have an
+ * occurrence in `range` (the masters' own window filter), restricted to the
+ * overrides whose original start can matter there: an occurrence starts less
+ * than `MAXIMUM_EVENT_DAYS` before the window and before its end. It needs no
+ * list of series, so it can run beside the query that finds them.
+ */
+export async function overrideStartsInRange(
+  executor: Executor,
+  organizationId: string,
+  range: { startsAt: Date; endsAt: Date }
+) {
+  const masters = alias(events, "override_masters")
   const rows = await executor
     .select({ seriesId: events.seriesId, originalStart: events.originalStart })
     .from(events)
-    .where(inArray(events.seriesId, seriesIds))
+    .where(
+      and(
+        inArray(
+          events.seriesId,
+          executor
+            .select({ id: masters.id })
+            .from(masters)
+            .where(
+              and(
+                eq(masters.organizationId, organizationId),
+                isNotNull(masters.recurrence),
+                lt(masters.startsAt, range.endsAt),
+                or(
+                  isNull(masters.recurrenceEndsAt),
+                  gt(masters.recurrenceEndsAt, range.startsAt)
+                )
+              )
+            )
+        ),
+        gt(
+          events.originalStart,
+          new Date(range.startsAt.getTime() - MAXIMUM_EVENT_DAYS * DAY_MS)
+        ),
+        lt(events.originalStart, range.endsAt)
+      )
+    )
+  return groupStarts(rows)
+}
+
+function groupStarts(
+  rows: { seriesId: string | null; originalStart: Date | null }[]
+) {
+  const starts = new Map<string, Set<number>>()
   for (const row of rows) {
     if (!row.seriesId || !row.originalStart) continue
     const set = starts.get(row.seriesId) ?? new Set<number>()

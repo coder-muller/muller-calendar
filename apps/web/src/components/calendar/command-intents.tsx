@@ -1,6 +1,7 @@
 import { useSidebar } from "@workspace/ui/components/sidebar"
 
 import { useExportActions } from "@/components/calendar/export/export-panel-context"
+import { preloadExportPanel } from "@/components/calendar/export/lazy-export-panel"
 import { useCommandIntent } from "@/components/search/search-provider"
 
 /**
@@ -13,7 +14,10 @@ export function CommandIntents({ newEvent }: { newEvent: () => void }) {
   const { toggleSidebar, setOpen, setOpenMobile, isMobile } = useSidebar()
 
   useCommandIntent("new-event", newEvent)
-  useCommandIntent("export", openPanel)
+  useCommandIntent("export", () => {
+    preloadExportPanel()
+    openPanel()
+  })
   useCommandIntent("toggle-sidebar", toggleSidebar)
   // The calendar list picks "new-calendar" up itself; this only makes room for
   // it (a phone's drawer mounts it on opening, so the request must stay).

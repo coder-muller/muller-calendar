@@ -20,7 +20,16 @@ import type {
   SpaceMembers,
 } from "@/lib/spaces/types"
 
-/** What a members/invitations change refreshes: the list, my rights, calendars. */
+/** An invitation changes only the members query (it carries the invitations). */
+function useInvalidateInvitations() {
+  const queryClient = useQueryClient()
+  const spaceId = useActiveSpaceId()
+
+  return () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.members(spaceId) })
+}
+
+/** What a membership change refreshes: the list, my rights, calendars. */
 function useInvalidateMembers() {
   const queryClient = useQueryClient()
   const spaceId = useActiveSpaceId()
@@ -45,7 +54,7 @@ function useInvalidateMembers() {
  * `already_invited`, `invalid`): a partial success is still a resolved call.
  */
 export function useInviteMembers() {
-  const invalidate = useInvalidateMembers()
+  const invalidate = useInvalidateInvitations()
 
   return useMutation({
     mutationFn: async (input: {
@@ -63,7 +72,7 @@ export function useInviteMembers() {
 
 /** Renews the expiry and sends the e-mail again. */
 export function useResendInvitation() {
-  const invalidate = useInvalidateMembers()
+  const invalidate = useInvalidateInvitations()
 
   return useMutation({
     mutationFn: (input: { invitationId: string }) =>
@@ -77,7 +86,7 @@ export function useResendInvitation() {
 }
 
 export function useCancelInvitation() {
-  const invalidate = useInvalidateMembers()
+  const invalidate = useInvalidateInvitations()
 
   return useMutation({
     mutationFn: (input: { invitationId: string }) =>

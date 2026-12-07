@@ -5,7 +5,10 @@ import { RouterProvider } from "@tanstack/react-router"
 
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
+import { warmPrefetch } from "@/lib/calendar/load-prefetch"
 import { router } from "@/router"
+
+warmPrefetch(window.location.pathname)
 
 // Fetch the matched routes' code while the session check runs (a failure is
 // reported by the normal navigation, which retries).

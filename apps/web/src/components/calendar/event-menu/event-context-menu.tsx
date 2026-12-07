@@ -1,32 +1,34 @@
 import {
+  Suspense,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent,
   type ReactNode,
 } from "react"
 
 import {
   ContextMenu,
-  ContextMenuContent,
   ContextMenuTrigger,
 } from "@workspace/ui/components/context-menu"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
-import {
-  canDuplicateIn,
-  moveTargets,
-  useEventActions,
-} from "@/components/calendar/event-actions/use-event-actions"
-import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
-import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
-import { useCalendars } from "@/lib/calendar/queries"
+import { whenIdle } from "@/lib/idle"
+import { lazyComponent } from "@/lib/lazy-component"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
-import { MenuGroups, POPUP_CLASS, type MenuModel } from "./menu-parts"
+/**
+ * The popup (items, actions, keys) is its own chunk: nothing needs it before
+ * the first right-click. Preloaded when the browser is idle and when the
+ * pointer reaches the grid; a click that still beats it opens the menu as
+ * soon as it arrives, at the same spot (the root already holds the press).
+ */
+const popup = lazyComponent(() =>
+  import("./event-menu-popup").then((module) => module.EventMenuPopup)
+)
+const EventMenuPopup = popup.Component
 
 /** The event cards carry their occurrence id here (see the views). */
 const EVENT_SELECTOR = "[data-event-key]"
@@ -88,6 +90,9 @@ export function EventContextMenu({
   const touchOnly = useTouchOnly()
   const { markMenuEvent } = useEventSheetActions()
   const [menu, setMenu] = useState<Opened | null>(null)
+  const enabled = !mobile && !touchOnly
+
+  useEffect(() => (enabled ? whenIdle(popup.preload) : undefined), [enabled])
   // An action ran: the card or dialog it opened owns focus now.
   const handedOff = useRef(false)
 
@@ -113,7 +118,7 @@ export function EventContextMenu({
   return (
     <ContextMenu
       open={open}
-      disabled={mobile || touchOnly}
+      disabled={!enabled}
       onOpenChange={(next, details) => {
         if (!next) {
           close()
@@ -142,9 +147,11 @@ export function EventContextMenu({
         // The grid's own element, not a wrapper: nothing about the layout moves.
         // Text stays selectable (the trigger would switch it off).
         className={cn("select-auto", className)}
+        onPointerEnter={popup.preload}
         // Off a card the browser keeps its own menu: stopped before Base UI's
         // handler, and before its document listener cancels the native one.
         onContextMenuCapture={(event) => {
+          popup.preload()
           if (
             !(event.target instanceof Element) ||
             !event.target.closest(EVENT_SELECTOR)
@@ -156,116 +163,16 @@ export function EventContextMenu({
         {children}
       </ContextMenuTrigger>
       {menu ? (
-        <EventMenuContent
-          event={live ?? menu.event}
-          element={menu.element}
-          handedOff={handedOff}
-          open={open}
-          onClose={close}
-        />
+        <Suspense fallback={null}>
+          <EventMenuPopup
+            event={live ?? menu.event}
+            element={menu.element}
+            handedOff={handedOff}
+            open={open}
+            onClose={close}
+          />
+        </Suspense>
       ) : null}
     </ContextMenu>
-  )
-}
-
-function EventMenuContent({
-  event,
-  element,
-  handedOff,
-  open,
-  onClose,
-}: {
-  event: VisibleEvent
-  element: HTMLElement
-  handedOff: { current: boolean }
-  /** False while it fades out: its keys must not run an action again. */
-  open: boolean
-  onClose: () => void
-}) {
-  const { openPeek, openEvent, openHistory, requestDelete } =
-    useEventSheetActions()
-  const { duplicate, moveTo, copyMeetingLink } = useEventActions()
-  const calendars = useCalendars()
-
-  const writable = writableCalendars(calendars.data ?? [])
-  const url = primaryMeetingLink(event.links)
-
-  /** Every action hands focus on: the menu must not pull it back. */
-  const act = (action: () => void) => () => {
-    handedOff.current = true
-    action()
-  }
-
-  const model: MenuModel = {
-    event,
-    meeting: url ? { url, label: describeLink(url).label } : null,
-    canDuplicate: canDuplicateIn(event, writable),
-    targets: moveTargets(event, writable),
-    open: act(() => {
-      // The card may have been redrawn while the menu was open.
-      const anchor = element.isConnected
-        ? element
-        : document.querySelector<HTMLElement>(
-            `[data-event-key="${CSS.escape(event.id)}"]`
-          )
-      openPeek(event, anchor)
-    }),
-    edit: act(() => openEvent(event)),
-    join: act(() => {
-      if (url) window.open(url, "_blank", "noopener,noreferrer")
-    }),
-    copyLink: act(() => {
-      if (url) void copyMeetingLink(url)
-    }),
-    duplicate: act(() => void duplicate(event)),
-    move: (calendarId) => act(() => void moveTo(event, calendarId))(),
-    history: act(() => openHistory(event)),
-    remove: act(() => requestDelete(event)),
-  }
-
-  // The menu's own keys. Captured, so Base UI's typeahead never eats the
-  // letters. The submenu is a portal: its keys stay its own.
-  function onKeyDownCapture(e: KeyboardEvent<HTMLElement>) {
-    if (!open) return
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
-    if (e.nativeEvent.isComposing) return
-    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) {
-      return
-    }
-    const key = e.key.toLowerCase()
-    let run: (() => void) | null = null
-    if (key === "e") run = model.edit
-    else if (key === "d" && model.canDuplicate) run = model.duplicate
-    else if (key === "h") run = model.history
-    else if ((key === "delete" || key === "backspace") && event.canDelete) {
-      run = model.remove
-    } else if (key === "enter" && e.target === e.currentTarget) {
-      run = model.open
-    }
-    if (!run) return
-    e.preventDefault()
-    e.stopPropagation()
-    run()
-    onClose()
-  }
-
-  // Focus goes back to the card only after a key (Esc): a mouse press
-  // elsewhere, or an action that opened something, must not leave it there.
-  const finalFocus = (closeType: string) =>
-    handedOff.current || closeType !== "keyboard"
-      ? false
-      : element.isConnected
-        ? element
-        : true
-
-  return (
-    <ContextMenuContent
-      aria-label={`Ações de ${event.title.trim() || "Sem título"}`}
-      className={cn(POPUP_CLASS, "w-56")}
-      finalFocus={finalFocus}
-      onKeyDownCapture={onKeyDownCapture}
-    >
-      <MenuGroups model={model} />
-    </ContextMenuContent>
   )
 }

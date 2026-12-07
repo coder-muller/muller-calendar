@@ -2,7 +2,7 @@ import { randomLogoSeed } from "api/spaces-shared"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { api, unwrap, unwrapAuth } from "@/lib/api"
-import { authClient } from "@/lib/auth/client"
+import { authClient } from "@/lib/auth/lazy-client"
 import { queryKeys } from "@/lib/query-keys"
 import type { ImageOps } from "@/lib/images/image-ops"
 import type { ImageChange } from "@/lib/images/upload-image"

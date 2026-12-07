@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { brotliCompressSync, gunzipSync, gzipSync } from "node:zlib"
+import {
+  brotliCompressSync,
+  gunzipSync,
+  gzipSync,
+  zstdDecompressSync,
+} from "node:zlib"
 import { Hono, type Handler } from "hono"
 
 import { compressJsonResponses, createServer } from "./server"
@@ -10,6 +15,7 @@ import { compressJsonResponses, createServer } from "./server"
 const BIG_JS = "console.log('compress me');".repeat(100)
 const BIG_HTML = `<!doctype html><div id="root">${"x".repeat(2000)}</div>`
 const INDEX_HTML = BIG_HTML
+const CALENDAR_HTML = `${BIG_HTML}<link rel="modulepreload" href="/assets/a.js">`
 
 const SECRET = "sentinel-5f0c9a1e-outside-web-dist"
 
@@ -23,6 +29,7 @@ beforeAll(async () => {
   await mkdir(join(dir, "assets"), { recursive: true })
   await writeFile(join(parent, "secret.txt"), SECRET)
   await writeFile(join(dir, "index.html"), BIG_HTML)
+  await writeFile(join(dir, "calendar.html"), CALENDAR_HTML)
   await writeFile(join(dir, "index.html.br"), brotliCompressSync(BIG_HTML))
   await writeFile(join(dir, "index.html.gz"), gzipSync(BIG_HTML))
   await writeFile(join(dir, "assets", "big-abc.js"), BIG_JS)
@@ -65,6 +72,45 @@ describe("server with web build", () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(INDEX_HTML)
     expect(res.headers.get("cache-control")).toBe("no-cache")
+  })
+
+  test("the calendar's paths get the page that preloads its chunks", async () => {
+    const paths = ["/calendar", "/calendar/", "/calendar?view=day", "/app"]
+    const responses = await Promise.all(
+      paths.map(async (path) => server.request(path))
+    )
+    const bodies = await Promise.all(responses.map((res) => res.text()))
+    for (const [i, res] of responses.entries()) {
+      expect(res.status).toBe(200)
+      expect(bodies[i]).toBe(CALENDAR_HTML)
+      expect(res.headers.get("cache-control")).toBe("no-cache")
+      expect(res.headers.get("content-type")).toContain("text/html")
+      expect(res.headers.get("etag")).toBeTruthy()
+    }
+  })
+
+  test("other paths keep the light index.html", async () => {
+    const paths = [
+      "/",
+      "/sign-in",
+      "/settings/members",
+      "/calendars",
+      "/calendar/x",
+      "/onboarding",
+    ]
+    const bodies = await Promise.all(
+      paths.map(async (path) => (await server.request(path)).text())
+    )
+    for (const body of bodies) expect(body).toBe(INDEX_HTML)
+  })
+
+  test("the calendar page is a 304 for its own validator", async () => {
+    const first = await server.request("/calendar")
+    const etag = first.headers.get("etag")!
+    const again = await server.request("/calendar", {
+      headers: { "If-None-Match": etag },
+    })
+    expect(again.status).toBe(304)
   })
 
   test("hashed assets are immutable", async () => {
@@ -333,5 +379,177 @@ describe("JSON compression", () => {
     expect(new TextDecoder().decode(first.value)).toBe("data: hi\n\n")
     await reader.cancel()
     expect(cancelled).toBe(true)
+  })
+})
+
+describe("zstd negotiation", () => {
+  const big = { items: Array.from({ length: 200 }, (_, i) => `item-${i}`) }
+  const wrapped = wrap("/api/big", (c) => c.json(big))
+
+  test("zstd is used only when the client lists it, and preferred", async () => {
+    const res = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "gzip, br, zstd" },
+    })
+    expect(res.headers.get("content-encoding")).toBe("zstd")
+    const raw = Buffer.from(await res.arrayBuffer())
+    expect(res.headers.get("content-length")).toBe(String(raw.length))
+    expect(JSON.parse(zstdDecompressSync(raw).toString())).toEqual(big)
+
+    const noZstd = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "gzip, br" },
+    })
+    expect(noZstd.headers.get("content-encoding")).toBe("br")
+    const refused = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "zstd;q=0, gzip" },
+    })
+    expect(refused.headers.get("content-encoding")).toBe("gzip")
+  })
+})
+
+describe("conditional GET for API JSON", () => {
+  const big = { items: Array.from({ length: 200 }, (_, i) => `item-${i}`) }
+  const wrapped = new Hono()
+    .use("/api/*", compressJsonResponses)
+    .get("/api/big", (c) => c.json(big))
+    .get("/api/spaces/big", (c) => c.json(big))
+    .get("/api/auth/big", (c) => c.json(big))
+    .get("/api/secret", (c) => {
+      c.header("Cache-Control", "no-store")
+      return c.json(big)
+    })
+    .post("/api/big", (c) => c.json(big))
+
+  test("sets a weak ETag, private no-cache and Vary", async () => {
+    const res = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "br" },
+    })
+    expect(res.headers.get("etag")).toMatch(/^W\/"[0-9a-z]+-[0-9a-z]+"$/)
+    expect(res.headers.get("cache-control")).toBe("private, no-cache")
+    expect(res.headers.get("vary")).toContain("Accept-Encoding")
+    const spaces = await wrapped.request("/api/spaces/big")
+    expect(spaces.headers.get("vary")).toContain("x-space-id")
+  })
+
+  test("the tag does not depend on the encoding", async () => {
+    const tags = await Promise.all(
+      ["br", "gzip", "zstd", "identity"].map(async (encoding) => {
+        const res = await wrapped.request("/api/big", {
+          headers: { "Accept-Encoding": encoding },
+        })
+        return res.headers.get("etag")
+      })
+    )
+    expect(new Set(tags).size).toBe(1)
+  })
+
+  test("If-None-Match answers 304 without a body or compression", async () => {
+    const first = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "br" },
+    })
+    const etag = first.headers.get("etag")!
+    const headers = [etag, etag.slice(2), `"nope", ${etag}`, "*"]
+    const hits = await Promise.all(
+      headers.map(async (header) =>
+        wrapped.request("/api/big", {
+          headers: { "Accept-Encoding": "br", "If-None-Match": header },
+        })
+      )
+    )
+    const bodies = await Promise.all(hits.map((res) => res.text()))
+    expect(bodies).toEqual(["", "", "", ""])
+    for (const res of hits) {
+      expect(res.status).toBe(304)
+      expect(res.headers.get("etag")).toBe(etag)
+      expect(res.headers.get("content-encoding")).toBeNull()
+      expect(res.headers.get("cache-control")).toBe("private, no-cache")
+    }
+    const stale = await wrapped.request("/api/big", {
+      headers: { "Accept-Encoding": "br", "If-None-Match": 'W/"other"' },
+    })
+    expect(stale.status).toBe(200)
+  })
+
+  test("never downgrades no-store, still validates", async () => {
+    const res = await wrapped.request("/api/secret")
+    expect(res.headers.get("cache-control")).toBe("no-store")
+    const hit = await wrapped.request("/api/secret", {
+      headers: { "If-None-Match": res.headers.get("etag")! },
+    })
+    expect(hit.status).toBe(304)
+    expect(hit.headers.get("cache-control")).toBe("no-store")
+  })
+
+  test("auth routes and non-GET requests get no ETag", async () => {
+    const auth = await wrapped.request("/api/auth/big")
+    expect(auth.headers.get("etag")).toBeNull()
+    expect(auth.headers.get("cache-control")).toBeNull()
+    const post = await wrapped.request("/api/big", { method: "POST" })
+    expect(post.headers.get("etag")).toBeNull()
+  })
+
+  test("errors are not tagged", async () => {
+    const res = await getApi("/api/missing-route")
+    expect(res.status).toBe(404)
+    expect(res.headers.get("etag")).toBeNull()
+  })
+})
+
+const fetchStatic = (path: string, headers: Record<string, string> = {}) =>
+  server.request(path, { headers })
+
+describe("static conditional requests", () => {
+  test("index.html carries validators and answers 304", async () => {
+    const first = await fetchStatic("/", { "Accept-Encoding": "br" })
+    const etag = first.headers.get("etag")!
+    const modified = first.headers.get("last-modified")!
+    expect(etag).toMatch(/^W\//)
+    expect(modified).toBeTruthy()
+    const byTag = await fetchStatic("/", { "If-None-Match": etag })
+    expect(byTag.status).toBe(304)
+    expect(byTag.headers.get("cache-control")).toBe("no-cache")
+    expect(byTag.headers.get("content-security-policy")).toBeTruthy()
+    expect(await byTag.text()).toBe("")
+    const bySince = await fetchStatic("/some/route", {
+      "If-Modified-Since": modified,
+    })
+    expect(bySince.status).toBe(304)
+    // If-None-Match wins over If-Modified-Since.
+    const mismatch = await fetchStatic("/", {
+      "If-None-Match": 'W/"other"',
+      "If-Modified-Since": modified,
+    })
+    expect(mismatch.status).toBe(200)
+  })
+
+  test("hashed assets stay immutable, without validators", async () => {
+    const res = await fetchStatic("/assets/app-abc123.js")
+    expect(res.headers.get("etag")).toBeNull()
+    expect(res.headers.get("last-modified")).toBeNull()
+  })
+})
+
+describe("server with a dangling symlink in the build", () => {
+  test("skips the broken entry and still serves the rest", async () => {
+    const root = await mkdtemp(join(tmpdir(), "web-dangling-"))
+    try {
+      const dist = join(root, "dist")
+      await mkdir(join(dist, "assets"), { recursive: true })
+      // Broken links before and after the real files, at both levels.
+      await symlink(join(root, "missing"), join(dist, "0-broken.txt"))
+      await symlink(join(root, "missing"), join(dist, "z-broken.txt"))
+      await symlink(join(root, "missing"), join(dist, "assets", "0-broken.js"))
+      await writeFile(join(dist, "index.html"), BIG_HTML)
+      await writeFile(join(dist, "assets", "app-abc123.js"), "console.log(1)")
+      const dangling = createServer({ webDist: dist })
+
+      const index = await dangling.request("/")
+      expect(index.status).toBe(200)
+      expect(await index.text()).toBe(BIG_HTML)
+      const asset = await dangling.request("/assets/app-abc123.js")
+      expect(asset.status).toBe(200)
+      expect(await asset.text()).toBe("console.log(1)")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

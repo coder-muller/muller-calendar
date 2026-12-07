@@ -23,7 +23,14 @@ import {
   minutesOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
-import { isLaneItem, layoutDay, layoutLanes } from "@/lib/calendar/layout"
+import {
+  isLaneItem,
+  layoutDay,
+  layoutLanes,
+  reuseOverflow,
+  reusePlacements,
+} from "@/lib/calendar/layout"
+import type { DayOverflow, TimedPlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
 import { AllDayStrip, type AllDayDraft } from "./all-day-strip"
@@ -118,19 +125,45 @@ export function TimeGridView({
     return () => observer.disconnect()
   }, [days.length])
 
+  // A relayout hands back the previous placement objects (and day arrays)
+  // for every block that did not change, so the memoized columns and blocks
+  // skip a refetch or a resize that left their events alone.
+  // (A cache that lives and dies with the view, written from the memo below.)
+  const [previousLayout] = useState(
+    () =>
+      new Map<
+        "last",
+        {
+          key: string
+          columns: TimedPlacement<VisibleEvent>[][]
+          overflow: DayOverflow[][]
+        }
+      >()
+  )
   const layout = useMemo(() => {
     const laneItems = events.filter(isLaneItem)
     const timed = events.filter((event) => !isLaneItem(event))
     const perDay = days.map((day) =>
       layoutDay(timed, day, { minMinutes: MIN_BLOCK_MINUTES, narrow })
     )
+    // Only the same days can share placements: another day is another column.
+    const key = days.map((day) => day.getTime()).join(",")
+    const last = previousLayout.get("last")
+    const before = last?.key === key ? last : null
+    const columns = perDay.map((day, index) =>
+      reusePlacements(before?.columns[index], day.placements)
+    )
+    const overflow = perDay.map((day, index) =>
+      reuseOverflow(before?.overflow[index], day.overflow)
+    )
+    previousLayout.set("last", { key, columns, overflow })
     return {
       lanes: layoutLanes(laneItems, days),
-      columns: perDay.map((day) => day.placements),
-      overflow: perDay.map((day) => day.overflow),
+      columns,
+      overflow,
       byId: new Map(timed.map((event) => [event.id, event])),
     }
-  }, [events, days, narrow])
+  }, [events, days, narrow, previousLayout])
 
   const openEvent = useCallback(
     (event: VisibleEvent, anchor: HTMLElement) =>

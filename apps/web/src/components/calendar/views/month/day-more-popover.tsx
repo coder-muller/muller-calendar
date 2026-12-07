@@ -9,7 +9,6 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useRef, useState } from "react"
 import type { CSSProperties } from "react"
 
-import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 
 import { RepeatGlyph } from "../repeat-glyph"
@@ -30,6 +29,7 @@ export function DayMorePopover({
   day,
   items,
   hidden,
+  canCreate,
   style,
   onOpenEvent,
   onCreate,
@@ -38,6 +38,8 @@ export function DayMorePopover({
   /** Every item of the day, ghost included (it is filtered here). */
   items: MonthItem[]
   hidden: number
+  /** Whether any calendar takes events (read once by the grid). */
+  canCreate: boolean
   /** Grid placement. */
   style: CSSProperties
   onOpenEvent: (item: MonthItem, anchor: HTMLElement) => void
@@ -46,7 +48,6 @@ export function DayMorePopover({
   const [open, setOpen] = useState(false)
   // The list closes on pick, so the card anchors to the trigger that stays.
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const canCreate = useCanCreateEvent()
   const dayItems = open
     ? itemsForDay(
         items.filter((item) => !item.ghost),

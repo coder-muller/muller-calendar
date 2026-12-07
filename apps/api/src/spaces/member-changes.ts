@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 
 import {
   actorOf,
@@ -24,7 +24,7 @@ import {
   resolveMemberContext,
   type SpaceContext,
 } from "./context"
-import { repairActiveSpace, type Executor } from "./db"
+import { anyOf, repairActiveSpace, type Executor } from "./db"
 import {
   accessCalendars,
   accessSnapshot,
@@ -43,10 +43,12 @@ export type AuditActor = ReturnType<typeof actorOf>
 
 /**
  * Locks the caller's and the target's membership rows (always in id order, so
- * two requests cannot deadlock) and judges everything from what is stored
- * now. The route's earlier read may be stale: an ownership transfer or an
- * access change that committed in between would otherwise let the write below
- * leave the space ownerless, change an owner or run on old privileges.
+ * two requests cannot deadlock). The caller then judges everything from what
+ * is stored now, read AFTER the lock (see `resolveMemberContext`): the route's
+ * earlier read may be stale, and an ownership transfer or an access change
+ * that committed in between would otherwise let the write leave the space
+ * ownerless, change an owner or run on old privileges. The person's name and
+ * email come with the lock (`of members` locks only the membership rows).
  *
  * Every write of a member's access takes the member's row first, so it also
  * serializes saves of one member's access.
@@ -62,33 +64,30 @@ async function lockCallerAndTarget(
       userId: members.userId,
       role: members.role,
       createdAt: members.createdAt,
+      name: users.name,
+      email: users.email,
     })
     .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
     .where(
       and(
         eq(members.organizationId, space.organizationId),
-        inArray(members.id, [space.memberId, targetMemberId])
+        anyOf(members.id, [space.memberId, targetMemberId])
       )
     )
     .orderBy(members.id)
-    .for("update")
+    .for("update", { of: members })
 
   const caller = rows.find((row) => row.id === space.memberId)
   if (!caller) throw new ApiError(400, "NO_ACTIVE_SPACE", "No active space")
   const target = rows.find((row) => row.id === targetMemberId)
   if (!target) throw new ApiError(404, "NOT_FOUND", "Member not found")
 
-  const fresh = await resolveMemberContext(tx, space.organizationId, caller)
-  const [person] = await tx
-    .select({ name: users.name, email: users.email })
-    .from(users)
-    .where(eq(users.id, target.userId))
   return {
     caller,
     target,
-    targetName: person?.name ?? "",
-    targetEmail: person?.email ?? "",
-    fresh,
+    targetName: target.name ?? "",
+    targetEmail: target.email ?? "",
   }
 }
 
@@ -137,11 +136,19 @@ export async function changeMemberAccess(
   targetMemberId: string,
   next: MemberAccess
 ) {
-  const { target, targetName, fresh } = await lockCallerAndTarget(
+  const { caller, target, targetName } = await lockCallerAndTarget(
     tx,
     space,
     targetMemberId
   )
+  // Independent reads, sent together (the connection runs them in order): the
+  // caller's access now, the shared calendars (locked so none disappears
+  // mid-save) and the target's stored access.
+  const [fresh, shared, before] = await Promise.all([
+    resolveMemberContext(tx, space.organizationId, caller),
+    lockSharedCalendars(tx, space.organizationId),
+    loadOneMemberAccess(tx, space.organizationId, targetMemberId),
+  ])
   requirePermission(fresh, { member: ["update"] })
 
   if (target.id === space.memberId) {
@@ -159,8 +166,6 @@ export async function changeMemberAccess(
     )
   }
 
-  const shared = await lockSharedCalendars(tx, space.organizationId)
-  const before = await loadOneMemberAccess(tx, space.organizationId, target.id)
   const planned = planMemberAccess({
     actor: fresh,
     shared,
@@ -187,7 +192,14 @@ export async function changeMemberAccess(
   if (calendarChange) changes.push(calendarChange)
 
   const delta = snapshotDelta(accessSnapshot(before), accessSnapshot(planned))
-  if (!delta && changes.length === 0) return { access: planned, changed: false }
+  if (!delta && changes.length === 0) {
+    return {
+      access: planned,
+      changed: false,
+      shared,
+      targetUserId: target.userId,
+    }
+  }
 
   await writeMemberAccess(tx, space.organizationId, target.id, planned)
   await recordAudit(tx, {
@@ -215,7 +227,12 @@ export async function changeMemberAccess(
     },
     snapshot: delta,
   })
-  return { access: planned, changed: true }
+  return {
+    access: planned,
+    changed: true,
+    shared,
+    targetUserId: target.userId,
+  }
 }
 
 export async function removeMember(
@@ -224,11 +241,15 @@ export async function removeMember(
   actor: AuditActor,
   targetMemberId: string
 ) {
-  const { target, targetName, targetEmail, fresh } = await lockCallerAndTarget(
+  const { caller, target, targetName, targetEmail } = await lockCallerAndTarget(
     tx,
     space,
     targetMemberId
   )
+  const [fresh, access] = await Promise.all([
+    resolveMemberContext(tx, space.organizationId, caller),
+    loadOneMemberAccess(tx, space.organizationId, targetMemberId),
+  ])
   requirePermission(fresh, { member: ["delete"] })
 
   if (hasOwnerRole(target.role)) {
@@ -246,12 +267,12 @@ export async function removeMember(
       "You cannot remove yourself; leave the space instead"
     )
   }
-  const access = await loadOneMemberAccess(tx, space.organizationId, target.id)
   if (!fresh.isOwner) assertCanTouch(fresh, access)
 
   await tx.delete(members).where(eq(members.id, target.id))
   await deletePrivateCalendars(tx, space.organizationId, target.userId)
-  // The removed person's sessions must not keep pointing at this space.
+  // The removed person's sessions must not keep pointing at this space (the
+  // fallback space is read now that the membership is gone).
   await repairActiveSpace(tx, space.organizationId, target.userId)
   await recordAudit(tx, {
     organizationId: space.organizationId,

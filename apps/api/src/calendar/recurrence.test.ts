@@ -6,6 +6,9 @@ import {
   expandSeries,
   isOccurrence,
   isValidTimeZone,
+  offsetAt,
+  offsetAtExact,
+  wallClockToInstant,
   recurrenceRuleSchema,
   sameRule,
   seriesEndsAt,
@@ -1198,5 +1201,105 @@ describe("isValidTimeZone", () => {
     expect(isValidTimeZone("A".repeat(65))).toBe(false)
     // @ts-expect-error not a string
     expect(isValidTimeZone(undefined)).toBe(false)
+  })
+})
+
+describe("zone offsets", () => {
+  // The bucketed cache must agree with Intl everywhere, DST edges included.
+  const zones: [string, string, string][] = [
+    ["America/Sao_Paulo", "2017-01-01T00:00:00Z", "2020-01-01T00:00:00Z"],
+    ["America/New_York", "2024-01-01T00:00:00Z", "2026-01-01T00:00:00Z"],
+    ["Australia/Lord_Howe", "2024-01-01T00:00:00Z", "2025-06-01T00:00:00Z"],
+    ["Africa/Casablanca", "2020-01-01T00:00:00Z", "2022-01-01T00:00:00Z"],
+    ["Pacific/Apia", "2011-06-01T00:00:00Z", "2012-06-01T00:00:00Z"],
+    ["Asia/Kolkata", "2024-01-01T00:00:00Z", "2024-03-01T00:00:00Z"],
+  ]
+
+  for (const [zone, from, to] of zones) {
+    test(`${zone} matches Intl every 15 minutes`, () => {
+      const step = 15 * 60 * 1000
+      for (let t = Date.parse(from); t < Date.parse(to); t += step) {
+        expect(offsetAt(zone, t)).toBe(offsetAtExact(zone, t))
+      }
+    })
+  }
+
+  test("a repeat visit of a transition day stays exact", () => {
+    // Sao Paulo's 2018 DST started at 2018-11-04 00:00 local (03:00Z).
+    const before = Date.parse("2018-11-04T02:59:59Z")
+    const after = Date.parse("2018-11-04T03:00:00Z")
+    for (let round = 0; round < 2; round++) {
+      expect(offsetAt("America/Sao_Paulo", before)).toBe(-3 * HOUR)
+      expect(offsetAt("America/Sao_Paulo", after)).toBe(-2 * HOUR)
+    }
+  })
+
+  test("New York wall clocks across both transitions", () => {
+    const zone = "America/New_York"
+    // Spring forward 2025-03-09 02:00 does not exist: it lands at 03:00 EDT.
+    expect(
+      new Date(
+        wallClockToInstant(zone, Date.parse("2025-03-09T02:30:00Z"))
+      ).toISOString()
+    ).toBe("2025-03-09T07:30:00.000Z")
+    // Fall back 2025-11-02 01:30 happens twice: the earlier (EDT) wins.
+    expect(
+      new Date(
+        wallClockToInstant(zone, Date.parse("2025-11-02T01:30:00Z"))
+      ).toISOString()
+    ).toBe("2025-11-02T05:30:00.000Z")
+  })
+
+  test("Sao Paulo historic DST keeps the wall clock of a daily series", () => {
+    const series = timed({ freq: "daily" }, "2018-10-30T12:00:00Z", {
+      timeZone: "America/Sao_Paulo",
+    })
+    // 09:00 local is 12:00Z at -03 and 11:00Z once DST (-02) begins.
+    const found = expandSeries(series, {
+      from: new Date("2018-11-01T00:00:00Z"),
+      to: new Date("2018-11-09T00:00:00Z"),
+    }).map((o) => o.start.toISOString())
+    expect(found).toEqual([
+      "2018-11-01T12:00:00.000Z",
+      "2018-11-02T12:00:00.000Z",
+      "2018-11-03T12:00:00.000Z",
+      "2018-11-04T11:00:00.000Z",
+      "2018-11-05T11:00:00.000Z",
+      "2018-11-06T11:00:00.000Z",
+      "2018-11-07T11:00:00.000Z",
+      "2018-11-08T11:00:00.000Z",
+    ])
+  })
+})
+
+describe("startsBefore", () => {
+  const series = timed({ freq: "daily" }, "2026-01-01T10:00:00Z", { hours: 30 })
+  const range = {
+    from: new Date("2026-01-05T00:00:00Z"),
+    to: new Date("2026-01-10T00:00:00Z"),
+  }
+
+  test("stops at the instant, though the window is wider", () => {
+    const all = expandSeries(series, range).map((o) => o.start.toISOString())
+    const cut = expandSeries(series, range, {
+      startsBefore: Date.parse("2026-01-07T10:00:00Z"),
+    }).map((o) => o.start.toISOString())
+    expect(cut).toEqual(
+      all.filter((start) => start < "2026-01-07T10:00:00.000Z")
+    )
+    expect(cut.length).toBeGreaterThan(0)
+  })
+
+  test("still counts occurrences that began before an empty-looking window", () => {
+    // A 30 hour occurrence started before `from` overlaps it, and starts
+    // before `startsBefore`, even though `startsBefore` is not past `from`.
+    const early = expandSeries(series, range, {
+      startsBefore: Date.parse("2026-01-04T12:00:00Z"),
+    }).map((o) => o.start.toISOString())
+    expect(early).toEqual(["2026-01-04T10:00:00.000Z"])
+  })
+
+  test("nothing starts before the first occurrence", () => {
+    expect(expandSeries(series, range, { startsBefore: 0 })).toEqual([])
   })
 })

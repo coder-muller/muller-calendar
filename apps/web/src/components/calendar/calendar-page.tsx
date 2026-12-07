@@ -1,17 +1,20 @@
-import { useCallback, useState } from "react"
+import { Suspense, useCallback, useEffect, useState } from "react"
 import type { CSSProperties } from "react"
-import { LazyMotion, domAnimation } from "motion/react"
+import { LazyMotion } from "motion/react"
 
 import { SidebarProvider } from "@workspace/ui/components/sidebar"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { ExportPanel } from "@/components/calendar/export/export-panel"
 import {
   ExportPanelProvider,
   useExportActions,
 } from "@/components/calendar/export/export-panel-context"
 import { ExportTrigger } from "@/components/calendar/export/export-trigger"
+import {
+  LazyExportPanel,
+  preloadExportPanel,
+} from "@/components/calendar/export/lazy-export-panel"
 import { CommandIntents } from "@/components/calendar/command-intents"
 import { SearchReveal } from "@/components/search/search-reveal"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
@@ -22,6 +25,7 @@ import { ScopeDialogProvider } from "@/components/calendar/event-sheet/scope-dia
 import { CalendarViews } from "@/components/calendar/views/calendar-views"
 import { useCalendarNav } from "@/components/calendar/use-calendar-nav"
 import { useCalendarShortcuts } from "@/components/calendar/use-calendar-shortcuts"
+import { whenIdle } from "@/lib/idle"
 
 /** The 264px aside, a little wider than settings' for the mini month. */
 const SIDEBAR_STYLE: CSSProperties & Record<"--sidebar-width", string> = {
@@ -42,11 +46,27 @@ function readSidebarOpen(): boolean {
   return saved ? saved[1] === "true" : window.innerWidth >= 1024
 }
 
+// The animation features arrive after first paint instead of blocking it:
+// nothing on screen at first depends on them (every presence starts with
+// `initial={false}`), so the page paints in its final state and the motion
+// is ready for the first interaction.
+const loadAnimationFeatures = () =>
+  import("@/lib/motion-features").then((module) => module.default)
+
 /** Everything that needs the sheet's context lives under its provider. */
 function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact, nav.count)
-  const { openPanel } = useExportActions()
+  const { openPanel: openExportPanel } = useExportActions()
+  // The panel's code loads once the first screen is ready and the browser is
+  // idle; the shortcut, the button (hover, focus, click) and the palette's
+  // command call `preloadExportPanel` too, which also lets the panel show
+  // itself before that.
+  useEffect(() => whenIdle(preloadExportPanel, 1000), [])
+  const openPanel = useCallback(() => {
+    preloadExportPanel()
+    openExportPanel()
+  }, [openExportPanel])
   useCalendarShortcuts(nav, newEvent, openPanel)
   const { goToDate } = nav
   const openDay = useCallback((day: Date) => goToDate(day, "day"), [goToDate])
@@ -67,7 +87,9 @@ function CalendarLayout() {
       </div>
       {/* Portals into the app header, so it lives only on this page. */}
       <ExportTrigger />
-      <ExportPanel nav={nav} />
+      <Suspense fallback={null}>
+        <LazyExportPanel nav={nav} />
+      </Suspense>
       <SearchReveal />
       <CommandIntents newEvent={newEvent} />
     </>
@@ -85,7 +107,7 @@ export function CalendarPage() {
   const [defaultOpen] = useState(readSidebarOpen)
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={loadAnimationFeatures} strict>
       <TooltipProvider delay={500}>
         <ScopeDialogProvider>
           <EventSheetProvider>

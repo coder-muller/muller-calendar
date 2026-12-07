@@ -36,3 +36,6 @@ dist-ssr
 
 # typescript
 *.tsbuildinfo
+
+# perf harness output (apps/api/scripts/perf)
+perf-results/

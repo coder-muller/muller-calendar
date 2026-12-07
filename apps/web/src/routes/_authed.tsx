@@ -2,12 +2,14 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router"
 
 import { AppProviders } from "@/components/providers/app-providers"
 import { safeNext } from "@/lib/auth/safe-next"
+import { loadPrefetch } from "@/lib/calendar/load-prefetch"
 import { getActiveSpaceId } from "@/lib/auth/session"
 import { resolveSpaceGate } from "@/lib/spaces/gate"
 import { useSpaceChangedRefresh } from "@/lib/spaces/refresh"
 import { setBelievedSpaceId } from "@/lib/spaces/space-header"
 
 const ONBOARDING_PATH = "/onboarding"
+const CALENDAR_PATH = "/calendar"
 
 /**
  * Everything below needs a session; the session is passed down in context.
@@ -47,7 +49,25 @@ export const Route = createFileRoute("/_authed")({
 
     // A preload is not a visit: only a real navigation updates what the
     // `x-space-id` header says this tab is looking at.
-    if (!preload) setBelievedSpaceId(getActiveSpaceId(session))
+    if (!preload) {
+      const spaceId = getActiveSpaceId(session)
+      setBelievedSpaceId(spaceId)
+
+      // Start the calendar's requests now instead of when its code has
+      // loaded and mounted. The module is already loading (main.tsx), and
+      // keeps the API client out of the guest bundle; it can never fail the
+      // navigation. Awaited only so the requests leave before the page mounts.
+      if (
+        hasSpace &&
+        spaceId !== null &&
+        location.pathname.replace(/\/+$/, "") === CALENDAR_PATH
+      ) {
+        const search = location.search as Record<string, unknown>
+        await loadPrefetch()
+          .then((module) => module.prefetchCalendar(spaceId, search))
+          .catch(() => {})
+      }
+    }
 
     return { session }
   },

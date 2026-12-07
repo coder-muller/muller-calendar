@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+
+import { events } from "../db/schema"
 
 import {
   escapeLike,
   matchCondition,
+  nameMatches,
   pageResults,
   textMatches,
   type Ranked,
@@ -82,25 +86,56 @@ describe("escapeLike", () => {
 
 describe("matchCondition", () => {
   const dialect = new PgDialect()
-  const render = (terms: string[]) =>
-    dialect.sqlToQuery(matchCondition(terms, [sql`a`, sql`b`]))
+  const render = (terms: string[], named: string[][] = []) =>
+    dialect.sqlToQuery(
+      matchCondition(terms, sql`doc`, events.calendarId, named)
+    )
 
   test("binds terms as escaped parameters, never inline", () => {
     const { sql: text, params } = render(["50%", "a_b"])
     expect(text).not.toContain("50")
     expect(params).toContain("%50\\%%")
     expect(params).toContain("%a\\_b%")
-    expect(text).toContain("escape '\\'")
+    // The default escape character: no `escape` clause, so the index applies.
+    expect(text).not.toContain("escape")
   })
 
-  test("ANDs terms and ORs fields", () => {
+  test("ANDs the terms over the stored document", () => {
     const { sql: text } = render(["x", "y"])
-    expect(text.match(/ and /g)?.length).toBe(1)
-    expect(text.match(/ or /g)?.length).toBe(2)
+    expect(text).toBe("(doc like $1 and doc like $2)")
+  })
+
+  test("a term also matches the calendars whose name holds it", () => {
+    const { sql: text, params } = render(["x", "y"], [["c1", "c2"], []])
+    expect(text).toContain(" or ")
+    expect(text.match(/ or /g)?.length).toBe(1)
+    expect(params).toEqual(["%x%", "c1", "c2", "%y%"])
   })
 
   test("no terms matches nothing", () => {
     expect(render([]).sql).toBe("false")
+  })
+
+  test("one boolean per term for the calendar names", () => {
+    const { sql: text, params } = dialect.sqlToQuery(
+      nameMatches(sql`name`, ["x", "y"])
+    )
+    expect(text).toBe(
+      "array[calendar_search_fold(name) like $1, calendar_search_fold(name) like $2]"
+    )
+    expect(params).toEqual(["%x%", "%y%"])
+  })
+})
+
+describe("search migration", () => {
+  test("folds with the same table as shared.ts", () => {
+    const migration = readFileSync(
+      new URL("../../drizzle/0020_event_search_indexes.sql", import.meta.url),
+      "utf8"
+    )
+    expect(migration).toContain(
+      `translate(lower($1), '${FOLD_FROM}', '${FOLD_TO}')`
+    )
   })
 })
 

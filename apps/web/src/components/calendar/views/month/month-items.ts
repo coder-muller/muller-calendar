@@ -33,7 +33,23 @@ export type MonthItem = {
 
 const GHOST_ID = "__draft__"
 
+const itemCache = new WeakMap<VisibleEvent, MonthItem>()
+
+/**
+ * One item per event object: while a refetch keeps an event's identity, its
+ * item (and so its memoized card and drag data) keeps its identity too.
+ */
 export function toMonthItem(event: VisibleEvent): MonthItem {
+  const cached = itemCache.get(event)
+  if (cached) {
+    return cached
+  }
+  const item = buildMonthItem(event)
+  itemCache.set(event, item)
+  return item
+}
+
+function buildMonthItem(event: VisibleEvent): MonthItem {
   return {
     id: event.id,
     title: event.title.trim() || "(Sem título)",

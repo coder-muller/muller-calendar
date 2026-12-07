@@ -12,7 +12,6 @@ import {
   toDateKey,
 } from "@/lib/calendar/dates"
 
-import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-create-event"
 import { DayMorePopover } from "./day-more-popover"
 import { MonthEventCard } from "./month-event-card"
 import { layoutWeek, visibleSlotsFor } from "./month-items"
@@ -52,6 +51,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
   rowsFit,
   loading,
   activeEventId,
+  canCreate,
   onOpenDay,
   onOpenEvent,
   onCreate,
@@ -72,6 +72,8 @@ export const MonthWeekRow = memo(function MonthWeekRow({
   rowsFit: number
   loading: boolean
   activeEventId: string | null
+  /** Whether any calendar takes events, read once by the grid, not per cell. */
+  canCreate: boolean
   onOpenDay: (day: Date) => void
   onOpenEvent: (item: MonthItem, anchor: HTMLElement) => void
   /** "+ Novo evento" in the popover: a timed event at 09:00. */
@@ -104,6 +106,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
             key={toDateKey(day)}
             day={day}
             inMonth={!dimOutsideMonth || isSameMonth(day, anchor)}
+            canCreate={canCreate}
             onCreateAllDay={onCreateAllDay}
           />
         ))}
@@ -156,10 +159,8 @@ export const MonthWeekRow = memo(function MonthWeekRow({
                 active={
                   activeEventId !== null && entry.item.id === activeEventId
                 }
-                style={{
-                  gridColumn: `${entry.startIndex + 1} / ${entry.endIndex + 2}`,
-                  gridRow: entry.slot + 2,
-                }}
+                gridColumn={`${entry.startIndex + 1} / ${entry.endIndex + 2}`}
+                gridRow={entry.slot + 2}
                 onOpen={onOpenEvent}
               />
             ))}
@@ -177,6 +178,7 @@ export const MonthWeekRow = memo(function MonthWeekRow({
                   day={day}
                   items={all}
                   hidden={hidden}
+                  canCreate={canCreate}
                   style={{ gridColumn: index + 1, gridRow: visibleSlots + 2 }}
                   onOpenEvent={onOpenEvent}
                   onCreate={onCreate}
@@ -193,20 +195,22 @@ export const MonthWeekRow = memo(function MonthWeekRow({
  * the drop target for a dragged event. The highlight springs in (a hair of
  * overshoot) instead of toggling.
  */
-function DayCellSurface({
+const DayCellSurface = memo(function DayCellSurface({
   day,
   inMonth,
+  canCreate,
   onCreateAllDay,
 }: {
   day: Date
   inMonth: boolean
+  canCreate: boolean
   onCreateAllDay: (day: Date) => void
 }) {
   const key = toDateKey(day)
-  const canCreate = useCanCreateEvent()
+  const data = useMemo(() => ({ day }), [day])
   const { setNodeRef, isOver } = useDroppable({
     id: `day:${key}`,
-    data: { day },
+    data,
   })
 
   const cellClass = cn(
@@ -238,9 +242,9 @@ function DayCellSurface({
       />
     </div>
   )
-}
+})
 
-function DayNumber({
+const DayNumber = memo(function DayNumber({
   day,
   column,
   inMonth,
@@ -283,4 +287,4 @@ function DayNumber({
       </button>
     </div>
   )
-}
+})

@@ -141,6 +141,13 @@
       "when": 1796660227360,
       "tag": "0019_member_access",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796673046816,
+      "tag": "0020_event_search_indexes",
+      "breakpoints": true
     }
   ]
 }
