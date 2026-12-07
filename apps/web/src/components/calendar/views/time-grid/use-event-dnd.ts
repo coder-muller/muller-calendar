@@ -35,14 +35,19 @@ import {
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
-import type { TimedPlacement } from "@/lib/calendar/layout"
+import { layoutDay, type TimedPlacement } from "@/lib/calendar/layout"
 import type { VisibleEvent } from "@/lib/calendar/types"
 
 import { LongPressTouchSensor, MousePenSensor } from "./dnd-sensors"
 import { RESIZE_PREFIX } from "./event-block"
 import { placementBox } from "./event-card"
-import { clamp, MINUTES_PER_DAY, SNAP_MINUTES } from "./geometry"
-import { slotRect, type DragGeometry } from "./drop-slot"
+import {
+  clamp,
+  MIN_BLOCK_MINUTES,
+  MINUTES_PER_DAY,
+  SNAP_MINUTES,
+} from "./geometry"
+import { slotRect, type DragBox, type DragGeometry } from "./drop-slot"
 import { LIFT_SPRING, springOr } from "./springs"
 
 const DAY_PREFIX = "day:"
@@ -60,6 +65,12 @@ const TOUCH_TOLERANCE = 6
 const RESIZE_SETTLE_MS = 240
 /** Safety net: the landing is cleared even if the drop animation never ran. */
 const LANDING_FALLBACK_MS = 900
+/**
+ * How long the grid keeps `data-reflow` after a drop: the blocks around the
+ * dropped one glide to their new columns (300ms, see `EventBlock`) instead
+ * of jumping, while the card settles.
+ */
+const REFLOW_MS = 360
 
 export type DragState = {
   kind: "move" | "resize"
@@ -72,6 +83,11 @@ export type DragState = {
   /** Released: the card is settling and the block waits under it. */
   phase: "active" | "landing"
   geometry: DragGeometry
+  /**
+   * The box the event would take where it is now, laid out with the events
+   * already there: full width over a gap, a share of it over an overlap.
+   */
+  box: DragBox
 }
 
 type Session = {
@@ -89,9 +105,45 @@ type Session = {
   /** The block, to land back on when nothing changed. */
   node: HTMLElement | null
   geometry: DragGeometry
+  /** The snapped place the preview shows, once the pointer has moved. */
+  place?: Resolved
 }
 
 type Resolved = { start: Date; end: Date; dayIndex: number }
+
+/**
+ * The box `event` gets once it sits at `place`, from the same layout the
+ * grid draws with; the drag-start box when it would end up in a "+N".
+ */
+function projectBox(
+  event: VisibleEvent,
+  place: Resolved,
+  days: Date[],
+  eventsById: ReadonlyMap<string, VisibleEvent>,
+  narrow: boolean,
+  fallback: DragBox
+): DragBox {
+  const day = days[place.dayIndex]
+  if (!day) {
+    return fallback
+  }
+  const moved = { ...event, start: place.start, end: place.end }
+  const items = Array.from(eventsById.values(), (candidate) =>
+    candidate.id === event.id ? moved : candidate
+  )
+  if (!eventsById.has(event.id)) {
+    items.push(moved)
+  }
+  const placement = layoutDay(items, day, {
+    minMinutes: MIN_BLOCK_MINUTES,
+    narrow,
+  }).placements.find((candidate) => candidate.item.id === event.id)
+  if (!placement) {
+    return fallback
+  }
+  const { left, width } = placementBox(placement)
+  return { left, width, minutes: placement.height }
+}
 
 /** The range a drag of `deltaY` content pixels over column `overId` means. */
 function resolveDrag(
@@ -169,7 +221,7 @@ const collideByColumn: CollisionDetection = ({
   return best ? [{ id: best.id }] : []
 }
 
-function samePlace(a: DragState, b: Resolved) {
+function samePlace(a: Resolved, b: Resolved) {
   return (
     a.dayIndex === b.dayIndex &&
     a.start.getTime() === b.start.getTime() &&
@@ -183,6 +235,8 @@ type Options = {
   days: Date[]
   columns: TimedPlacement<VisibleEvent>[][]
   eventsById: ReadonlyMap<string, VisibleEvent>
+  /** Columns too thin to cascade: overlaps sit strictly side by side. */
+  narrow: boolean
   reduce: boolean
   onCommit: (event: VisibleEvent, start: Date, end: Date) => void
 }
@@ -199,9 +253,13 @@ type Options = {
  *   the droppable under the card's centre; auto-scroll is limited to the
  *   grid's own scroller.
  * - The lifted card is a `DragOverlay`; the block stays as a dashed
- *   placeholder and a dashed slot springs between the snapped positions.
- *   On drop the card springs into the slot (about 3% overshoot) and the
- *   optimistic update lands under it, so nothing flashes or jumps twice.
+ *   placeholder and a dashed slot springs between the snapped positions,
+ *   sized like the block the event would become there (wider over a gap,
+ *   narrower over an overlap).
+ * - On drop the card springs into that slot, position and width together
+ *   (about 3% overshoot), the optimistic update lands under it, and the
+ *   blocks it leaves or joins glide to their new columns with it
+ *   (`data-reflow`), so the drop reads as one motion: no jump, no flash.
  * - A bottom-edge drag (`resize:<id>`) has no overlay: the block's own
  *   height springs between steps.
  *
@@ -213,22 +271,44 @@ export function useEventDnd({
   days,
   columns,
   eventsById,
+  narrow,
   reduce,
   onCommit,
 }: Options) {
   const [drag, setDrag] = useState<DragState | null>(null)
   const session = useRef<Session | null>(null)
-  const landing = useRef<{ left: number; top: number } | null>(null)
+  const landing = useRef<{
+    left: number
+    top: number
+    width: number
+    height: number
+  } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const reflowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  )
   /** Bumped per drag, so a landing that ends late never clears a new drag. */
   const run = useRef(0)
-  const latest = useRef({ days, columns, eventsById, reduce, onCommit })
-
-  useLayoutEffect(() => {
-    latest.current = { days, columns, eventsById, reduce, onCommit }
+  const latest = useRef({
+    days,
+    columns,
+    eventsById,
+    narrow,
+    reduce,
+    onCommit,
   })
 
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useLayoutEffect(() => {
+    latest.current = { days, columns, eventsById, narrow, reduce, onCommit }
+  })
+
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      clearTimeout(reflowTimer.current)
+    },
+    []
+  )
 
   const finish = useCallback(() => {
     clearTimeout(timer.current)
@@ -323,12 +403,47 @@ export function useEventDnd({
 
   const originRect = (current: Session) => {
     const rect = current.node?.getBoundingClientRect()
-    return rect ? { left: rect.left, top: rect.top } : null
+    return rect
+      ? {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        }
+      : null
   }
 
-  const settle = (place: Resolved, delay: number) => {
+  /** Where `place` puts the dragged event, as a box inside its column. */
+  const boxAt = (current: Session, place: Resolved): DragBox =>
+    current.kind === "move"
+      ? projectBox(
+          current.event,
+          place,
+          current.days,
+          latest.current.eventsById,
+          latest.current.narrow,
+          current.geometry.box
+        )
+      : current.geometry.box
+
+  /**
+   * Lets the blocks around a drop glide to their new columns. Set before the
+   * optimistic update renders, so its new boxes are the transition's end.
+   */
+  const reflow = (grid: HTMLElement) => {
+    if (latest.current.reduce) {
+      return
+    }
+    grid.dataset.reflow = ""
+    clearTimeout(reflowTimer.current)
+    reflowTimer.current = setTimeout(() => {
+      delete grid.dataset.reflow
+    }, REFLOW_MS)
+  }
+
+  const settle = (place: Resolved, box: DragBox, delay: number) => {
     setDrag((previous) =>
-      previous ? { ...previous, ...place, phase: "landing" } : previous
+      previous ? { ...previous, ...place, box, phase: "landing" } : previous
     )
     clearTimeout(timer.current)
     timer.current = setTimeout(finish, delay)
@@ -372,7 +487,7 @@ export function useEventDnd({
       gridWidth: rect.width,
       gridHeight: rect.height,
       columns: latest.current.days.length,
-      box: placementBox(placement),
+      box: { ...placementBox(placement), minutes: placement.height },
       minutes: placement.height,
       overlap: placement.columns,
       color: event.calendar.color,
@@ -383,6 +498,10 @@ export function useEventDnd({
         : differenceInMinutes(event.end, startOfDay(event.start))
 
     clearTimeout(timer.current)
+    // A drag that starts while the last drop still glides its neighbours
+    // ends that glide, or a resize spring would trail a CSS transition.
+    clearTimeout(reflowTimer.current)
+    delete grid.dataset.reflow
     run.current += 1
     landing.current = null
     session.current = {
@@ -408,6 +527,7 @@ export function useEventDnd({
       dayIndex: grabIndex,
       phase: "active",
       geometry,
+      box: geometry.box,
     })
 
     if ("touches" in activatorEvent && "vibrate" in navigator) {
@@ -421,9 +541,15 @@ export function useEventDnd({
       return
     }
     const place = resolveDrag(current, delta.y, over ? String(over.id) : null)
+    // Laid out once per snapped place, outside the state updater.
+    if (current.place && samePlace(current.place, place)) {
+      return
+    }
+    current.place = place
+    const box = boxAt(current, place)
     setDrag((previous) =>
-      previous && previous.phase === "active" && !samePlace(previous, place)
-        ? { ...previous, ...place }
+      previous && previous.phase === "active"
+        ? { ...previous, ...place, box }
         : previous
     )
   }
@@ -449,8 +575,9 @@ export function useEventDnd({
       place.start.getTime() !== original.start.getTime() ||
       place.end.getTime() !== original.end.getTime()
 
+    const box = changed ? boxAt(current, place) : current.geometry.box
     if (current.kind === "resize") {
-      settle(place, RESIZE_SETTLE_MS)
+      settle(place, box, RESIZE_SETTLE_MS)
     } else {
       let target = originRect(current)
       if (changed && grid) {
@@ -458,15 +585,24 @@ export function useEventDnd({
         const slot = slotRect(
           current.geometry,
           place.dayIndex,
-          minutesOfDay(place.start)
+          minutesOfDay(place.start),
+          box
         )
-        target = { left: gridRect.left + slot.x, top: gridRect.top + slot.y }
+        target = {
+          left: gridRect.left + slot.x,
+          top: gridRect.top + slot.y,
+          width: slot.width,
+          height: slot.height,
+        }
       }
       landing.current = target
-      settle(place, LANDING_FALLBACK_MS)
+      settle(place, box, LANDING_FALLBACK_MS)
     }
 
     if (changed) {
+      if (grid) {
+        reflow(grid)
+      }
       latest.current.onCommit(current.event, place.start, place.end)
     }
   }
@@ -495,7 +631,20 @@ export function useEventDnd({
           transform.x + target.left - dragOverlay.rect.left
         }px, ${transform.y + target.top - dragOverlay.rect.top}px, 0)`
 
-        const runs = [animate(node, { transform: [from, to] }, spring)]
+        // The card takes the width of the block it becomes in the same
+        // spring, so it lands already the right size: a card that shared
+        // its slot grows into a free one, and the other way round.
+        const runs = [
+          animate(
+            node,
+            {
+              transform: [from, to],
+              width: [`${node.offsetWidth}px`, `${target.width}px`],
+              height: [`${node.offsetHeight}px`, `${target.height}px`],
+            },
+            spring
+          ),
+        ]
         const lift = node.querySelector<HTMLElement>("[data-lift]")
         const shadow = node.querySelector<HTMLElement>("[data-lift-shadow]")
         const chip = node.querySelector<HTMLElement>("[data-lift-chip]")
