@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
-import type { z } from "zod"
+import { MAX_INVITE_EMAILS, type AccessPresetKey } from "api/spaces-shared"
+import { z } from "zod"
 import {
   IconAlertTriangle,
   IconCheck,
@@ -21,13 +22,34 @@ import { Field, FieldError, FieldLabel } from "@workspace/ui/components/field"
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
 import { FormError } from "@/components/auth/text-field"
 import { EmailChipsInput } from "@/components/spaces/email-chips-input"
-import { RoleSelect } from "@/components/spaces/role-select"
 import { apiErrorMessage } from "@/lib/api"
+import { PRESET_HINT, PRESET_LABEL } from "@/lib/spaces/member-access"
 import { useInviteMembers } from "@/lib/spaces/member-mutations"
-import { inviteSchema, isValidEmail } from "@/lib/spaces/schemas"
-import type { InviteResult, InviteStatus, SpaceRole } from "@/lib/spaces/types"
+import { isValidEmail } from "@/lib/spaces/schemas"
+import type { InviteResult, InviteStatus } from "@/lib/spaces/types"
+
+/** An invitation starts with a preset; anything finer is edited after they join. */
+const inviteSchema = z.object({
+  emails: z
+    .array(z.string())
+    .min(1, "Informe pelo menos um e-mail")
+    .max(
+      MAX_INVITE_EMAILS,
+      `Convide até ${MAX_INVITE_EMAILS} pessoas de cada vez`
+    )
+    .refine(
+      (emails) => emails.every(isValidEmail),
+      "Corrija ou remova os e-mails inválidos"
+    ),
+  preset: z.enum(["basic", "full"]),
+})
 
 type Values = z.input<typeof inviteSchema>
+
+const PRESETS: readonly AccessPresetKey[] = ["basic", "full"]
+
+const CHOICE =
+  "group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5 text-left transition-[background-color,border-color,scale] duration-150 ease-out-strong select-none [-webkit-tap-highlight-color:transparent] hover:bg-muted active:scale-[0.99] has-checked:border-foreground/40 has-checked:bg-muted/60 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:bg-card has-disabled:active:scale-100 motion-reduce:transition-none"
 
 const OUTCOME: Record<InviteStatus, { text: string; problem: boolean }> = {
   invited: { text: "Convite enviado", problem: false },
@@ -38,14 +60,6 @@ const OUTCOME: Record<InviteStatus, { text: string; problem: boolean }> = {
     text: "Não foi possível enviar agora — reenvie depois em Membros",
     problem: true,
   },
-}
-
-function defaultRole(roles: SpaceRole[]): string {
-  const assignable = roles.filter((role) => role.assignable && !role.isOwner)
-  return (
-    (assignable.find((role) => role.role === "member") ?? assignable[0])
-      ?.role ?? ""
-  )
 }
 
 function isApplePlatform(): boolean {
@@ -73,11 +87,12 @@ function ShortcutHint({ mac }: { mac: boolean }) {
 export function InviteDialog({
   open,
   onOpenChange,
-  roles,
+  canGiveFull,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  roles: SpaceRole[]
+  /** Whether the viewer holds all the access "Acesso total" hands out. */
+  canGiveFull: boolean
 }) {
   // Escape, the overlay and the X must not close the dialog mid-send: the
   // result would be lost, and sending again would double-invite.
@@ -101,7 +116,7 @@ export function InviteDialog({
           </DialogDescription>
         </DialogHeader>
         <InviteBody
-          roles={roles}
+          canGiveFull={canGiveFull}
           onBusyChange={setBusy}
           onClose={() => onOpenChange(false)}
         />
@@ -111,11 +126,11 @@ export function InviteDialog({
 }
 
 function InviteBody({
-  roles,
+  canGiveFull,
   onBusyChange,
   onClose,
 }: {
-  roles: SpaceRole[]
+  canGiveFull: boolean
   onBusyChange: (busy: boolean) => void
   onClose: () => void
 }) {
@@ -124,7 +139,7 @@ function InviteBody({
   const [mac] = useState(isApplePlatform)
   const form = useForm<Values, unknown, z.output<typeof inviteSchema>>({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { emails: [], role: defaultRole(roles) },
+    defaultValues: { emails: [], preset: "basic" },
   })
   const { errors, isSubmitting } = form.formState
   const emails = useWatch({ control: form.control, name: "emails" })
@@ -239,7 +254,7 @@ function InviteBody({
               onClick={() => {
                 form.reset({
                   emails: invalid.map((result) => result.email),
-                  role: form.getValues("role"),
+                  preset: form.getValues("preset"),
                 })
                 refocusInput.current = true
                 setResults(null)
@@ -299,25 +314,54 @@ function InviteBody({
 
       <Controller
         control={form.control}
-        name="role"
+        name="preset"
         render={({ field }) => (
-          <Field data-invalid={errors.role ? true : undefined}>
-            <FieldLabel
-              htmlFor="invite-role"
-              className="text-xs text-muted-foreground"
-            >
-              Cargo
-            </FieldLabel>
-            <RoleSelect
-              id="invite-role"
-              roles={roles}
-              value={field.value}
-              onValueChange={field.onChange}
-              disabled={isSubmitting}
-              aria-invalid={Boolean(errors.role)}
-            />
-            <FieldError errors={[errors.role]} className="text-xs" />
-          </Field>
+          <fieldset
+            disabled={isSubmitting}
+            className="flex min-w-0 flex-col gap-2"
+          >
+            <legend className="mb-2 text-xs text-muted-foreground">
+              Acesso inicial
+            </legend>
+            <div role="radiogroup" className="flex flex-col gap-2">
+              {PRESETS.map((item) => {
+                const locked = item === "full" && !canGiveFull
+                return (
+                  // oxlint-disable-next-line jsx-a11y/label-has-associated-control
+                  <label key={item} className={CHOICE}>
+                    <input
+                      type="radio"
+                      name="invite-preset"
+                      value={item}
+                      checked={field.value === item}
+                      disabled={locked}
+                      onChange={() => field.onChange(item)}
+                      className="peer sr-only"
+                    />
+                    <span
+                      aria-hidden
+                      className="grid size-4 shrink-0 place-items-center rounded-full border border-input transition-colors duration-150 ease-out-strong peer-checked:border-foreground"
+                    >
+                      <span className="size-2 scale-50 rounded-full bg-foreground opacity-0 transition-[scale,opacity] duration-150 ease-out-strong group-has-checked:scale-100 group-has-checked:opacity-100 motion-reduce:scale-100" />
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-sm font-medium">
+                        {PRESET_LABEL[item]}
+                      </span>
+                      <span className="text-xs text-pretty text-muted-foreground">
+                        {locked
+                          ? "Só quem tem todo o acesso pode convidar assim."
+                          : PRESET_HINT[item]}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+            <p className="mt-1 text-xs text-pretty text-muted-foreground">
+              Dá para ajustar o acesso de cada pessoa depois que ela entrar.
+            </p>
+          </fieldset>
         )}
       />
 

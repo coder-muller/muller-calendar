@@ -8,13 +8,10 @@ import {
   InputGroupInput,
 } from "@workspace/ui/components/input-group"
 
-import { toast } from "@/lib/toast"
-import { apiErrorMessage } from "@/lib/api"
-import { useChangeMemberRole } from "@/lib/spaces/member-mutations"
-import type { SpaceMember, SpaceRole } from "@/lib/spaces/types"
+import type { SpaceMember, SpaceCalendarRef } from "@/lib/spaces/types"
 
-import { firstName, normalize } from "./format"
-import { MemberRow, type MemberRowActions } from "./member-row"
+import { normalize } from "./format"
+import { MemberRow } from "./member-row"
 import { rowVariants } from "./row-motion"
 
 /** Below this, a search box is more noise than help. */
@@ -23,33 +20,24 @@ const SEARCH_FROM = 6
 export function MembersSection({
   members,
   hidden,
-  roles,
-  canChangeRoles,
-  canRemove,
-  viewerIsOwner,
+  calendars,
+  ownerLabel,
   listRef,
-  onRemove,
-  onLeave,
-  onTransfer,
+  registerButton,
+  onOpen,
 }: {
   members: SpaceMember[]
   /** Ids already removed by the viewer: they collapse before the refetch. */
   hidden: ReadonlySet<string>
-  roles: SpaceRole[] | undefined
-  canChangeRoles: boolean
-  canRemove: boolean
-  viewerIsOwner: boolean
+  calendars: SpaceCalendarRef[]
+  ownerLabel: string
   listRef: Ref<HTMLUListElement>
-  onRemove: (member: SpaceMember) => void
-  onLeave: () => void
-  onTransfer: (member: SpaceMember) => void
+  registerButton: (id: string, node: HTMLButtonElement | null) => void
+  onOpen: (id: string) => void
 }) {
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
-  const change = useChangeMemberRole()
   const [query, setQuery] = useState("")
-  // Role shown while a change is saving, so the select answers at once.
-  const [pending, setPending] = useState<Record<string, string>>({})
 
   const visible = members.filter((member) => !hidden.has(member.id))
   const term = normalize(query)
@@ -61,68 +49,6 @@ export function MembersSection({
           normalize(member.email).includes(term)
       )
     : visible
-
-  function labelOf(role: string, fallback: string) {
-    return roles?.find((item) => item.role === role)?.label ?? fallback
-  }
-
-  /** Saves a role; the success toast carries the way back. */
-  async function applyRole(
-    member: SpaceMember,
-    role: string,
-    previous: { role: string; label: string } | null
-  ) {
-    setPending((current) => ({ ...current, [member.id]: role }))
-
-    try {
-      await change.mutateAsync({ memberId: member.id, role })
-    } catch (error) {
-      toast.error(
-        apiErrorMessage(
-          error,
-          "Não foi possível alterar o cargo. Tente novamente."
-        )
-      )
-      return
-    } finally {
-      setPending((current) => {
-        const { [member.id]: _done, ...rest } = current
-        return rest
-      })
-    }
-
-    if (previous === null) {
-      toast(`Cargo de ${firstName(member.name)} restaurado.`)
-      return
-    }
-
-    toast(
-      `${firstName(member.name)} agora é ${labelOf(role, "outro cargo")}.`,
-      {
-        description: `Antes: ${previous.label}.`,
-        duration: 6000,
-        action: {
-          label: "Desfazer",
-          onClick: () => void applyRole(member, previous.role, null),
-        },
-      }
-    )
-  }
-
-  const actions: MemberRowActions = {
-    canChangeRoles,
-    canRemove,
-    viewerIsOwner,
-    roles,
-    onChangeRole: (member, role) =>
-      void applyRole(member, role, {
-        role: pending[member.id] ?? member.role,
-        label: labelOf(pending[member.id] ?? member.role, member.roleLabel),
-      }),
-    onRemove,
-    onLeave,
-    onTransfer,
-  }
 
   return (
     <section aria-labelledby="members-title" className="flex flex-col gap-2.5">
@@ -162,22 +88,19 @@ export function MembersSection({
         className="relative divide-y overflow-hidden rounded-xl border bg-card text-card-foreground outline-none"
       >
         <AnimatePresence initial={false} mode="popLayout" custom={searching}>
-          {shown.map((member) => {
-            const role = pending[member.id] ?? member.role
-
-            return (
-              <MemberRow
-                key={member.id}
-                member={member}
-                role={role}
-                roleLabel={labelOf(role, member.roleLabel)}
-                instant={searching}
-                reduce={reduce}
-                variants={variants}
-                actions={actions}
-              />
-            )
-          })}
+          {shown.map((member) => (
+            <MemberRow
+              key={member.id}
+              member={member}
+              ownerLabel={ownerLabel}
+              calendars={calendars}
+              instant={searching}
+              reduce={reduce}
+              variants={variants}
+              registerButton={registerButton}
+              onOpen={onOpen}
+            />
+          ))}
         </AnimatePresence>
       </ul>
 

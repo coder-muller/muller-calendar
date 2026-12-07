@@ -8,6 +8,7 @@ import {
   IconX,
 } from "@tabler/icons-react"
 
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -19,8 +20,8 @@ import { Spinner } from "@workspace/ui/components/spinner"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { EmptyState } from "@/components/spaces/empty-state"
-import { RoleBadge } from "@/components/spaces/role-badge"
 import { apiErrorMessage } from "@/lib/api"
+import { PRESET_LABEL } from "@/lib/spaces/member-access"
 import {
   useCancelInvitation,
   useResendInvitation,
@@ -150,6 +151,21 @@ export function InvitationsSection({
   )
 }
 
+/** The access an invitation starts with. */
+function PresetBadge({
+  preset,
+  className,
+}: {
+  preset: SpaceInvitation["preset"]
+  className?: string
+}) {
+  return (
+    <Badge variant="secondary" className={cn("max-w-40 min-w-0", className)}>
+      <span className="truncate">{PRESET_LABEL[preset]}</span>
+    </Badge>
+  )
+}
+
 function InvitationRow({
   invitation,
   canResend,
@@ -219,7 +235,7 @@ function InvitationRow({
 
       {/* Phone: one line, like a member row (badge, then a menu). */}
       <div className="flex shrink-0 items-center gap-3 md:hidden">
-        <RoleBadge label={invitation.roleLabel} className="max-w-24" />
+        <PresetBadge preset={invitation.preset} className="max-w-24" />
         {canResend || canCancel ? (
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -261,7 +277,7 @@ function InvitationRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-3 max-md:hidden">
-        <RoleBadge label={invitation.roleLabel} />
+        <PresetBadge preset={invitation.preset} />
 
         {canResend || canCancel ? (
           <div className="flex shrink-0 items-center gap-1 max-md:ml-auto">
