@@ -1,6 +1,6 @@
 import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
-import { eq } from "drizzle-orm"
+import { and, eq, or } from "drizzle-orm"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { APIError, createAuthMiddleware } from "better-auth/api"
 import { admin } from "better-auth/plugins/admin"
@@ -20,7 +20,10 @@ import {
   insertDefaultCalendar,
   insertHolidaysCalendar,
 } from "../calendar/db"
-import { writeMemberAccess } from "../calendar/member-access"
+import {
+  loadOneMemberAccess,
+  writeMemberAccess,
+} from "../calendar/member-access"
 import { getDb } from "../db"
 import * as schema from "../db/schema"
 import { sendInvitationEmail } from "../email/send-invitation-email"
@@ -30,6 +33,7 @@ import { publishChange } from "../realtime/publish"
 import { resolveMemberContext } from "../spaces/context"
 import { findOldestSpaceId, isMember, repairActiveSpace } from "../spaces/db"
 import { defaultSpaceLogo } from "../spaces/logo"
+import { hasOwnerRole } from "../spaces/permissions"
 import {
   ac,
   ACCESS_PRESETS,
@@ -697,16 +701,47 @@ function createAuth() {
           }) => {
             // Whoever accepts gets what the invitation carried. If this write
             // fails the person stays with basic access (the safe side).
-            const preset = presetFrom(Reflect.get(invitation, "accessPreset"))
+            const invited = presetFrom(Reflect.get(invitation, "accessPreset"))
+            let preset = invited
             try {
               // Under the member's row lock, like every other access write,
               // so an edit made at the same moment takes turns with this one.
               await getDb().transaction(async (tx) => {
-                await tx
-                  .select({ id: schema.members.id })
+                // The new member's row and the inviter's, in id order like
+                // every other member lock, so they cannot deadlock.
+                const locked = await tx
+                  .select({
+                    id: schema.members.id,
+                    userId: schema.members.userId,
+                    role: schema.members.role,
+                  })
                   .from(schema.members)
-                  .where(eq(schema.members.id, member.id))
+                  .where(
+                    and(
+                      eq(schema.members.organizationId, space.id),
+                      or(
+                        eq(schema.members.id, member.id),
+                        eq(schema.members.userId, invitation.inviterId)
+                      )
+                    )
+                  )
+                  .orderBy(schema.members.id)
                   .for("update")
+                // Full access is only handed out by someone who still holds
+                // it: an inviter removed or demoted since sending the
+                // invitation no longer vouches for it, so it becomes basic.
+                if (invited === "full") {
+                  const inviter = locked.find(
+                    (row) => row.userId === invitation.inviterId
+                  )
+                  const stillFull =
+                    inviter !== undefined &&
+                    (hasOwnerRole(inviter.role) ||
+                      presetOf(
+                        await loadOneMemberAccess(tx, space.id, inviter.id)
+                      ) === "full")
+                  if (!stillFull) preset = "basic"
+                }
                 await writeMemberAccess(
                   tx,
                   space.id,
