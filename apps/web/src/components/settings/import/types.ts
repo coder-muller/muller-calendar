@@ -53,4 +53,9 @@ export type ImportStage =
   | "done"
   | "error"
 
-export type Failure = { title: string; body: string }
+export type Failure = {
+  title: string
+  body: string
+  /** The same files can be read again (the server could not be reached). */
+  retryable?: boolean
+}

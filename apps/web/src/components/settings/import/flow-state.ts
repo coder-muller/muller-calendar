@@ -127,12 +127,11 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
       return {
         ...state,
         stage: "importing",
-        // The rows that go, plus the ones an earlier round already imported.
-        rows: state.rows
-          .filter(
-            (row) => action.ids.includes(row.id) || row.run.state === "done"
-          )
-          .map((row) => (action.ids.includes(row.id) ? queued(row) : row)),
+        // Every row stays, so the summary can say what became of each one;
+        // only the ones that go now are queued.
+        rows: state.rows.map((row) =>
+          action.ids.includes(row.id) ? queued(row) : row
+        ),
         batch: action.ids,
       }
     case "run":

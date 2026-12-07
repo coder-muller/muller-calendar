@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useRef } from "react"
 import { IconCheck, IconRepeat } from "@tabler/icons-react"
 
 import { Button } from "@workspace/ui/components/button"
@@ -12,7 +12,12 @@ import {
   formatCount,
   rangeLabel,
 } from "@/components/settings/import/format"
-import { isValidName, planOf, rowName } from "@/components/settings/import/plan"
+import {
+  BASE_CHECK,
+  isValidName,
+  planOf,
+  rowName,
+} from "@/components/settings/import/plan"
 import { SkippedDisclosure } from "@/components/settings/import/skipped-list"
 import { ColorDot } from "@/components/settings/import/small-parts"
 import type { ImportFlow } from "@/components/settings/import/use-import-flow"
@@ -25,6 +30,14 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
   const plan = planOf(row)
   const skipped = row.destination.kind === "skip"
   const name = rowName(row)
+  const itemRef = useRef<HTMLLIElement>(null)
+  // Only the plain check of the file decides it cannot be imported at all.
+  const baseFailed = row.checks[BASE_CHECK]?.state === "failed"
+  // A button that unmounts with its click would drop focus on <body>.
+  const retry = () => {
+    itemRef.current?.focus({ preventScroll: true })
+    void flow.retryCheck(row)
+  }
 
   // Imported in an earlier round: it stays, and it cannot be changed.
   if (row.run.state === "done") {
@@ -45,9 +58,13 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
     )
   }
 
-  if (plan.state === "failed") {
+  if (plan.state === "failed" && baseFailed) {
     return (
-      <li className="flex flex-col gap-1 border-t px-4 py-4 first:border-t-0 sm:px-5">
+      <li
+        ref={itemRef}
+        tabIndex={-1}
+        className="flex flex-col gap-1 border-t px-4 py-4 outline-none first:border-t-0 sm:px-5"
+      >
         <div className="flex items-center gap-3">
           <ColorDot color={row.color} className="opacity-40" />
           <h3
@@ -60,8 +77,8 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
             <Button
               variant="ghost"
               size="sm"
-              className="h-10 shrink-0 sm:h-8"
-              onClick={() => void flow.retryCheck(row)}
+              className="h-11 shrink-0 sm:h-8"
+              onClick={retry}
             >
               Tentar de novo
             </Button>
@@ -80,7 +97,11 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
     row.destination.kind === "new" && !isValidName(row.newName)
 
   return (
-    <li className="flex flex-col gap-2 border-t px-4 py-4 first:border-t-0 sm:px-5">
+    <li
+      ref={itemRef}
+      tabIndex={-1}
+      className="flex flex-col gap-2 border-t px-4 py-4 outline-none first:border-t-0 sm:px-5"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className={cn("min-w-0 flex-1", skipped && "opacity-50")}>
           <div className="flex items-center gap-2.5">
@@ -90,7 +111,19 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
             </h3>
           </div>
           <p className="mt-0.5 flex min-h-5 items-center gap-1.5 pl-5 text-[13px] text-muted-foreground tabular-nums">
-            {plan.state === "ready" ? (
+            {plan.state === "failed" ? (
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-pretty [overflow-wrap:anywhere] text-destructive">
+                {plan.message}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-11 shrink-0 sm:h-8"
+                  onClick={retry}
+                >
+                  Tentar de novo
+                </Button>
+              </span>
+            ) : plan.state === "ready" ? (
               <>
                 <span key="ready" className="animate-quiet-fade">
                   {eventsLabel(plan.create + plan.already)}
@@ -134,7 +167,7 @@ export function ReviewRow({ row, flow }: { row: ImportRow; flow: ImportFlow }) {
             aria-invalid={invalidName}
             aria-describedby={invalidName ? `${nameId}-error` : undefined}
             onChange={(event) => flow.setName(row.id, event.target.value)}
-            className="h-10 rounded-lg px-3"
+            className="h-11 rounded-lg px-3 sm:h-10"
           />
           {invalidName ? (
             <p id={`${nameId}-error`} className="text-[13px] text-destructive">

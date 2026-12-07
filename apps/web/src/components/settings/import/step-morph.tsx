@@ -25,19 +25,10 @@ import {
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
 /** One step's content; while it leaves it can no longer be reached. */
-function Step({
-  stage,
-  children,
-  ref,
-}: {
-  stage: string
-  children: ReactNode
-  ref?: Ref<HTMLDivElement>
-}) {
+function Step({ stage, children }: { stage: string; children: ReactNode }) {
   const present = useIsPresent()
   return (
     <m.div
-      ref={ref}
       data-step={stage}
       inert={present ? undefined : true}
       initial={{ opacity: 0 }}

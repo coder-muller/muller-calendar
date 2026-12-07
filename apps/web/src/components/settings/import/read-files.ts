@@ -16,19 +16,22 @@ export type ImportSource = {
 const TOO_LARGE = "Este arquivo é grande demais para importar."
 const UNREADABLE = "Não deu para abrir este arquivo."
 
+/** Zips from Windows tools may separate folders with a backslash. */
+function segmentsOf(path: string): string[] {
+  return path.split(/[\\/]/)
+}
+
 function baseName(path: string): string {
-  return (path.split("/").pop() ?? path).replace(/\.(ics|zip)$/i, "")
+  return (segmentsOf(path).pop() ?? path).replace(/\.(ics|zip)$/i, "")
 }
 
 /** A real .ics: not a folder, not macOS junk, not a dotfile. */
 export function isIcsPath(path: string): boolean {
   if (!/\.ics$/i.test(path)) return false
-  return path
-    .split("/")
-    .every(
-      (segment) =>
-        segment !== "" && segment !== "__MACOSX" && !segment.startsWith(".")
-    )
+  return segmentsOf(path).every(
+    (segment) =>
+      segment !== "" && segment !== "__MACOSX" && !segment.startsWith(".")
+  )
 }
 
 function decode(bytes: Uint8Array): string {

@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import { useNavigate } from "@tanstack/react-router"
 
 import { Button } from "@workspace/ui/components/button"
@@ -9,7 +10,7 @@ import {
   sumTallies,
   type SkippedItem,
 } from "@/components/settings/import/format"
-import { rowName } from "@/components/settings/import/plan"
+import { outcomeOf, rowName } from "@/components/settings/import/plan"
 import { SkippedDisclosure } from "@/components/settings/import/skipped-list"
 import { ColorDot } from "@/components/settings/import/small-parts"
 import type { ImportFlow } from "@/components/settings/import/use-import-flow"
@@ -24,6 +25,15 @@ const todayKey = () =>
 
 /** Where it went, in a few words. */
 function destinationSentence(row: ImportRow, flow: ImportFlow): string {
+  const outcome = outcomeOf(row)
+  if (outcome.kind === "skipped") return "Não importado (escolhido)"
+  if (outcome.kind === "unreadable") {
+    return outcome.message
+      ? `Não importado. ${outcome.message}`
+      : "Não importado"
+  }
+  if (outcome.kind === "nothing-new") return "Nada novo"
+  if (outcome.kind === "left-out") return "Não importado"
   const { destination } = row
   if (destination.kind === "existing") {
     const name = flow.writable.find(
@@ -34,7 +44,7 @@ function destinationSentence(row: ImportRow, flow: ImportFlow): string {
     return `Em ${known ?? "um calendário existente"}`
   }
   if (destination.kind === "new") {
-    return `Novo calendário “${row.newName.trim()}”, ${destination.visibility === "private" ? "só eu" : "espaço"}`
+    return `Novo calendário “${row.newName.trim()}”, ${destination.visibility === "private" ? "só eu" : "Espaço"}`
   }
   return "Não importado"
 }
@@ -62,6 +72,7 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
   )
   const note = quietNote(sumTallies(done.map((entry) => entry.report)))
   const working = rows.some((row) => row.run.state === "importing")
+  const headerRef = useRef<HTMLDivElement>(null)
 
   const viewCalendar = () => {
     // Events that are all in the past would open on an empty week: go to the
@@ -79,7 +90,11 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
 
   return (
     <>
-      <div className="px-4 py-8 sm:px-5 sm:py-10">
+      <div
+        ref={headerRef}
+        tabIndex={-1}
+        className="px-4 py-8 outline-none sm:px-5 sm:py-10"
+      >
         {done.length === 0 && failed.length > 0 ? (
           <h2
             data-focus-target
@@ -168,13 +183,14 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-10 shrink-0 sm:h-8"
+                    className="h-11 shrink-0 sm:h-8"
                     disabled={working}
-                    onClick={() =>
-                      run.retryable
-                        ? void flow.retryImport(row)
-                        : flow.reviseRow(row)
-                    }
+                    onClick={() => {
+                      // The button leaves with the click: focus stays on the card.
+                      headerRef.current?.focus({ preventScroll: true })
+                      if (run.retryable) void flow.retryImport(row)
+                      else flow.reviseRow(row)
+                    }}
                   >
                     {run.retryable
                       ? "Tentar de novo"
@@ -214,7 +230,7 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
       <div className="flex flex-col gap-2 border-t bg-muted/30 px-4 py-3.5 sm:flex-row-reverse sm:justify-start sm:px-5">
         <Button
           size="lg"
-          className="h-10 px-4"
+          className="h-11 px-4 sm:h-10"
           disabled={done.length === 0}
           onClick={viewCalendar}
         >
@@ -223,7 +239,7 @@ export function SummaryCard({ flow }: { flow: ImportFlow }) {
         <Button
           size="lg"
           variant="ghost"
-          className="h-10 px-4"
+          className="h-11 px-4 sm:h-10"
           disabled={working}
           onClick={flow.reset}
         >

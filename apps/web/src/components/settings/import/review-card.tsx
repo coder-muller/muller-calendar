@@ -70,10 +70,10 @@ export function ReviewCard({
             </>
           )}
         </p>
-        <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
+        <div className="flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-start">
           <Button
             size="lg"
-            className="h-10 px-4"
+            className="h-11 px-4 sm:h-10"
             disabled={nothing || totals.checking || totals.blocked}
             onClick={flow.startImport}
           >
@@ -82,13 +82,20 @@ export function ReviewCard({
           <Button
             size="lg"
             variant="ghost"
-            className="h-10 px-4"
+            className="h-11 px-4 sm:h-10"
             aria-keyshortcuts="I"
             onClick={onPick}
           >
             Escolher outro arquivo
             <KeyHint>I</KeyHint>
           </Button>
+          {totals.excluded > 0 ? (
+            <p className="text-[13px] text-muted-foreground tabular-nums sm:mr-auto sm:px-1">
+              {totals.excluded === 1
+                ? "1 calendário não será importado"
+                : `${formatCount(totals.excluded)} calendários não serão importados`}
+            </p>
+          ) : null}
         </div>
       </div>
     </>

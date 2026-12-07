@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { IconChevronDown } from "@tabler/icons-react"
 
 import { cn } from "@workspace/ui/lib/utils"
@@ -55,6 +55,7 @@ function SkippedGroupList({
   showCalendar: boolean
 }) {
   const [all, setAll] = useState(false)
+  const listRef = useRef<HTMLUListElement>(null)
   const shown = all ? items : items.slice(0, PREVIEW)
   const hidden = items.length - shown.length
 
@@ -67,8 +68,10 @@ function SkippedGroupList({
         </span>
       </h4>
       <ul
+        ref={listRef}
+        tabIndex={all ? -1 : undefined}
         className={cn(
-          "mt-2 flex flex-col",
+          "mt-2 flex flex-col outline-none",
           all && "max-h-80 overflow-y-auto overscroll-contain"
         )}
       >
@@ -84,8 +87,14 @@ function SkippedGroupList({
       {hidden > 0 ? (
         <button
           type="button"
-          onClick={() => setAll(true)}
-          className="-mx-2 mt-1 min-h-10 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:text-foreground"
+          onClick={() => {
+            setAll(true)
+            // The button leaves with this click: focus moves to the list.
+            requestAnimationFrame(() =>
+              listRef.current?.focus({ preventScroll: true })
+            )
+          }}
+          className="-mx-2 mt-1 min-h-11 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:text-foreground sm:min-h-10"
         >
           Mostrar todos ({formatCount(items.length)})
         </button>
@@ -153,7 +162,7 @@ export function SkippedDisclosure({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="-mx-2 flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-foreground tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted"
+        className="-mx-2 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-foreground tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-muted sm:min-h-10"
       >
         {text}
         <IconChevronDown

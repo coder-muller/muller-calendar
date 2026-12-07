@@ -25,6 +25,7 @@ export function DropzoneCard({
           data-focus-target
           onClick={onPick}
           aria-keyshortcuts="I"
+          aria-label="Escolher arquivo do Google Agenda"
           className={cn(
             "flex min-h-64 w-full flex-col items-center justify-center gap-5 rounded-lg border border-dashed px-6 py-10 text-center transition-[background-color,border-color,transform] duration-150 ease-out outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.995]",
             dragging && "border-foreground/40 bg-muted/60"
@@ -61,7 +62,7 @@ export function DropzoneCard({
           </span>
           <span
             aria-hidden
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+            className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground sm:h-10"
           >
             Escolher arquivo
             <KeyHint onPrimary>I</KeyHint>
@@ -81,10 +82,13 @@ export function FailureCard({
   failure,
   dragging,
   onPick,
+  onRetry,
 }: {
   failure: Failure
   dragging: boolean
   onPick: () => void
+  /** Reads the same files again (when the server could not be reached). */
+  onRetry?: () => void
 }) {
   return (
     <>
@@ -110,15 +114,23 @@ export function FailureCard({
               {failure.body}
             </p>
           </div>
-          <Button
-            size="lg"
-            onClick={onPick}
-            aria-keyshortcuts="I"
-            className="h-10 px-4"
-          >
-            Escolher outro arquivo
-            <KeyHint onPrimary>I</KeyHint>
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {onRetry ? (
+              <Button size="lg" onClick={onRetry} className="h-11 px-4 sm:h-10">
+                Tentar de novo
+              </Button>
+            ) : null}
+            <Button
+              size="lg"
+              variant={onRetry ? "ghost" : "default"}
+              onClick={onPick}
+              aria-keyshortcuts="I"
+              className="h-11 px-4 sm:h-10"
+            >
+              Escolher outro arquivo
+              <KeyHint onPrimary={!onRetry}>I</KeyHint>
+            </Button>
+          </div>
         </div>
       </div>
       <div className="border-t px-4 py-5 sm:px-5">

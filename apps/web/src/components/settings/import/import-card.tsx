@@ -29,7 +29,7 @@ function announcement(flow: ImportFlow): string {
     case "review":
       return totals.checking
         ? ""
-        : `${state.rows.length} ${state.rows.length === 1 ? "calendário pronto" : "calendários prontos"} para revisar. ${eventsLabel(totals.create)} novos.`
+        : `${state.rows.length} ${state.rows.length === 1 ? "calendário pronto" : "calendários prontos"} para revisar. ${eventsLabel(totals.create)} ${totals.create === 1 ? "novo" : "novos"}.`
     case "importing":
       return "Importando."
     case "done": {
@@ -56,7 +56,9 @@ export function ImportCardView({ flow }: { flow: ImportFlow }) {
   const previousStage = useRef(state.stage)
 
   const openPicker = useCallback(() => inputRef.current?.click(), [])
-  const accepting = state.stage !== "reading" && state.stage !== "importing"
+  // Nothing new is taken in while any request is in flight (reading, dry
+  // runs, commits, retries).
+  const accepting = !flow.busy
   const dragging = useFileDrop(flow.pickFiles, accepting)
   useImportHotkey(openPicker, accepting)
   useLeaveGuard(flow.busy)
@@ -122,6 +124,7 @@ export function ImportCardView({ flow }: { flow: ImportFlow }) {
             failure={state.failure}
             dragging={dragging}
             onPick={openPicker}
+            onRetry={state.failure.retryable ? flow.retryRead : undefined}
           />
         ) : null}
       </StepMorph>

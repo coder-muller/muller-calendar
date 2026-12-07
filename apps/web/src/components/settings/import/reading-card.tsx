@@ -38,15 +38,15 @@ export function ReadingCard({ fileLabel }: { fileLabel: string }) {
               </div>
               <Skeleton className="h-11 w-full rounded-lg sm:h-10 sm:w-56" />
             </div>
-            <Skeleton className="ml-5 h-10 rounded-lg" />
+            <Skeleton className="ml-5 h-11 rounded-lg sm:h-10" />
           </li>
         ))}
       </ul>
       <div className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3.5 sm:px-5">
         <Skeleton className="h-5 w-64 max-w-full" />
         <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
-          <Skeleton className="h-10 rounded-lg sm:w-44" />
-          <Skeleton className="h-10 rounded-lg sm:w-48" />
+          <Skeleton className="h-11 rounded-lg sm:h-10 sm:w-44" />
+          <Skeleton className="h-11 rounded-lg sm:h-10 sm:w-48" />
         </div>
       </div>
     </>

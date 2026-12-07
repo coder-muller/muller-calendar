@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useEffect, useRef } from "react"
 import { useBlocker } from "@tanstack/react-router"
 
 import {
@@ -26,6 +26,13 @@ export function LeaveImportDialog({ active }: { active: boolean }) {
     withResolver: true,
   })
 
+  // The import ended while the question was open: the answer is "stay", and
+  // the dialog must not linger with text about um import that is over.
+  const { status, reset } = blocker
+  useEffect(() => {
+    if (!active && status === "blocked" && !leaving.current) reset?.()
+  }, [active, status, reset])
+
   return (
     <AlertDialog
       open={blocker.status === "blocked"}
@@ -35,7 +42,7 @@ export function LeaveImportDialog({ active }: { active: boolean }) {
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Sair durante a importação?</AlertDialogTitle>
+          <AlertDialogTitle>Sair durante um importação?</AlertDialogTitle>
           <AlertDialogDescription>
             Os calendários que faltam não serão importados. Os que já terminaram
             ficam salvos, e importar o mesmo arquivo de novo não duplica nada.

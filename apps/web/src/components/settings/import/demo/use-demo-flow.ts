@@ -127,6 +127,7 @@ export function useDemoFlow(seed: FlowState): ImportFlow {
     writable: DEMO_CALENDARS,
     canShare: true,
     pickFiles: () => undefined,
+    retryRead: () => undefined,
     setDestination,
     setName: (id, name) => dispatch({ type: "name", id, name }),
     retryCheck: async (row) => {

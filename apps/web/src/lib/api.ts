@@ -45,7 +45,11 @@ const fetchWithSpace: typeof fetch = (input, init) => {
 /** Typed RPC client for the custom routes (`/api/spaces/*`, `/api/account/*`). */
 export const api = hc<AppType>("/", { fetch: fetchWithSpace })
 
-const SPACE_CHANGED = "SPACE_CHANGED"
+export const SPACE_CHANGED = "SPACE_CHANGED"
+
+/** For the few screens that can show it (a long job started in the old space). */
+export const SPACE_CHANGED_MESSAGE =
+  "Você trocou de espaço em outra aba. Recarregue a página para continuar."
 
 /** Every failed call, from our routes or from better-auth, ends up as this. */
 export class ApiError extends Error {
@@ -213,6 +217,8 @@ const API_MESSAGES: Record<string, string> = {
   CALENDAR_READ_ONLY: "Este calendário não aceita eventos.",
   INVALID_TIME_ZONE: "Não foi possível identificar o seu fuso horário.",
   NETWORK: NETWORK_ERROR,
+  TIMEOUT: "O servidor demorou demais para responder. Tente de novo.",
+  [SPACE_CHANGED]: SPACE_CHANGED_MESSAGE,
 }
 
 /** Codes better-auth sends for the calls the screens make. */

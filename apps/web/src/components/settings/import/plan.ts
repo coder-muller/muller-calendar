@@ -64,8 +64,13 @@ export function pickColor(
   return best
 }
 
+/** Cuts at the limit (in UTF-16 units, as the server counts) without splitting an emoji. */
 export function clampName(name: string): string {
-  return name.trim().slice(0, CALENDAR_NAME_MAX)
+  const cut = name.trim().slice(0, CALENDAR_NAME_MAX)
+  const last = cut.charCodeAt(cut.length - 1)
+  const splitPair =
+    last >= 0xd800 && last <= 0xdbff && name.trim().length > cut.length
+  return splitPair ? cut.slice(0, -1) : cut
 }
 
 export function isValidName(name: string): boolean {
@@ -162,6 +167,8 @@ export type Totals = {
   checking: boolean
   /** Some included row cannot go yet (a bad name, a failed check). */
   blocked: boolean
+  /** Rows that cannot be imported at all: unreadable, or their check failed. */
+  excluded: number
 }
 
 export function totalsOf(rows: readonly ImportRow[]): Totals {
@@ -171,11 +178,17 @@ export function totalsOf(rows: readonly ImportRow[]): Totals {
     calendars: 0,
     checking: false,
     blocked: false,
+    excluded: 0,
   }
   for (const row of rows) {
-    if (row.destination.kind === "skip" || row.ics === null) continue
+    if (row.destination.kind === "skip") continue
     if (row.run.state === "done") continue
+    if (row.ics === null) {
+      totals.excluded += 1
+      continue
+    }
     const plan = planOf(row)
+    if (plan.state === "failed") totals.excluded += 1
     if (plan.state === "checking" || (plan.state === "ready" && plan.stale)) {
       totals.checking = true
     }
@@ -190,4 +203,86 @@ export function totalsOf(rows: readonly ImportRow[]): Totals {
     }
   }
   return totals
+}
+
+/** What became of one row, for the summary. */
+export type Outcome =
+  | { kind: "done" }
+  | { kind: "importing" }
+  | { kind: "failed" }
+  /** The file could not be read or measured, so nothing was imported. */
+  | { kind: "unreadable"; message: string }
+  /** The person chose "Não importar". */
+  | { kind: "skipped" }
+  | { kind: "nothing-new" }
+  /** Left out for another reason (a bad name, never reached). */
+  | { kind: "left-out" }
+
+export function outcomeOf(row: ImportRow): Outcome {
+  const { run } = row
+  if (run.state === "done") return { kind: "done" }
+  if (run.state === "importing") return { kind: "importing" }
+  if (run.state === "failed") return { kind: "failed" }
+  if (row.destination.kind === "skip") return { kind: "skipped" }
+  if (row.ics === null) {
+    const base = row.checks[BASE_CHECK]
+    return {
+      kind: "unreadable",
+      message: base?.state === "failed" ? base.message : "",
+    }
+  }
+  const plan = planOf(row)
+  if (plan.state === "failed") {
+    return { kind: "unreadable", message: plan.message }
+  }
+  if (plan.state === "ready" && !plan.stale && plan.create === 0) {
+    return { kind: "nothing-new" }
+  }
+  return { kind: "left-out" }
+}
+
+/**
+ * The calendar a "failed" try of a new calendar may already have created
+ * (the answer was lost, not the work). Only one that appeared after the
+ * row's previous try, is not where another row goes, can take events and is
+ * named like the new calendar qualifies; otherwise the retry makes a new one.
+ */
+export function findCreatedCalendar(input: {
+  /** Calendars of the space now. */
+  calendars: ReadonlyArray<{ id: string; name: string }>
+  /** Ids the space had right before the row's previous try. */
+  before: ReadonlySet<string>
+  /** Calendars other rows of the batch go to. */
+  taken: ReadonlySet<string>
+  /** Writable ids among `calendars`. */
+  writable: ReadonlySet<string>
+  name: string
+}): string | null {
+  const wanted = normalizeName(input.name)
+  const found = input.calendars.find(
+    (calendar) =>
+      !input.before.has(calendar.id) &&
+      !input.taken.has(calendar.id) &&
+      input.writable.has(calendar.id) &&
+      normalizeName(calendar.name) === wanted
+  )
+  return found?.id ?? null
+}
+
+/** The calendars the other rows of a batch go to (or already went to). */
+export function takenCalendars(
+  rows: readonly ImportRow[],
+  exceptId: string
+): Set<string> {
+  const taken = new Set<string>()
+  for (const row of rows) {
+    if (row.id === exceptId) continue
+    if (row.destination.kind === "existing") {
+      taken.add(row.destination.calendarId)
+    }
+    if (row.run.state === "done" && row.run.report.calendarId) {
+      taken.add(row.run.report.calendarId)
+    }
+  }
+  return taken
 }
