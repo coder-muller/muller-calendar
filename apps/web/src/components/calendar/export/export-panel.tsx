@@ -29,6 +29,7 @@ import {
 import { checkPeriod, describePeriod, resolvePeriod } from "@/lib/export/period"
 import type { PeriodContext } from "@/lib/export/period"
 import { saveFile } from "@/lib/export/save-file"
+import { formatCount } from "@/lib/format"
 import { useCurrentSpace } from "@/lib/spaces/queries"
 import { toast } from "@/lib/toast"
 
@@ -104,7 +105,7 @@ function exportLabel({
       ? { main: "Exportar agenda vazia", suffix }
       : { main: "Exportar", suffix }
   }
-  const total = count.toLocaleString("pt-BR")
+  const total = formatCount(count)
   return {
     main: `Exportar ${total} ${count === 1 ? "evento" : "eventos"}`,
     suffix,

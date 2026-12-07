@@ -14,6 +14,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { AuditRow } from "@/components/settings/audit/audit-row"
 import { trackArrivals, type Arrivals } from "@/lib/audit/arrivals"
 import { groupAuditByDay } from "@/lib/audit/copy"
+import { formatCount } from "@/lib/format"
 
 const NO_ARRIVALS: ReadonlySet<string> = new Set()
 
@@ -44,8 +45,6 @@ function useNearEnd(enabled: boolean, onNear: () => void) {
 
   return sentinel
 }
-
-const counts = new Intl.NumberFormat("pt-BR")
 
 /**
  * The log, grouped by day, each day a section like the ones on Membros: a
@@ -150,7 +149,7 @@ export function AuditList({
               >
                 {day.label}{" "}
                 <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
-                  {counts.format(day.entries.length)}
+                  {formatCount(day.entries.length)}
                 </span>
               </h2>
               <ul className="m-0 list-none divide-y overflow-hidden rounded-xl border bg-card p-0 text-card-foreground">

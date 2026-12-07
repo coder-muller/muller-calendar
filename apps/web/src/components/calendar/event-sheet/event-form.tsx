@@ -60,6 +60,7 @@ import type {
   VisibleEvent,
 } from "@/lib/calendar/types"
 import { outlastsItsRepeat } from "@/lib/calendar/repeat-length"
+import { formatCount } from "@/lib/format"
 import { toast } from "@/lib/toast"
 
 /** One sheet exists at a time; the container focuses the title by this id. */
@@ -151,8 +152,7 @@ function DescriptionCount({ control }: { control: Control<Input> }) {
         length >= EVENT_DESCRIPTION_MAX && "text-destructive"
       )}
     >
-      {length.toLocaleString("pt-BR")} /{" "}
-      {EVENT_DESCRIPTION_MAX.toLocaleString("pt-BR")}
+      {formatCount(length)} / {formatCount(EVENT_DESCRIPTION_MAX)}
     </p>
   )
 }

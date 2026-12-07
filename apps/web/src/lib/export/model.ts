@@ -12,6 +12,7 @@ import {
   startOfDay,
   toDateKey,
 } from "@/lib/calendar/dates"
+import { formatCount } from "@/lib/format"
 import { describeLink, shortLinkText } from "@/lib/calendar/links"
 import { describeRule } from "@/lib/calendar/recurrence-copy"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
@@ -53,7 +54,7 @@ function countLabel(count: number): string {
   if (count === 0) {
     return "Nenhum evento"
   }
-  const formatted = new Intl.NumberFormat(LOCALE).format(count)
+  const formatted = formatCount(count)
   return `${formatted} ${count === 1 ? "evento" : "eventos"}`
 }
 
