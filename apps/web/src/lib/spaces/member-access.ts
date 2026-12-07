@@ -62,11 +62,11 @@ export const LEVEL_LABEL: Record<AccessLevel, string> = {
 }
 
 export const REASON_PERMISSION =
-  "Você não tem essa permissão, então não pode liberá-la."
+  "Você não tem essa permissão, então não pode mudá-la."
 export const REASON_ALL_CALENDARS =
   "Só quem acessa todos os calendários pode mudar isso."
 export const REASON_CALENDAR =
-  "Você não tem esse acesso a este calendário, então não pode liberá-lo."
+  "Você não tem esse acesso a este calendário, então não pode mudá-lo."
 export const REASON_OUTRANKED = "Essa pessoa tem mais acesso do que você."
 export const CALENDARS_LOCKED = "Quem gerencia calendários sempre acessa todos."
 

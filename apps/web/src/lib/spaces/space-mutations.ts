@@ -208,6 +208,9 @@ export function useLeaveSpace() {
       // With none left, the guards go to onboarding.
       try {
         await activate(result.nextSpaceId)
+      } catch {
+        // Done on the server: a failed switch must not read as a failure.
+        // The refresh below and the space guards recover.
       } finally {
         await refresh()
       }
@@ -229,6 +232,9 @@ export function useDeleteSpace() {
       // one fails, or the screen would keep showing a deleted space.
       try {
         await activate(result.nextSpaceId)
+      } catch {
+        // Done on the server: a failed switch must not read as a failure.
+        // The refresh below and the space guards recover.
       } finally {
         await refresh()
       }

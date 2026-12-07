@@ -289,6 +289,9 @@ export function useTransferOwnership() {
             })
           )
         }
+      } catch {
+        // The transfer is done: a failed switch must not read as a failed
+        // transfer. The refresh below and the space guards recover.
       } finally {
         await refresh()
       }
