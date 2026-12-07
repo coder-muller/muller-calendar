@@ -105,6 +105,8 @@ type Session = {
   /** The block, to land back on when nothing changed. */
   node: HTMLElement | null
   geometry: DragGeometry
+  /** The snapped place the preview shows, once the pointer has moved. */
+  place?: Resolved
 }
 
 type Resolved = { start: Date; end: Date; dayIndex: number }
@@ -140,7 +142,7 @@ function projectBox(
     return fallback
   }
   const { left, width } = placementBox(placement)
-  return { left, width }
+  return { left, width, minutes: placement.height }
 }
 
 /** The range a drag of `deltaY` content pixels over column `overId` means. */
@@ -219,7 +221,7 @@ const collideByColumn: CollisionDetection = ({
   return best ? [{ id: best.id }] : []
 }
 
-function samePlace(a: DragState, b: Resolved) {
+function samePlace(a: Resolved, b: Resolved) {
   return (
     a.dayIndex === b.dayIndex &&
     a.start.getTime() === b.start.getTime() &&
@@ -279,6 +281,7 @@ export function useEventDnd({
     left: number
     top: number
     width: number
+    height: number
   } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const reflowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -400,7 +403,14 @@ export function useEventDnd({
 
   const originRect = (current: Session) => {
     const rect = current.node?.getBoundingClientRect()
-    return rect ? { left: rect.left, top: rect.top, width: rect.width } : null
+    return rect
+      ? {
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+        }
+      : null
   }
 
   /** Where `place` puts the dragged event, as a box inside its column. */
@@ -477,7 +487,7 @@ export function useEventDnd({
       gridWidth: rect.width,
       gridHeight: rect.height,
       columns: latest.current.days.length,
-      box: placementBox(placement),
+      box: { ...placementBox(placement), minutes: placement.height },
       minutes: placement.height,
       overlap: placement.columns,
       color: event.calendar.color,
@@ -488,6 +498,10 @@ export function useEventDnd({
         : differenceInMinutes(event.end, startOfDay(event.start))
 
     clearTimeout(timer.current)
+    // A drag that starts while the last drop still glides its neighbours
+    // ends that glide, or a resize spring would trail a CSS transition.
+    clearTimeout(reflowTimer.current)
+    delete grid.dataset.reflow
     run.current += 1
     landing.current = null
     session.current = {
@@ -527,9 +541,15 @@ export function useEventDnd({
       return
     }
     const place = resolveDrag(current, delta.y, over ? String(over.id) : null)
+    // Laid out once per snapped place, outside the state updater.
+    if (current.place && samePlace(current.place, place)) {
+      return
+    }
+    current.place = place
+    const box = boxAt(current, place)
     setDrag((previous) =>
-      previous && previous.phase === "active" && !samePlace(previous, place)
-        ? { ...previous, ...place, box: boxAt(current, place) }
+      previous && previous.phase === "active"
+        ? { ...previous, ...place, box }
         : previous
     )
   }
@@ -572,6 +592,7 @@ export function useEventDnd({
           left: gridRect.left + slot.x,
           top: gridRect.top + slot.y,
           width: slot.width,
+          height: slot.height,
         }
       }
       landing.current = target
@@ -619,6 +640,7 @@ export function useEventDnd({
             {
               transform: [from, to],
               width: [`${node.offsetWidth}px`, `${target.width}px`],
+              height: [`${node.offsetHeight}px`, `${target.height}px`],
             },
             spring
           ),

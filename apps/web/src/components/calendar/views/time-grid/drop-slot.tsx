@@ -12,8 +12,12 @@ import { SLOT_SPRING, springOr } from "./springs"
 /** The left border of a day column, inside which its blocks are placed. */
 const DAY_BORDER_PX = 1
 
-/** A block's box inside a day column, as fractions (0..1) of the column. */
-export type DragBox = { left: number; width: number }
+/**
+ * A block's box inside a day column: `left` and `width` as fractions (0..1)
+ * of the column, `minutes` its drawn height (a short event is drawn taller,
+ * up to the next block).
+ */
+export type DragBox = { left: number; width: number; minutes: number }
 
 /** Measured once when a drag starts; everything below is plain arithmetic. */
 export type DragGeometry = {
@@ -43,7 +47,7 @@ export function slotRect(
   // Blocks sit inside the day column's 1px left border, like `EventBlock`.
   const inner = column - DAY_BORDER_PX
   const perMinute = geometry.gridHeight / MINUTES_PER_DAY
-  const minutes = Math.min(geometry.minutes, MINUTES_PER_DAY - startMinutes)
+  const minutes = Math.min(box.minutes, MINUTES_PER_DAY - startMinutes)
   return {
     x: column * dayIndex + DAY_BORDER_PX + inner * box.left + 1,
     y: startMinutes * perMinute + 1,
