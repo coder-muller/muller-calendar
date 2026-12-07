@@ -1,35 +1,53 @@
-import { sql, type SQL, type SQLWrapper } from "drizzle-orm"
+import { inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm"
+import type { AnyColumn } from "drizzle-orm"
 
-import { FOLD_FROM, FOLD_TO, foldForSearch } from "./shared"
+import { foldForSearch } from "./shared"
 
 /** Makes `\`, `%` and `_` literal inside a LIKE pattern. */
 export function escapeLike(term: string) {
   return term.replace(/[\\%_]/g, "\\$&")
 }
 
-/** The SQL twin of `foldForSearch` (the tables travel as bound parameters). */
+/** The SQL twin of `foldForSearch` (`calendar_search_fold`, from the search migration). */
 function foldedSql(expression: SQLWrapper) {
-  return sql`translate(lower(${expression}), ${FOLD_FROM}, ${FOLD_TO})`
+  return sql`calendar_search_fold(${expression})`
+}
+
+/** The LIKE pattern that finds `term` anywhere (the default escape is `\`). */
+function likePattern(term: string) {
+  return `%${escapeLike(term)}%`
 }
 
 /**
- * Every term must match at least one field (AND of ORs). Terms are bound as
+ * Every term must match the event's folded document (`events.search_text`,
+ * served by its trigram index) or its calendar's name, which is why the
+ * caller resolves, per term, the ids of the calendars whose name holds it
+ * (calendars are few, so this is one cheap query). Terms are bound as
  * parameters, never interpolated. Nothing to look for matches nothing.
  */
 export function matchCondition(
   terms: readonly string[],
-  fields: readonly SQLWrapper[]
+  document: SQLWrapper,
+  calendarId: AnyColumn,
+  calendarIdsByTerm: readonly (readonly string[])[]
 ): SQL {
-  if (terms.length === 0 || fields.length === 0) return sql`false`
-  const folded = fields.map((field) => foldedSql(field))
-  const perTerm = terms.map((term) => {
-    const pattern = `%${escapeLike(term)}%`
-    return sql`(${sql.join(
-      folded.map((field) => sql`${field} like ${pattern} escape '\\'`),
-      sql` or `
-    )})`
+  if (terms.length === 0) return sql`false`
+  const perTerm = terms.map((term, index) => {
+    const inDocument = sql`${document} like ${likePattern(term)}`
+    const named = calendarIdsByTerm[index] ?? []
+    return named.length === 0
+      ? inDocument
+      : sql`(${inDocument} or ${inArray(calendarId, [...named])})`
   })
   return sql`(${sql.join(perTerm, sql` and `)})`
+}
+
+/** The calendar-name side of `matchCondition`: one boolean per term. */
+export function nameMatches(name: SQLWrapper, terms: readonly string[]) {
+  return sql<boolean[]>`array[${sql.join(
+    terms.map((term) => sql`${foldedSql(name)} like ${likePattern(term)}`),
+    sql`, `
+  )}]`
 }
 
 /** Whether a text contains every term (the JS side, for generated items). */
@@ -46,12 +64,12 @@ function byId(a: string, b: string) {
 }
 
 /** Soonest first, ties by id. */
-function compareUpcoming<T>(a: Ranked<T>, b: Ranked<T>) {
+export function compareUpcoming<T>(a: Ranked<T>, b: Ranked<T>) {
   return a.start - b.start || byId(a.id, b.id)
 }
 
 /** Latest first, ties by id. */
-function comparePast<T>(a: Ranked<T>, b: Ranked<T>) {
+export function comparePast<T>(a: Ranked<T>, b: Ranked<T>) {
   return b.start - a.start || byId(a.id, b.id)
 }
 
@@ -76,7 +94,9 @@ export function pageResults<T>(
 }
 
 /*
- * Performance: every query is scoped by organization (indexed), and a space
- * holds thousands of events at most, so a sequential `like '%x%'` over that
- * slice is cheap; a trigram index is not needed at this scale.
+ * Performance: `events.search_text` (the folded title, description and links,
+ * stored) has a trigram GIN index, so a rare word is found without walking
+ * the space's history, while a common one stops early on the ordered
+ * (organization, start) index; both are the planner's pick. Words under three
+ * characters have no trigram and fall back to the ordered walk.
  */

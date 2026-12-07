@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { normalizeWeekdays, type RecurrenceRule } from "./recurrence-rule"
+
 /**
  * Recurring events, as a pure engine shared by the API and the web app.
  *
@@ -11,21 +13,13 @@ import { z } from "zod"
  * instant, both through `Intl.DateTimeFormat` for the series' IANA zone.
  */
 
-export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6 // 0 = Sunday (JS getDay)
-export type RecurrenceFreq = "daily" | "weekly" | "monthly" | "yearly"
-export type RecurrenceEnds =
-  | { kind: "never" }
-  | { kind: "until"; date: string } // "YYYY-MM-DD", inclusive, local day of the series
-  | { kind: "count"; count: number } // 1..MAXIMUM_RECURRENCE_COUNT, counts from the series start
-export type RecurrenceRule = {
-  freq: RecurrenceFreq
-  interval: number // 1..MAXIMUM_RECURRENCE_INTERVAL
-  /** weekly only: non-empty, unique, sorted ascending. The start is always the first occurrence, even off these days. */
-  byWeekday?: Weekday[]
-  /** monthly only. "day": same day-of-month as start (months without it are skipped). "weekday": the nth (1..4, or -1 = last) weekday-of-start in the month. */
-  monthly?: { kind: "day" } | { kind: "weekday"; nth: 1 | 2 | 3 | 4 | -1 }
-  ends: RecurrenceEnds
-}
+export type {
+  RecurrenceEnds,
+  RecurrenceFreq,
+  RecurrenceRule,
+  Weekday,
+} from "./recurrence-rule"
+export { sameRule } from "./recurrence-rule"
 
 export const MAXIMUM_RECURRENCE_INTERVAL = 99
 export const MAXIMUM_RECURRENCE_COUNT = 730
@@ -133,12 +127,27 @@ function parseDay(value: string): number | null {
 
 type ZoneInfo = {
   formatter: Intl.DateTimeFormat
-  /** Offsets by exact instant: daily series ask for the same instants twice. */
+  /** Exact offsets by instant, for the buckets that hold a transition. */
   offsets: Map<number, number>
+  /** Offsets at bucket boundaries (multiples of `OFFSET_BUCKET_MS`). */
+  boundaries: Map<number, number>
+  /** The last bucket found constant: `[runFrom, runTo)` has offset `runOffset`. */
+  runFrom: number
+  runTo: number
+  runOffset: number
 }
 
 const zones = new Map<string, ZoneInfo>()
 const OFFSET_CACHE_SIZE = 5000
+const BOUNDARY_CACHE_SIZE = 50_000
+/**
+ * The offset of a zone is piecewise constant and changes at most once in a
+ * few hours (no zone has two transitions within one bucket), so when both
+ * ends of an aligned bucket agree, every instant inside has that offset.
+ * Boundaries are shared by every series of the zone and every request, so a
+ * busy window costs a handful of `Intl` calls instead of one per occurrence.
+ */
+const OFFSET_BUCKET_MS = 6 * HOUR_MS
 
 function zoneInfo(timeZone: string): ZoneInfo {
   let info = zones.get(timeZone)
@@ -155,6 +164,10 @@ function zoneInfo(timeZone: string): ZoneInfo {
         second: "numeric",
       }),
       offsets: new Map(),
+      boundaries: new Map(),
+      runFrom: 0,
+      runTo: 0,
+      runOffset: 0,
     }
     zones.set(timeZone, info)
   }
@@ -172,18 +185,8 @@ export function isValidTimeZone(tz: string): boolean {
   }
 }
 
-/**
- * Milliseconds to add to an instant to get its wall clock read as UTC
- * (so +3h for a zone three hours ahead). `null` is the floating zone.
- */
-export function offsetAt(timeZone: string | null, instant: number): number {
-  if (timeZone === null) return 0
-  const info = zoneInfo(timeZone)
-  // Intl formats BC years with an era; stay inside the supported years.
-  const at = Math.min(Math.max(instant, MIN_INSTANT_MS), MAX_END_MS)
-  const cached = info.offsets.get(at)
-  if (cached !== undefined) return cached
-
+/** The offset at `at` straight from `Intl` (already clamped to the supported years). */
+function intlOffset(info: ZoneInfo, at: number): number {
   const fields = { year: 0, month: 0, day: 0, hour: 0, minute: 0, second: 0 }
   for (const part of info.formatter.formatToParts(at)) {
     switch (part.type) {
@@ -204,11 +207,63 @@ export function offsetAt(timeZone: string | null, instant: number): number {
     (fields.hour % 24) * HOUR_MS +
     fields.minute * MINUTE_MS +
     fields.second * 1000
-  const offset = wallClock - Math.floor(at / 1000) * 1000
+  return wallClock - Math.floor(at / 1000) * 1000
+}
 
+function clampInstant(instant: number) {
+  // Intl formats BC years with an era; stay inside the supported years.
+  return Math.min(Math.max(instant, MIN_INSTANT_MS), MAX_END_MS)
+}
+
+/** Uncached `offsetAt` (the reference the cached one must agree with). */
+export function offsetAtExact(
+  timeZone: string | null,
+  instant: number
+): number {
+  if (timeZone === null) return 0
+  return intlOffset(zoneInfo(timeZone), clampInstant(instant))
+}
+
+function boundaryOffset(info: ZoneInfo, boundary: number) {
+  const cached = info.boundaries.get(boundary)
+  if (cached !== undefined) return cached
+  const offset = intlOffset(info, clampInstant(boundary))
+  if (info.boundaries.size >= BOUNDARY_CACHE_SIZE) info.boundaries.clear()
+  info.boundaries.set(boundary, offset)
+  return offset
+}
+
+/** `offsetAt` for a zone already looked up. */
+function offsetIn(info: ZoneInfo, instant: number): number {
+  const at = clampInstant(instant)
+  // Walks visit instants in order: most land in the bucket just used.
+  if (at >= info.runFrom && at < info.runTo) return info.runOffset
+
+  const low = Math.floor(at / OFFSET_BUCKET_MS) * OFFSET_BUCKET_MS
+  const lowOffset = boundaryOffset(info, low)
+  if (lowOffset === boundaryOffset(info, low + OFFSET_BUCKET_MS)) {
+    info.runFrom = low
+    info.runTo = low + OFFSET_BUCKET_MS
+    info.runOffset = lowOffset
+    return lowOffset
+  }
+
+  // A transition falls in this bucket: ask `Intl` for the exact instant.
+  const cached = info.offsets.get(at)
+  if (cached !== undefined) return cached
+  const offset = intlOffset(info, at)
   if (info.offsets.size >= OFFSET_CACHE_SIZE) info.offsets.clear()
   info.offsets.set(at, offset)
   return offset
+}
+
+/**
+ * Milliseconds to add to an instant to get its wall clock read as UTC
+ * (so +3h for a zone three hours ahead). `null` is the floating zone.
+ */
+export function offsetAt(timeZone: string | null, instant: number): number {
+  if (timeZone === null) return 0
+  return offsetIn(zoneInfo(timeZone), instant)
 }
 
 /**
@@ -218,15 +273,19 @@ export function offsetAt(timeZone: string | null, instant: number): number {
  */
 export function wallClockToInstant(timeZone: string | null, wallClock: number) {
   if (timeZone === null) return wallClock
+  return wallClockIn(zoneInfo(timeZone), wallClock)
+}
+
+function wallClockIn(info: ZoneInfo, wallClock: number) {
   // The offsets a day either side bracket any transition near the clock.
-  const before = offsetAt(timeZone, wallClock - DAY_MS)
-  const after = offsetAt(timeZone, wallClock + DAY_MS)
+  const before = offsetIn(info, wallClock - DAY_MS)
+  const after = offsetIn(info, wallClock + DAY_MS)
   if (before === after) return wallClock - before
 
   const early = wallClock - before
   const late = wallClock - after
-  const earlyValid = offsetAt(timeZone, early) === before
-  const lateValid = offsetAt(timeZone, late) === after
+  const earlyValid = offsetIn(info, early) === before
+  const lateValid = offsetIn(info, late) === after
   if (earlyValid && lateValid) return Math.min(early, late) // overlap
   if (earlyValid) return early
   if (lateValid) return late
@@ -311,39 +370,6 @@ export const recurrenceRuleSchema: z.ZodType<RecurrenceRule> = z
     return normalized
   })
 
-function normalizeWeekdays<T extends number>(weekdays: readonly T[]): T[] {
-  return [...new Set(weekdays)].toSorted((a, b) => a - b)
-}
-
-/** Whether two rules (or two absences of one) describe the same recurrence. */
-export function sameRule(
-  a: RecurrenceRule | null,
-  b: RecurrenceRule | null
-): boolean {
-  if (a === null || b === null) return a === b
-  return canonical(a) === canonical(b)
-}
-
-/** Only what affects the occurrences, so an absent `monthly` equals "day". */
-function canonical(rule: RecurrenceRule) {
-  const monthly = rule.monthly
-  return JSON.stringify([
-    rule.freq,
-    rule.interval,
-    rule.freq === "weekly" && rule.byWeekday
-      ? normalizeWeekdays(rule.byWeekday)
-      : null,
-    rule.freq === "monthly"
-      ? monthly?.kind === "weekday"
-        ? monthly.nth
-        : 0
-      : null,
-    rule.ends.kind,
-    rule.ends.kind === "until" ? rule.ends.date : null,
-    rule.ends.kind === "count" ? rule.ends.count : null,
-  ])
-}
-
 // ---------------------------------------------------------------------------
 // Series
 // ---------------------------------------------------------------------------
@@ -396,12 +422,14 @@ function createPlan(series: SeriesInput): Plan {
   }
   const timeZone = series.allDay ? null : series.timeZone
 
+  const zone = timeZone === null ? null : zoneInfo(timeZone)
   const localDayOf = (instant: number) =>
-    Math.floor((instant + offsetAt(timeZone, instant)) / DAY_MS)
+    Math.floor((instant + (zone ? offsetIn(zone, instant) : 0)) / DAY_MS)
 
   const startDay = localDayOf(startMs)
   // Time of day on the start's local clock, kept by every occurrence.
-  const timeOfDay = startMs + offsetAt(timeZone, startMs) - startDay * DAY_MS
+  const timeOfDay =
+    startMs + (zone ? offsetIn(zone, startMs) : 0) - startDay * DAY_MS
   const start = civilFromDays(startDay)
   const startWeekday = weekdayOf(startDay)
   const startMonth = start.year * 12 + start.month - 1
@@ -459,7 +487,9 @@ function createPlan(series: SeriesInput): Plan {
     instantOf: (day) =>
       day === startDay
         ? startMs
-        : wallClockToInstant(timeZone, day * DAY_MS + timeOfDay),
+        : zone
+          ? wallClockIn(zone, day * DAY_MS + timeOfDay)
+          : day * DAY_MS + timeOfDay,
     periodAnchor(period) {
       switch (rule.freq) {
         case "daily":
@@ -551,10 +581,20 @@ function periodFor(plan: Plan, day: number) {
 export function expandSeries(
   series: SeriesInput,
   window: { from: Date; to: Date },
-  options: { exclude?: ReadonlySet<number>; limit?: number } = {}
+  options: {
+    exclude?: ReadonlySet<number>
+    limit?: number
+    /**
+     * Only occurrences starting before this instant (exclusive), though the
+     * window still decides what overlaps: callers that already hold better
+     * results than anything starting later stop the walk there.
+     */
+    startsBefore?: number
+  } = {}
 ): Occurrence[] {
   const from = window.from.getTime()
   const to = window.to.getTime()
+  const startLimit = Math.min(to, options.startsBefore ?? Infinity)
   const limit = options.limit ?? DEFAULT_LIMIT
   if (!(to > from) || limit <= 0) return []
 
@@ -565,7 +605,7 @@ export function expandSeries(
   const result: Occurrence[] = []
 
   for (const step of walk(plan, periodFor(plan, firstDay))) {
-    if (step.start >= to) break
+    if (step.start >= startLimit) break
     const end = step.start + plan.durationMs
     if (end <= from || options.exclude?.has(step.start)) continue
     result.push({

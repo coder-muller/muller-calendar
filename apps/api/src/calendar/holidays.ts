@@ -128,7 +128,7 @@ function compare(a: Holiday, b: Holiday): number {
   return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
 }
 
-export function brazilHolidays(year: number): Holiday[] {
+function computeBrazilHolidays(year: number): Holiday[] {
   if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR) return []
 
   const fixed = (monthDay: string) => `${pad(year, 4)}-${monthDay}`
@@ -200,6 +200,23 @@ export function brazilHolidays(year: number): Holiday[] {
   return list.toSorted(compare)
 }
 
+/** Static data per year: computed once, never handed out for mutation. */
+const holidaysByYear = new Map<number, readonly Holiday[]>()
+
+function cachedHolidays(year: number): readonly Holiday[] {
+  if (!Number.isInteger(year) || year < MIN_YEAR || year > MAX_YEAR) return []
+  let list = holidaysByYear.get(year)
+  if (!list) {
+    list = computeBrazilHolidays(year)
+    holidaysByYear.set(year, list)
+  }
+  return list
+}
+
+export function brazilHolidays(year: number): Holiday[] {
+  return [...cachedHolidays(year)]
+}
+
 function yearOf(day: string): number {
   return Number.parseInt(day.slice(0, 4), 10)
 }
@@ -228,7 +245,7 @@ export function brazilHolidaysBetween(
     year <= Math.min(lastYear, MAX_YEAR);
     year++
   ) {
-    for (const holiday of brazilHolidays(year)) {
+    for (const holiday of cachedHolidays(year)) {
       if (
         holiday.date >= firstDay &&
         holiday.date < endDay &&

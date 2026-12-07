@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, gt, inArray, notExists, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  lte,
+  notExists,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
 import { calendars, eventActivity, events, users } from "../db/schema"
@@ -534,16 +545,33 @@ export async function copyHistory(
   await executor.insert(eventActivity).values(copies)
 }
 
+/** Per space, when `purgeOrphans` last swept the whole history. */
+const lastFullSweep = new Map<string, number>()
+/** How often a space's whole history is re-checked for orphans. */
+const FULL_SWEEP_EVERY_MS = 60 * 60 * 1000
+
 /**
  * Drops the history of events that are gone for good: no row any more and
  * nothing deleted within the restore window (which still allows an undo).
+ *
+ * An event leaves that window only through a "deleted" entry that has aged
+ * out of it, so those entries (a small partial index) name every candidate
+ * and the cost follows deletions, not the size of the history. Events that
+ * vanished without a "deleted" entry (a calendar deleted with its events)
+ * are only found by walking the whole history, which happens at most once an
+ * hour per space.
  */
-export async function purgeOrphans(executor: Executor, organizationId: string) {
-  const recent = alias(eventActivity, "recent")
-  const cutoff = new Date(Date.now() - EVENT_RESTORE_WINDOW_MS)
-  await executor.delete(eventActivity).where(
-    and(
+export async function purgeOrphans(
+  executor: Executor,
+  organizationId: string,
+  now = Date.now()
+) {
+  const cutoff = new Date(now - EVENT_RESTORE_WINDOW_MS)
+  const gone = (candidates: SQL | undefined) => {
+    const recent = alias(eventActivity, "recent")
+    return and(
       eq(eventActivity.organizationId, organizationId),
+      candidates,
       notExists(
         executor
           .select({ one: sql`1` })
@@ -563,7 +591,32 @@ export async function purgeOrphans(executor: Executor, organizationId: string) {
           )
       )
     )
+  }
+
+  const expired = alias(eventActivity, "expired")
+  await executor.delete(eventActivity).where(
+    gone(
+      inArray(
+        eventActivity.eventId,
+        executor
+          .select({ eventId: expired.eventId })
+          .from(expired)
+          .where(
+            and(
+              eq(expired.organizationId, organizationId),
+              eq(expired.action, "deleted"),
+              lte(expired.createdAt, cutoff)
+            )
+          )
+      )
+    )
   )
+
+  const last = lastFullSweep.get(organizationId)
+  if (last === undefined || now - last >= FULL_SWEEP_EVERY_MS) {
+    lastFullSweep.set(organizationId, now)
+    await executor.delete(eventActivity).where(gone(undefined))
+  }
 }
 
 /**

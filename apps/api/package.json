@@ -12,6 +12,7 @@
     "./admin-shared": "./src/admin/shared.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
     "./calendar-recurrence": "./src/calendar/recurrence.ts",
+    "./calendar-rule": "./src/calendar/recurrence-rule.ts",
     "./holidays": "./src/calendar/holidays.ts",
     "./calendar-import": "./src/calendar/import/types.ts"
   },
