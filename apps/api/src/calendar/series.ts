@@ -1,5 +1,4 @@
-import { outlastsRepeat } from "./shared"
-import { MAX_END_MS, MIN_INSTANT_MS } from "./time"
+import { MAX_END_MS, MIN_INSTANT_MS, outlastsRepeat } from "./shared"
 import {
   countBefore,
   dayBefore,

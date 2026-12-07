@@ -1,8 +1,7 @@
 import { z } from "zod"
 
 import { normalizeWeekdays, type RecurrenceRule } from "./recurrence-rule"
-import { DAY_MS, HOUR_MS, MINUTE_MS } from "./shared"
-import { clampInstant } from "./time"
+import { clampInstant, DAY_MS, HOUR_MS, MINUTE_MS } from "./shared"
 
 /**
  * Recurring events, as a pure engine shared by the API and the web app.
