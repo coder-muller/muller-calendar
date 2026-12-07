@@ -3,7 +3,6 @@ import { useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 
 import { OutlineButton, SubmitButton } from "@/components/auth/submit-button"
-import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { FormError, TextField } from "@/components/auth/text-field"
 import { ImageField } from "@/components/images/image-field"
 import { useLocalLogo } from "@/components/images/use-local-logo"
@@ -24,14 +23,10 @@ const schema = z.object({ name: spaceNameSchema })
 export function CreateSpaceForm({
   onCreated,
   onCancel,
-  submitLabel = "Criar espaço",
-  autoFocus = false,
 }: {
   onCreated: () => void | Promise<void>
   /** Shows a Cancel button beside the submit. */
   onCancel?: () => void
-  submitLabel?: string
-  autoFocus?: boolean
 }) {
   const create = useCreateSpace()
   const logo = useLocalLogo()
@@ -45,13 +40,6 @@ export function CreateSpaceForm({
   })
   const { errors, isSubmitting } = form.formState
 
-  // Off in a dialog: it sends its initial focus to the name field itself.
-  useFocusFirstField(
-    () => {
-      if (autoFocus) form.setFocus("name")
-    },
-    { touchSafe: true }
-  )
   const name = useWatch({ control: form.control, name: "name" })
 
   async function onSubmit(values: z.output<typeof schema>) {
@@ -120,7 +108,7 @@ export function CreateSpaceForm({
             </OutlineButton>
           ) : null}
           <SubmitButton className="sm:w-auto" pending={isSubmitting}>
-            {submitLabel}
+            Criar espaço
           </SubmitButton>
         </div>
       </div>

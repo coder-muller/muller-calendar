@@ -387,8 +387,6 @@ export type TransferFlowProps = {
   members: SpaceMember[]
   /** Starts at "what changes" with this member; null starts with the picker. */
   initialMemberId: string | null
-  /** Runs once the space has been handed over. */
-  onTransferred?: () => void
   /** Where focus lands when the flow closes (the opener may be gone). */
   finalFocus?: () => HTMLElement | null
 }
@@ -407,7 +405,6 @@ export function TransferFlow({
   ownerLabel,
   members,
   initialMemberId,
-  onTransferred,
   finalFocus,
 }: TransferFlowProps) {
   const focus = finalFocus ? { finalFocus } : {}
@@ -490,7 +487,6 @@ export function TransferFlow({
                 ? `${choice.member.name} agora é ${owner} do espaço. Você saiu do espaço.`
                 : `${choice.member.name} agora é ${owner} do espaço.`
             )
-            onTransferred?.()
           }}
         >
           <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
