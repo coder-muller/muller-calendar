@@ -444,3 +444,8 @@ export function formatHourLabel(hour: number): string {
 export function formatHourLabelShort(hour: number): string {
   return `${hour}h`
 }
+
+/** 570 → "09:30". */
+export function formatMinutes(minutes: number): string {
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
+}

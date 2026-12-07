@@ -17,7 +17,7 @@ import { m } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { formatMinutes } from "@/components/calendar/event-sheet/time-input"
+import { formatMinutes } from "@/lib/calendar/dates"
 import { waveDelays } from "@/components/demo-week"
 import { RepeatGlyph } from "@/components/calendar/views/repeat-glyph"
 import { calendarColorStyle } from "@/lib/calendar/colors"

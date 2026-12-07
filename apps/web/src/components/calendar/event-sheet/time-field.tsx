@@ -7,7 +7,6 @@ import { PILL, TIME_PILL_WIDTH } from "@/components/calendar/event-sheet/pill"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import {
   durationHint,
-  formatMinutes,
   maskTimeInput,
   parseTimeInput,
   timeSteps,
@@ -15,6 +14,7 @@ import {
 import {
   atMinutes,
   differenceInMinutes,
+  formatMinutes,
   minutesOfDay,
 } from "@/lib/calendar/dates"
 

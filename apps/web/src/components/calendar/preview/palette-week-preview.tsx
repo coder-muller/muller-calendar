@@ -5,7 +5,7 @@ import type { EventPalette } from "api/spaces-shared"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { formatMinutes } from "@/components/calendar/event-sheet/time-input"
+import { formatMinutes } from "@/lib/calendar/dates"
 import { at, waveDelays } from "@/components/demo-week"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { EASE_OUT_STRONG } from "@/lib/motion"

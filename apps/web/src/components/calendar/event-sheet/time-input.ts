@@ -1,12 +1,7 @@
-import { formatDuration, pad } from "@/lib/calendar/dates"
+import { formatDuration } from "@/lib/calendar/dates"
 import { TIME_STEP_MINUTES } from "@/components/calendar/event-sheet/schedule"
 
 const MINUTES_PER_DAY = 24 * 60
-
-/** 570 → "09:30". */
-export function formatMinutes(minutes: number): string {
-  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
-}
 
 function toMinutes(hours: number, minutes: number): number | null {
   if (hours > 23 || minutes > 59) return null
