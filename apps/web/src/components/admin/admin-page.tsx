@@ -33,6 +33,7 @@ import {
 import { apiErrorMessage } from "@/lib/api"
 import { toast } from "@/lib/toast"
 
+import { MS_PER_DAY } from "@/lib/calendar/dates"
 import { useDebounced } from "@/hooks/use-debounced"
 import { AdminHeader } from "./admin-header"
 import { BanDialog, type BanChoice } from "./ban-dialog"
@@ -403,8 +404,11 @@ function PendingConfirmation({
   )
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const DAYS = { "1d": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS } as const
+const DAYS = {
+  "1d": MS_PER_DAY,
+  "7d": 7 * MS_PER_DAY,
+  "30d": 30 * MS_PER_DAY,
+} as const
 
 function RowsSkeleton() {
   return (
