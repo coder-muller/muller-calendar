@@ -6,15 +6,13 @@
 export type InlineNode =
   | { type: "text"; text: string }
   | { type: "bold"; children: InlineNode[] }
-  | { type: "term"; label: string; key: string }
   | { type: "link"; label: string; href: string }
 
-// In order: `[[label]]` / `[[label|key]]` (a glossary term), `**bold**` (which
-// may hold terms and links), `[label](href)`. Hrefs hold no spaces or `)`.
-const TOKEN =
-  /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g
+// In order: `**bold**` (which may hold links), `[label](href)`. Hrefs hold no
+// spaces or `)`.
+const TOKEN = /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g
 
-/** Splits the documents' inline markup into text, bold, term and link nodes. */
+/** Splits the documents' inline markup into text, bold and link nodes. */
 export function parseInline(text: string): InlineNode[] {
   const nodes: InlineNode[] = []
   let last = 0
@@ -23,14 +21,8 @@ export function parseInline(text: string): InlineNode[] {
     if (start > last) {
       nodes.push({ type: "text", text: text.slice(last, start) })
     }
-    const [, termLabel, termKey, bold, linkLabel, href] = match
-    if (termLabel !== undefined) {
-      nodes.push({
-        type: "term",
-        label: termLabel,
-        key: termKey ?? termLabel.toLowerCase(),
-      })
-    } else if (bold !== undefined) {
+    const [, bold, linkLabel, href] = match
+    if (bold !== undefined) {
       nodes.push({ type: "bold", children: parseInline(bold) })
     } else {
       nodes.push({ type: "link", label: linkLabel ?? "", href: href ?? "" })
@@ -76,13 +68,4 @@ export function isCodeCell(text: string): boolean {
   return (
     /^[A-Za-z0-9_.-]+$/.test(text) && /[_.-]/.test(text) && text.length >= 8
   )
-}
-
-/** The `ver` search param: only "resumo" is kept, "completo" is the default. */
-export type LegalSearch = { ver?: "resumo" }
-
-export function validateLegalSearch(
-  search: Record<string, unknown>
-): LegalSearch {
-  return search.ver === "resumo" ? { ver: "resumo" } : {}
 }

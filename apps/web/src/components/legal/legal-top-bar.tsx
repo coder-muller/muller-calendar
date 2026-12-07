@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router"
-import { m, useScroll } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 
 import { buttonVariants } from "@workspace/ui/components/button"
@@ -9,8 +8,6 @@ import { LogoMark } from "@/components/logo"
 import { DEFAULT_AFTER_SIGN_IN } from "@/lib/auth/safe-next"
 import type { getSession } from "@/lib/auth/session"
 import { siteName } from "@/lib/site"
-
-import type { ReactNode } from "react"
 
 /** Page gutters: safe-area aware on both sides. */
 export const PAGE_GUTTER =
@@ -54,23 +51,30 @@ function useSignedIn(lookup: typeof getSession) {
   return signedIn
 }
 
+const navLink = cn(
+  "inline-flex min-h-11 items-center rounded-md px-1.5 text-[13px] whitespace-nowrap text-muted-foreground transition-[color,scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] aria-[current=page]:text-foreground sm:px-3 [@media(hover:hover)]:hover:text-foreground [@media(pointer:fine)]:min-h-9"
+)
+
+const pill = cn(
+  buttonVariants({ size: "sm" }),
+  "min-h-11 rounded-full px-3.5 text-[13px] focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] [@media(pointer:fine)]:min-h-8"
+)
+
 /**
- * Sticky, translucent bar: the logo home on the left; the section index and
- * the way back (sign in, or open the app when already signed in) on the right.
- * The hairline appears once content scrolls under it, and a 1px reading line
- * grows along its bottom edge (scaleX from the left, a Motion value, so no
- * React render per scroll).
+ * Sticky bar in the manner of Linear's: the logo on the left, the two
+ * documents, a divider and the way in on the right. The hairline appears once
+ * content scrolls under it.
+ *
+ * Guest and signed-in actions share one grid cell (the hidden one keeps its
+ * size; each carries its own divider), so the answer to the session lookup never moves the bar.
  */
 export function LegalTopBar({
   getSessionLookup,
-  children,
 }: {
   getSessionLookup: typeof getSession
-  children?: ReactNode
 }) {
   const { sentinel, scrolled } = useScrolled()
   const signedIn = useSignedIn(getSessionLookup)
-  const { scrollYProgress } = useScroll()
 
   return (
     <>
@@ -89,47 +93,65 @@ export function LegalTopBar({
       >
         <div
           className={cn(
-            "mx-auto flex min-h-14 w-full max-w-[1040px] items-center justify-between gap-2",
+            "mx-auto flex min-h-14 w-full max-w-[1290px] items-center justify-between gap-2 [@media(max-height:500px)]:min-h-12 [@media(min-width:640px)_and_(min-height:501px)]:min-h-[72px]",
             PAGE_GUTTER
           )}
         >
           <Link
             to="/"
-            className="-ml-2 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-[15px] font-semibold tracking-tight whitespace-nowrap transition-transform duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+            aria-label={siteName}
+            className="-ml-2 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-[15px] font-semibold tracking-tight whitespace-nowrap transition-[scale] duration-150 ease-[var(--ease-out-strong)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
           >
             <LogoMark className="size-[22px] shrink-0" />
-            <span className="min-w-0 truncate">{siteName}</span>
+            <span className="min-w-0 truncate max-[420px]:hidden">
+              {siteName}
+            </span>
           </Link>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {children}
-            <Link
-              to={signedIn ? DEFAULT_AFTER_SIGN_IN : "/sign-in"}
-              className={backLink}
-            >
-              {/* The longer label is always laid out (invisible), so the
-                  session answer swaps the words without moving the bar. */}
-              <span className="grid justify-items-center">
-                <span aria-hidden className="invisible col-start-1 row-start-1">
-                  Abrir o app
-                </span>
-                <span className="col-start-1 row-start-1">
-                  {signedIn ? "Abrir o app" : "Entrar"}
-                </span>
-              </span>
+
+          <nav aria-label="Principal" className="flex shrink-0 items-center">
+            <Link to="/terms" className={navLink}>
+              <span className="max-sm:hidden">Termos de Uso</span>
+              <span className="sm:hidden">Termos</span>
             </Link>
-          </div>
+            <Link to="/privacy" className={navLink}>
+              Privacidade
+            </Link>
+            <div className="grid justify-items-end">
+              <div
+                className={cn(
+                  "col-start-1 row-start-1 flex items-center sm:gap-1",
+                  signedIn && "invisible"
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="mx-1.5 h-4 w-px shrink-0 bg-border sm:mx-3"
+                />
+                <Link to="/sign-in" className={navLink}>
+                  Entrar
+                </Link>
+                <Link to="/sign-in" className={cn(pill, "max-[420px]:hidden")}>
+                  Começar agora
+                </Link>
+              </div>
+              <div
+                className={cn(
+                  "col-start-1 row-start-1 flex items-center",
+                  !signedIn && "invisible"
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="mx-1.5 h-4 w-px shrink-0 bg-border sm:mx-3"
+                />
+                <Link to={DEFAULT_AFTER_SIGN_IN} className={pill}>
+                  Abrir o app
+                </Link>
+              </div>
+            </div>
+          </nav>
         </div>
-        <m.div
-          aria-hidden
-          style={{ scaleX: scrollYProgress }}
-          className="absolute inset-x-0 bottom-[-1px] h-px origin-left bg-foreground/60 will-change-transform"
-        />
       </header>
     </>
   )
 }
-
-const backLink = cn(
-  buttonVariants({ variant: "ghost" }),
-  "-mr-2 min-h-11 px-2 whitespace-nowrap text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96] sm:px-3 [@media(hover:hover)]:hover:text-foreground [@media(pointer:fine)]:min-h-9"
-)

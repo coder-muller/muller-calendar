@@ -5,23 +5,24 @@ import type { LegalBlock } from "@/lib/legal/types"
 import { LegalInline } from "./legal-inline"
 import { isCodeCell } from "./legal-text"
 
-/** A small round marker, level with the first line of the text. */
-const LIST_MARKER =
-  "relative pl-5 before:absolute before:top-[calc(0.85em-2.5px)] before:left-0 before:size-[5px] before:rounded-full before:bg-muted-foreground/40"
+const LABEL =
+  "font-mono text-xs uppercase tracking-[0.05em] text-muted-foreground"
 
 function Cell({ text }: { text: string }) {
   return isCodeCell(text) ? (
-    <code className="font-mono text-[13px] text-foreground">{text}</code>
+    <code className="font-mono text-[13px] [overflow-wrap:anywhere] text-foreground">
+      {text}
+    </code>
   ) : (
     <LegalInline text={text} />
   )
 }
 
 /**
- * A table is a real <table> when its own container is wide enough, and a stack
- * of small cards (column labels above each value) when it is not. The switch
- * is a container query, so it follows the column the table sits in, not the
- * viewport. Only one of the two is ever displayed, so screen readers get one.
+ * A table is a real <table> when its own container is wide enough, and a
+ * stack of hairline-separated rows (a mono label above each value) when it is
+ * not. The switch is a container query, so it follows the column the table
+ * sits in. Only one of the two is ever displayed, so screen readers get one.
  */
 function LegalTable({
   caption,
@@ -38,7 +39,10 @@ function LegalTable({
               <th
                 key={column}
                 scope="col"
-                className="border-b border-border pr-4 pb-2 text-left align-bottom text-xs font-normal text-muted-foreground last:pr-0"
+                className={cn(
+                  LABEL,
+                  "border-b border-border pr-6 pb-3 text-left align-bottom font-normal last:pr-0"
+                )}
               >
                 {column}
               </th>
@@ -55,7 +59,7 @@ function LegalTable({
                 <td
                   key={columns[cellIndex]}
                   className={cn(
-                    "py-3 pr-4 align-top [overflow-wrap:break-word] last:pr-0",
+                    "py-4 pr-6 align-top [overflow-wrap:break-word] last:pr-0",
                     cellIndex === 0 && "font-medium text-foreground"
                   )}
                 >
@@ -69,23 +73,21 @@ function LegalTable({
 
       <ul
         aria-label={caption}
-        className="flex list-none flex-col gap-2 @xl:hidden"
+        className="flex list-none flex-col border-b border-border @xl:hidden"
       >
         {rows.map((row) => (
           <li
             key={row.join("|")}
-            className="rounded-lg border border-border px-4 py-3"
+            className="border-t border-border py-4 first:pt-4"
           >
             <p className="font-medium [overflow-wrap:anywhere] text-foreground">
               <Cell text={row[0] ?? ""} />
             </p>
-            <dl className="mt-2 flex flex-col gap-2">
+            <dl className="mt-3 flex flex-col gap-3">
               {row.slice(1).map((cell, cellIndex) => (
                 <div key={columns[cellIndex + 1]}>
-                  <dt className="text-xs text-muted-foreground">
-                    {columns[cellIndex + 1]}
-                  </dt>
-                  <dd className="mt-0.5 [overflow-wrap:anywhere]">
+                  <dt className={LABEL}>{columns[cellIndex + 1]}</dt>
+                  <dd className="mt-1 [overflow-wrap:anywhere]">
                     <Cell text={cell} />
                   </dd>
                 </div>
@@ -99,29 +101,18 @@ function LegalTable({
 }
 
 /**
- * The blocks of a section: paragraphs, lists, notes and tables. Colour is the
- * caller's (via `className`); bold and links inside bring their own ink.
+ * The blocks of a section: paragraphs, lists, notes and tables. Body text is
+ * a step softer than ink; bold and links inside bring their own ink.
  */
-export function LegalBlocks({
-  blocks,
-  className,
-}: {
-  blocks: readonly LegalBlock[]
-  className?: string
-}) {
+export function LegalBlocks({ blocks }: { blocks: readonly LegalBlock[] }) {
   return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-col gap-4 text-base leading-[1.7]",
-        className
-      )}
-    >
+    <div className="flex min-w-0 flex-col gap-5 text-base leading-[1.7] text-foreground/80">
       {blocks.map((block) => {
         if (block.type === "p") {
           return (
             <p
               key={block.text}
-              className="max-w-[65ch] text-pretty [overflow-wrap:anywhere]"
+              className="text-pretty [overflow-wrap:break-word]"
             >
               <LegalInline text={block.text} />
             </p>
@@ -131,15 +122,12 @@ export function LegalBlocks({
           return (
             <ul
               key={block.items.join("|")}
-              className="flex max-w-[65ch] flex-col gap-2"
+              className="flex list-disc flex-col gap-2 pl-6 marker:text-muted-foreground/70"
             >
               {block.items.map((item) => (
                 <li
                   key={item}
-                  className={cn(
-                    LIST_MARKER,
-                    "text-pretty [overflow-wrap:anywhere]"
-                  )}
+                  className="pl-1 text-pretty [overflow-wrap:break-word]"
                 >
                   <LegalInline text={item} />
                 </li>
@@ -151,7 +139,7 @@ export function LegalBlocks({
           return (
             <p
               key={block.text}
-              className="max-w-[65ch] rounded-lg border border-border bg-muted/50 px-4 py-3 text-[15px] leading-relaxed text-pretty [overflow-wrap:anywhere]"
+              className="border-l border-border pl-4 text-[15px] leading-relaxed text-pretty [overflow-wrap:break-word] text-muted-foreground"
             >
               <LegalInline text={block.text} />
             </p>

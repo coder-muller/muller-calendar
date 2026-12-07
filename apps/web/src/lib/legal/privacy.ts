@@ -13,29 +13,22 @@ export const privacyPolicy: LegalDocument = {
   description: `Quais dados pessoais o ${siteName} trata, por quê, por quanto tempo e como você exerce seus direitos.`,
   updatedAt: "2026-12-07",
   version: "1.0",
-  highlights: [
-    "Tratamos só o necessário para a agenda funcionar: sua conta, seus espaços e os eventos registrados neles.",
-    "Não vendemos dados, não exibimos anúncios e não usamos ferramentas de análise ou rastreamento.",
-    "Usamos apenas [[cookies|cookie]] essenciais, para manter você conectado com segurança.",
-    "Você pode corrigir seus dados ou excluir sua conta a qualquer momento, em Configurações › Conta.",
-  ],
   sections: [
     {
       id: "quem-somos",
       title: "Quem somos",
-      summary: `O ${siteName} é o responsável pelos seus dados e responde pelo e-mail abaixo.`,
       blocks: [
         {
           type: "p",
-          text: `Esta política explica como o **${siteName}**, uma agenda compartilhada para equipes mantida como projeto independente e de código aberto, trata dados pessoais no serviço disponível em **${SERVICE_HOST}**, conforme a Lei Geral de Proteção de Dados ([[LGPD]], Lei nº 13.709/2018).`,
+          text: `Esta política explica como o **${siteName}**, uma agenda compartilhada para equipes mantida como projeto independente e de código aberto, trata dados pessoais no serviço disponível em **${SERVICE_HOST}**, conforme a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).`,
         },
         {
           type: "p",
-          text: `O ${siteName} é o **[[controlador]]** dos dados da sua conta e do uso do serviço. Para qualquer assunto de privacidade, incluindo pedidos sobre seus dados, o canal de atendimento é ${CONTACT_LINK}.`,
+          text: `O ${siteName} é o **controlador** dos dados da sua conta e do uso do serviço. Para qualquer assunto de privacidade, incluindo pedidos sobre seus dados, o canal de atendimento é ${CONTACT_LINK}.`,
         },
         {
           type: "p",
-          text: "Como agente de tratamento de pequeno porte, o serviço está dispensado de indicar um [[encarregado]] (Resolução CD/ANPD nº 2/2022, art. 11), e esse e-mail cumpre o papel de canal de comunicação com os [[titulares|titular]].",
+          text: "Como agente de tratamento de pequeno porte, o serviço está dispensado de indicar um encarregado (Resolução CD/ANPD nº 2/2022, art. 11), e esse e-mail cumpre o papel de canal de comunicação com os titulares.",
         },
         {
           type: "note",
@@ -46,8 +39,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "dados",
       title: "Dados que tratamos",
-      summary:
-        "Dados da conta, de acesso e o que você e sua equipe registram na agenda.",
       blocks: [
         {
           type: "table",
@@ -56,12 +47,12 @@ export const privacyPolicy: LegalDocument = {
           rows: [
             [
               "Conta",
-              "Nome, e-mail, senha (guardada só como [[hash]]) e foto de perfil, se você enviar uma.",
+              "Nome, e-mail, senha (guardada só como hash) e foto de perfil, se você enviar uma.",
               "Você",
             ],
             [
               "Acesso e segurança",
-              "Sessões (endereço IP, navegador e sistema), [[passkeys|passkey]] (chave pública e nome do dispositivo), códigos de verificação e registros de tentativas.",
+              "Sessões (endereço IP, navegador e sistema), passkeys (chave pública e nome do dispositivo), códigos de verificação e registros de tentativas.",
               "Gerados pelo uso",
             ],
             [
@@ -94,8 +85,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "finalidades",
       title: "Para que usamos e com qual base legal",
-      summary:
-        "Usamos seus dados para prestar o serviço e protegê-lo, nunca para anúncios.",
       blocks: [
         {
           type: "table",
@@ -104,7 +93,7 @@ export const privacyPolicy: LegalDocument = {
           rows: [
             [
               "Criar e manter sua conta e permitir seu acesso",
-              "[[Execução de contrato|execucao-de-contrato]] (art. 7º, V)",
+              "Execução de contrato (art. 7º, V)",
             ],
             [
               "Enviar e-mails do serviço: códigos, convites e avisos de segurança",
@@ -116,7 +105,7 @@ export const privacyPolicy: LegalDocument = {
             ],
             [
               "Proteger contas e o serviço: limitar tentativas, confirmar ações sensíveis, mostrar sessões ativas e bloquear abusos",
-              "[[Legítimo interesse|legitimo-interesse]] (art. 7º, IX) e exercício regular de direitos (art. 7º, VI)",
+              "Legítimo interesse (art. 7º, IX) e exercício regular de direitos (art. 7º, VI)",
             ],
             [
               "Manter o histórico de eventos e a auditoria do espaço, para que a equipe saiba quem mudou o quê",
@@ -137,12 +126,10 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "dados-de-terceiros",
       title: "Dados de terceiros nos espaços",
-      summary:
-        "Se sua equipe registra dados de clientes ou pacientes, ela responde por eles.",
       blocks: [
         {
           type: "p",
-          text: `Quando um espaço registra em eventos dados de outras pessoas, como clientes ou pacientes, quem administra o espaço é o **controlador** desses dados e decide o que entra na agenda. Nesse caso, o ${siteName} atua como **[[operador]]**: guarda e exibe esses dados apenas para prestar o serviço ao espaço.`,
+          text: `Quando um espaço registra em eventos dados de outras pessoas, como clientes ou pacientes, quem administra o espaço é o **controlador** desses dados e decide o que entra na agenda. Nesse caso, o ${siteName} atua como **operador**: guarda e exibe esses dados apenas para prestar o serviço ao espaço.`,
         },
         {
           type: "p",
@@ -153,8 +140,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "compartilhamento",
       title: "Com quem compartilhamos",
-      summary:
-        "Com os membros do seu espaço e com poucos fornecedores que fazem o serviço funcionar.",
       blocks: [
         {
           type: "table",
@@ -189,20 +174,16 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "transferencia-internacional",
       title: "Transferência internacional",
-      summary:
-        "Alguns fornecedores ficam fora do Brasil, e a transferência é a necessária para o serviço.",
       blocks: [
         {
           type: "p",
-          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos ([[transferência internacional|transferencia-internacional]]), e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você contratou (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
+          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos (transferência internacional), e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você contratou (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
         },
       ],
     },
     {
       id: "retencao",
       title: "Por quanto tempo guardamos",
-      summary:
-        "Pelo tempo que a conta ou o espaço existirem. Dados de segurança duram horas ou dias.",
       blocks: [
         {
           type: "table",
@@ -240,8 +221,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "exclusao",
       title: "Exclusão da conta",
-      summary:
-        "Você exclui a conta sozinho, e ela some na hora. O que é do espaço fica no espaço.",
       blocks: [
         {
           type: "p",
@@ -260,8 +239,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "cookies",
       title: "Cookies e armazenamento local",
-      summary:
-        "Só cookies essenciais. Nada de rastreamento, por isso não há banner de cookies.",
       blocks: [
         {
           type: "table",
@@ -294,8 +271,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "seguranca",
       title: "Segurança",
-      summary:
-        "Senhas com hash, conexão cifrada, confirmação para ações sensíveis e código aberto para auditoria.",
       blocks: [
         {
           type: "list",
@@ -316,8 +291,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "direitos",
       title: "Seus direitos",
-      summary:
-        "Você pode ver, corrigir, levar e apagar seus dados. Boa parte disso direto no app.",
       blocks: [
         {
           type: "p",
@@ -328,8 +301,8 @@ export const privacyPolicy: LegalDocument = {
           items: [
             "Confirmação de que tratamos seus dados e acesso a eles.",
             "Correção de dados incompletos, inexatos ou desatualizados.",
-            "[[Anonimização|anonimizacao]], bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.",
-            "[[Portabilidade|portabilidade]] dos seus dados a outro fornecedor.",
+            "Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.",
+            "Portabilidade dos seus dados a outro fornecedor.",
             "Informação sobre com quem compartilhamos seus dados.",
             "Revisão ou oposição a um tratamento feito com base em legítimo interesse.",
           ],
@@ -340,15 +313,13 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "p",
-          text: "Você também pode reclamar à Autoridade Nacional de Proteção de Dados ([[ANPD]]).",
+          text: "Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).",
         },
       ],
     },
     {
       id: "criancas-e-adolescentes",
       title: "Crianças e adolescentes",
-      summary:
-        "O serviço é feito para equipes. Menores de 18 anos precisam de um responsável.",
       blocks: [
         {
           type: "p",
@@ -363,8 +334,6 @@ export const privacyPolicy: LegalDocument = {
     {
       id: "alteracoes",
       title: "Alterações nesta política",
-      summary:
-        "Mudanças importantes são avisadas antes de valer, por e-mail ou no app.",
       blocks: [
         {
           type: "p",

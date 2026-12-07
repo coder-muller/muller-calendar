@@ -5,7 +5,6 @@ import {
   formatLegalDate,
   isCodeCell,
   parseInline,
-  validateLegalSearch,
 } from "./legal-text"
 
 describe("parseInline", () => {
@@ -36,39 +35,6 @@ describe("parseInline", () => {
   test("unmatched markers stay as text", () => {
     expect(parseInline("2 ** 3 e [sem link]")).toEqual([
       { type: "text", text: "2 ** 3 e [sem link]" },
-    ])
-  })
-
-  test("glossary terms: key defaults to the lowercased label", () => {
-    expect(parseInline("o [[LGPD]] e as [[passkeys|passkey]]")).toEqual([
-      { type: "text", text: "o " },
-      { type: "term", label: "LGPD", key: "lgpd" },
-      { type: "text", text: " e as " },
-      { type: "term", label: "passkeys", key: "passkey" },
-    ])
-  })
-
-  test("a term inside bold stays a term", () => {
-    expect(parseInline("é o **[[controlador]]** dos dados")).toEqual([
-      { type: "text", text: "é o " },
-      {
-        type: "bold",
-        children: [{ type: "term", label: "controlador", key: "controlador" }],
-      },
-      { type: "text", text: " dos dados" },
-    ])
-  })
-
-  test("a term before a parenthesis is not a link", () => {
-    expect(
-      parseInline("[[Execução de contrato|execucao-de-contrato]] (art. 7º)")
-    ).toEqual([
-      {
-        type: "term",
-        label: "Execução de contrato",
-        key: "execucao-de-contrato",
-      },
-      { type: "text", text: " (art. 7º)" },
     ])
   })
 
@@ -117,13 +83,5 @@ describe("isCodeCell", () => {
     expect(isCodeCell("7 dias")).toBe(false)
     expect(isCodeCell("Resend")).toBe(false)
     expect(isCodeCell("e-mail")).toBe(false)
-  })
-})
-
-describe("validateLegalSearch", () => {
-  test("keeps only ver=resumo", () => {
-    expect(validateLegalSearch({ ver: "resumo" })).toEqual({ ver: "resumo" })
-    expect(validateLegalSearch({ ver: "completo" })).toEqual({})
-    expect(validateLegalSearch({ ver: 1, x: "y" })).toEqual({})
   })
 })

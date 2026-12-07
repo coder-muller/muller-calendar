@@ -10,18 +10,10 @@ export const termsOfUse: LegalDocument = {
   description: `As regras para usar o ${siteName}: sua conta, seus espaços, o que é permitido e o que esperar do serviço.`,
   updatedAt: "2026-12-07",
   version: "1.0",
-  highlights: [
-    `O ${siteName} é gratuito e de código aberto, oferecido como está, sem garantia de disponibilidade.`,
-    "Você cuida da sua conta e responde pelo que registra nos espaços.",
-    "Quem administra um espaço decide quem entra e o que cada membro pode fazer.",
-    "Você pode sair de um espaço ou excluir sua conta quando quiser.",
-  ],
   sections: [
     {
       id: "aceitacao",
       title: "Aceitação",
-      summary:
-        "Ao criar uma conta ou usar o serviço, você concorda com estes termos.",
       blocks: [
         {
           type: "p",
@@ -32,7 +24,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "servico",
       title: "O serviço",
-      summary: "Uma agenda compartilhada para equipes, gratuita.",
       blocks: [
         {
           type: "p",
@@ -43,13 +34,12 @@ export const termsOfUse: LegalDocument = {
     {
       id: "conta",
       title: "Sua conta",
-      summary: "Dados verdadeiros, uma pessoa por conta e acesso bem guardado.",
       blocks: [
         {
           type: "list",
           items: [
             "Informe dados verdadeiros e mantenha seu e-mail atualizado: é por ele que enviamos códigos e avisos.",
-            "Cada conta é de uma pessoa. Não compartilhe sua senha ou [[passkey]].",
+            "Cada conta é de uma pessoa. Não compartilhe sua senha ou passkey.",
             "Você responde pelo que for feito com a sua conta. Se suspeitar de acesso indevido, encerre as sessões em Configurações › Conta, troque a senha e nos avise.",
             "Menores de 18 anos só podem usar o serviço com autorização de um responsável legal, que responde pelo uso.",
           ],
@@ -59,8 +49,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "espacos",
       title: "Espaços e membros",
-      summary:
-        "O dono do espaço convida, define permissões e pode remover membros.",
       blocks: [
         {
           type: "p",
@@ -79,7 +67,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "uso-aceitavel",
       title: "Uso aceitável",
-      summary: "Use o serviço de boa-fé, sem prejudicar outras pessoas.",
       blocks: [
         { type: "p", text: "Ao usar o serviço, você não pode:" },
         {
@@ -101,8 +88,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "conteudo",
       title: "Seu conteúdo",
-      summary:
-        "O que você registra continua seu. Usamos só para fazer o serviço funcionar.",
       blocks: [
         {
           type: "p",
@@ -117,12 +102,10 @@ export const termsOfUse: LegalDocument = {
     {
       id: "codigo-aberto",
       title: "Código aberto e marca",
-      summary:
-        "O código é MIT. O nome e o logo não são, e estes termos valem só aqui.",
       blocks: [
         {
           type: "p",
-          text: `O código-fonte do ${siteName} é aberto e está disponível [no GitHub](${SOURCE_URL}) sob a [[Licença MIT|licenca-mit]]. A licença cobre o código. Estes termos cobrem o serviço hospedado em ${SERVICE_HOST}.`,
+          text: `O código-fonte do ${siteName} é aberto e está disponível [no GitHub](${SOURCE_URL}) sob a Licença MIT. A licença cobre o código. Estes termos cobrem o serviço hospedado em ${SERVICE_HOST}.`,
         },
         {
           type: "p",
@@ -133,8 +116,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "disponibilidade",
       title: "Gratuidade e disponibilidade",
-      summary:
-        "Gratuito e sem garantia de funcionamento contínuo. Avisamos antes de encerrar.",
       blocks: [
         {
           type: "p",
@@ -149,8 +130,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "responsabilidade",
       title: "Responsabilidade",
-      summary:
-        "Não respondemos por danos indiretos, nos limites que a lei permite.",
       blocks: [
         {
           type: "p",
@@ -165,8 +144,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "encerramento",
       title: "Suspensão e encerramento",
-      summary:
-        "Você pode sair quando quiser. Contas que violem estes termos podem ser suspensas.",
       blocks: [
         {
           type: "p",
@@ -181,8 +158,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "alteracoes",
       title: "Alterações nestes termos",
-      summary:
-        "Avisamos mudanças importantes antes de valerem. Se não concordar, você pode sair.",
       blocks: [
         {
           type: "p",
@@ -193,7 +168,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "lei-e-foro",
       title: "Lei aplicável e foro",
-      summary: "Valem as leis do Brasil, no foro do seu domicílio.",
       blocks: [
         {
           type: "p",
@@ -204,7 +178,6 @@ export const termsOfUse: LegalDocument = {
     {
       id: "contato",
       title: "Contato",
-      summary: "Dúvidas sobre estes termos? Escreva para nós.",
       blocks: [
         {
           type: "p",
