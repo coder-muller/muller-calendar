@@ -86,11 +86,20 @@
   --animate-slide-in-next: slide-in-next 220ms var(--ease-out-strong) backwards;
   --animate-slide-in-prev: slide-in-prev 220ms var(--ease-out-strong) backwards;
   --animate-pop-in: pop-in 160ms var(--ease-out-strong) backwards;
-  /* A tint that lights once and fades away: "this is the one". */
-  --animate-flash-out: flash-out 900ms var(--ease-out-strong) both;
+  /* A strip that drifts sideways forever: its content is doubled, so moving
+     by half its width lands on an identical frame. Constant motion, linear. */
+  --animate-marquee: marquee 48s linear infinite;
 
-  @keyframes flash-out {
+  @keyframes marquee {
     to {
+      transform: translateX(-50%);
+    }
+  }
+  /* A text caret's blink: on, then off, no fade. */
+  --animate-caret: caret 1s steps(1) infinite;
+
+  @keyframes caret {
+    50% {
       opacity: 0;
     }
   }
