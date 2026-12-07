@@ -25,7 +25,7 @@ import type { AuditSearch } from "@/lib/audit/search"
 import type { SpaceMember } from "@/lib/spaces/types"
 
 /**
- * A compact, borderless choice like the role select on Membros. It reads as
+ * A compact, borderless choice. It reads as
  * quiet text until a filter is set; then the value turns to ink. The trigger
  * shows the value alone (the label is the accessible name), at a fixed width
  * so choosing never moves its neighbours.

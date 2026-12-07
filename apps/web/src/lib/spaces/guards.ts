@@ -9,9 +9,9 @@ import type { CurrentSpace } from "@/lib/spaces/types"
 /**
  * For route guards: without `audit:read` the screen would only
  * answer 403, so the member goes back to the app.
-Shares the query cache with the screens, so the answer is not fetched twice.
-Loaded on demand (`import()`), because the guards live in the entry chunk and
-the query layer must not.
+ * Shares the query cache with the screens, so the answer is not fetched twice.
+ * Loaded on demand (`import()`), because the guards live in the entry chunk and
+ * the query layer must not.
  */
 export async function requireAuditAccess(spaceId: string | null) {
   await requireAccess(spaceId, (me) => can(me, "audit", "read"))

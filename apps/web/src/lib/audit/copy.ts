@@ -232,7 +232,7 @@ const PALETTES: Record<string, string> = { soft: "Suaves", vivid: "Vivas" }
 
 const PRESETS: Record<string, string> = {
   basic: "Básico",
-  full: "Total",
+  full: "Acesso total",
   custom: "Personalizado",
 }
 

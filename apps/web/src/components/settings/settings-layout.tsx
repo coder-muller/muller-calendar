@@ -40,7 +40,7 @@ type NavEntry = {
   to: SettingsPath
   label: string
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
-  /** Hidden from people whose role cannot open the screen. */
+  /** Hidden from people who cannot open the screen. */
   visible?: (me: CurrentSpace["me"]) => boolean
   badge?: "invitations"
 }

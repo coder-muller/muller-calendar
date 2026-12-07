@@ -474,7 +474,7 @@ describe("describeFacts", () => {
         },
         NOW
       )
-    ).toEqual([{ label: "Acesso", value: "Total" }])
+    ).toEqual([{ label: "Acesso", value: "Acesso total" }])
 
     expect(
       describeFacts(
