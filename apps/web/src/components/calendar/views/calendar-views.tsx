@@ -7,13 +7,13 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import {
   parseDateKey,
   shiftAnchor,
-  startOfDay,
   toDateKey,
   visibleDays,
   visibleRange,
 } from "@/lib/calendar/dates"
 import type { CalendarView } from "@/lib/calendar/dates"
 import { EventContextMenu } from "@/components/calendar/event-menu/event-context-menu"
+import { currentDay } from "@/components/calendar/use-calendar-nav"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 import { eventsQueryOptions, useVisibleEvents } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
@@ -69,7 +69,7 @@ export function CalendarViews({
   // the day it names.
   const anchorKey = toDateKey(anchor)
   const day = useMemo(
-    () => parseDateKey(anchorKey) ?? startOfDay(new Date()),
+    () => parseDateKey(anchorKey) ?? currentDay(),
     [anchorKey]
   )
   const days = useMemo(

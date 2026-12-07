@@ -61,6 +61,11 @@ function subscribeToNewDay(onChange: () => void) {
   }
 }
 
+/** Local midnight of today, read outside render so components stay pure. */
+export function currentDay(): Date {
+  return startOfDay(new Date())
+}
+
 /** Local midnight of today; changes by itself when the day rolls over. */
 export function useToday(): Date {
   const key = useSyncExternalStore(
