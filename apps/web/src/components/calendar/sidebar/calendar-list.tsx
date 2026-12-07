@@ -152,8 +152,13 @@ export function CalendarList() {
     showOnly.mutate({ onlyId: wasSolo ? null : calendar.id })
   }
 
+  // Every row, in the order shown: a row added or removed in one group moves
+  // the groups below it too, so all of them measure layout again together.
+  const layoutKey = [...shared, ...mine, ...holidays]
+    .map((calendar) => calendar.id)
+    .join(",")
+
   function renderRows(items: Calendar[]) {
-    const layoutKey = items.map((calendar) => calendar.id).join(",")
     return (
       <AnimatePresence initial={false} mode="popLayout" custom={false}>
         {items.map((calendar) => (

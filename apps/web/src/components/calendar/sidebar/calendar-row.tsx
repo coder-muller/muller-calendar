@@ -66,7 +66,7 @@ export function CalendarRow({
 }: {
   calendar: Calendar
   /**
-   * The ids of the rows in this group, in order. Layout is only measured when
+   * The ids of every row in the list, in order. Layout is only measured when
    * it changes, so a shift above the list (the mini month, a refetch) never
    * slides the rows in from a stale position.
    */
