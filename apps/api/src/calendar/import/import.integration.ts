@@ -385,3 +385,84 @@ describe("moving imported events between calendars", () => {
     expect(soloMaster?.importKey).toBe("soloseries@x")
   }, 20_000)
 })
+
+describe("import permissions over HTTP", () => {
+  let api: ApiProcess
+  beforeAll(async () => {
+    api = await startApi()
+  }, 40_000)
+  afterAll(async () => {
+    await api.stop()
+  })
+
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "BEGIN:VEVENT",
+    "UID:perm@x",
+    "DTSTART:20260301T120000Z",
+    "DTEND:20260301T130000Z",
+    "SUMMARY:Perm",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n")
+
+  test("a role that cannot reach a new shared calendar writes nothing", async () => {
+    const name = `${fx.prefix}-denied`
+    const response = await call(
+      api,
+      fx.member,
+      "POST",
+      "/api/spaces/imports/ics",
+      {
+        space: fx.s1,
+        body: {
+          ics,
+          fallbackTimeZone: "UTC",
+          dryRun: false,
+          destination: {
+            kind: "new",
+            name,
+            color: "blue",
+            visibility: "space",
+          },
+        },
+      }
+    )
+    expect(response.status).toBe(403)
+    const db = getDb()
+    expect(
+      await db.select().from(calendars).where(eq(calendars.name, name))
+    ).toHaveLength(0)
+    expect(
+      await db.select().from(events).where(eq(events.importKey, "perm@x"))
+    ).toHaveLength(0)
+  })
+
+  test("a deleted destination answers 404 and an anonymous call 401", async () => {
+    const missing = await call(
+      api,
+      fx.owner,
+      "POST",
+      "/api/spaces/imports/ics",
+      {
+        space: fx.s1,
+        body: {
+          ics,
+          fallbackTimeZone: "UTC",
+          dryRun: false,
+          destination: { kind: "existing", calendarId: `${fx.prefix}-gone` },
+        },
+      }
+    )
+    expect(missing.status).toBe(404)
+    const anonymous = await call(
+      api,
+      { ...fx.owner, cookie: "" },
+      "POST",
+      "/api/spaces/imports/ics",
+      { body: { ics: "x".repeat(1024 * 1024) } }
+    )
+    expect(anonymous.status).toBe(401)
+  })
+})

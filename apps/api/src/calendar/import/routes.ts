@@ -1,13 +1,21 @@
-import { Hono } from "hono"
+import { Hono, type Context } from "hono"
+import { bodyLimit } from "hono/body-limit"
+import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 
 import { actorOf, recordAudit } from "../../audit/record"
 import { getDb } from "../../db"
+import { calendars } from "../../db/schema"
 import { ApiError } from "../../http/errors"
 import { jsonBody } from "../../http/validate"
 import { publishFromRequest } from "../../realtime/publish"
 import type { SpaceEnv } from "../../spaces/context"
-import { canCreateCalendar, canCreateEventIn } from "../access"
+import {
+  canCreateCalendar,
+  canCreateEventIn,
+  type CalendarRow,
+  type Viewer,
+} from "../access"
 import { createCalendarWithCaps } from "../calendars-routes"
 import { audienceOf, findVisibleCalendar, loadViewer } from "../queries"
 import { isValidTimeZone } from "../recurrence"
@@ -27,7 +35,8 @@ import {
   planImport,
   prepareEvents,
 } from "./insert"
-import { MAXIMUM_IMPORT_ICS_CHARS } from "./types"
+import { MAXIMUM_IMPORT_BODY_BYTES, MAXIMUM_IMPORT_ICS_CHARS } from "./types"
+import type { Executor } from "../../spaces/db"
 
 const destination = z.discriminatedUnion("kind", [
   z.object({
@@ -54,14 +63,36 @@ const importBody = z
     path: ["destination"],
   })
 
+/**
+ * The large body limit lives on the route (not the global middleware) so it
+ * only applies after the session and space checks: an anonymous request is
+ * answered 401 without its body being read.
+ */
+const importBodyLimit = bodyLimit({
+  maxSize: MAXIMUM_IMPORT_BODY_BYTES,
+  onError: (c: Context) =>
+    c.json(
+      { code: "PAYLOAD_TOO_LARGE", message: "Request body is too large" },
+      413
+    ),
+})
+
+/** A calendar the import just created must take events from its creator. */
+export function assertCanImportInto(calendar: CalendarRow, viewer: Viewer) {
+  if (!canCreateEventIn(calendar, viewer)) {
+    throw new ApiError(403, "FORBIDDEN", "You are not allowed to do this")
+  }
+}
+
 /** Seeing a calendar is not enough: it must take events from this person. */
 async function findWritableCalendar(
+  executor: Executor,
   organizationId: string,
   calendarId: string,
-  viewer: Awaited<ReturnType<typeof loadViewer>>
+  viewer: Viewer
 ) {
   const calendar = await findVisibleCalendar(
-    getDb(),
+    executor,
     organizationId,
     calendarId,
     viewer
@@ -81,6 +112,7 @@ async function findWritableCalendar(
 
 export const importRoutes = new Hono<SpaceEnv>().post(
   "/ics",
+  importBodyLimit,
   jsonBody(importBody),
   async (c) => {
     const { organizationId } = c.var.space
@@ -94,6 +126,7 @@ export const importRoutes = new Hono<SpaceEnv>().post(
     let target: Awaited<ReturnType<typeof findWritableCalendar>> | null = null
     if (dest?.kind === "existing") {
       target = await findWritableCalendar(
+        db,
         organizationId,
         dest.calendarId,
         viewer
@@ -148,6 +181,7 @@ export const importRoutes = new Hono<SpaceEnv>().post(
 
     const outcome = await db.transaction(async (tx) => {
       let calendar = target
+      let createdCalendar = false
       if (dest?.kind === "new") {
         calendar = (
           await createCalendarWithCaps(tx, c, {
@@ -156,6 +190,29 @@ export const importRoutes = new Hono<SpaceEnv>().post(
             body: dest,
           })
         ).row
+        createdCalendar = true
+        // Same rule as the event route; throwing rolls the calendar back.
+        assertCanImportInto(calendar, viewer)
+      } else if (dest?.kind === "existing") {
+        // The parse was slow: hold the row so a delete cannot slip in, and
+        // answer exactly as before if it is gone or no longer writable.
+        const [locked] = await tx
+          .select({ id: calendars.id })
+          .from(calendars)
+          .where(
+            and(
+              eq(calendars.organizationId, organizationId),
+              eq(calendars.id, dest.calendarId)
+            )
+          )
+          .for("share")
+        if (!locked) throw new ApiError(404, "NOT_FOUND", "Calendar not found")
+        calendar = await findWritableCalendar(
+          tx,
+          organizationId,
+          dest.calendarId,
+          viewer
+        )
       }
       if (!calendar) throw new Error("No destination")
 
@@ -170,6 +227,11 @@ export const importRoutes = new Hono<SpaceEnv>().post(
       })
       // Rows that lost a race on the unique index are already imported.
       const alreadyImported = plan.alreadyImported + (ready.length - created)
+
+      // Nothing was written: no history entry and nothing to announce.
+      if (created === 0 && !createdCalendar) {
+        return { calendar, created, alreadyImported, rejected, wrote: false }
+      }
 
       await recordAudit(tx, {
         organizationId,
@@ -192,15 +254,17 @@ export const importRoutes = new Hono<SpaceEnv>().post(
           },
         },
       })
-      return { calendar, created, alreadyImported, rejected }
+      return { calendar, created, alreadyImported, rejected, wrote: true }
     })
 
-    void publishFromRequest(
-      c,
-      organizationId,
-      ["calendars", "events"],
-      audienceOf(outcome.calendar)
-    )
+    if (outcome.wrote) {
+      void publishFromRequest(
+        c,
+        organizationId,
+        ["calendars", "events"],
+        audienceOf(outcome.calendar)
+      )
+    }
 
     return c.json(
       buildReport({

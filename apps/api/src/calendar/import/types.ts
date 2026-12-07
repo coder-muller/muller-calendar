@@ -8,9 +8,16 @@ import type { RecurrenceRule } from "../recurrence"
  */
 
 /** Largest .ics text one request accepts (UTF-16 length of the string). */
-export const MAXIMUM_IMPORT_ICS_CHARS = 15 * 1024 * 1024
-/** Largest request body for the import routes (the JSON around the text). */
-export const MAXIMUM_IMPORT_BODY_BYTES = 16 * 1024 * 1024
+export const MAXIMUM_IMPORT_ICS_CHARS = 10 * 1024 * 1024
+/**
+ * Largest request body for the import routes. The text travels as a JSON
+ * string, so each char costs more than one byte: CRLF becomes `\r\n` (+2 per
+ * line), quotes and backslashes are escaped, and non-ASCII is UTF-8 (2 bytes
+ * for Latin/Cyrillic/Greek, 3 for CJK). 2.4x the chars covers accented and
+ * Cyrillic files with room to spare; a file of almost only CJK text near the
+ * char limit would still be refused with 413.
+ */
+export const MAXIMUM_IMPORT_BODY_BYTES = 24 * 1024 * 1024
 /** Events (singles + series masters) one file may hold. */
 export const MAXIMUM_IMPORT_EVENTS = 20_000
 /** Skipped items listed one by one in a response; the rest are only counted. */

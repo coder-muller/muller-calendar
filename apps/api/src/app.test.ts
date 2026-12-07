@@ -70,3 +70,30 @@ describe("auth mount", () => {
     expect(res.status).toBe(404)
   })
 })
+
+describe("import body limit", () => {
+  beforeAll(() => {
+    process.env.DATABASE_URL ??= "postgres://user:password@localhost:5432/test"
+    process.env.BETTER_AUTH_SECRET ??=
+      "test-secret-with-at-least-32-characters!!"
+    process.env.BETTER_AUTH_URL ??= "http://localhost:5173"
+  })
+
+  test("an anonymous 1 MB import answers 401, not 413", async () => {
+    const res = await app.request("/api/spaces/imports/ics", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "x".repeat(1024 * 1024),
+    })
+    expect(res.status).toBe(401)
+  })
+
+  test("other paths keep the 64 KB limit", async () => {
+    const res = await app.request("/api/spaces/roles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "x".repeat(65 * 1024),
+    })
+    expect(res.status).toBe(413)
+  })
+})
