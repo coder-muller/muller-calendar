@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 
-import { defaultCalendarId } from "@/components/calendar/event-sheet/calendar-memory"
+import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useAskScope } from "@/components/calendar/event-sheet/scope-dialog"
 import { apiErrorMessage } from "@/lib/api"
 import {
@@ -11,6 +11,7 @@ import {
 import { useCalendars } from "@/lib/calendar/queries"
 import {
   toEventInput,
+  type Calendar,
   type CalendarEvent,
   type SeriesScope,
 } from "@/lib/calendar/types"
@@ -23,6 +24,32 @@ import { toast } from "@/lib/toast"
  */
 function moveScopes(event: CalendarEvent): SeriesScope[] {
   return event.series?.isFirst ? ["all"] : ["following", "all"]
+}
+
+/**
+ * A copy stays in the event's own calendar, so it never reaches people who
+ * could not see the original: only offered where this person can write.
+ */
+export function canDuplicateIn(
+  event: CalendarEvent,
+  writable: readonly Calendar[]
+): boolean {
+  return writable.some((calendar) => calendar.id === event.calendarId)
+}
+
+/**
+ * Where the event can move to; empty hides "Mover para". An occurrence
+ * edited on its own is left out: the series edit would take its own times
+ * and text along and shift the whole series to them.
+ */
+export function moveTargets(
+  event: CalendarEvent,
+  writable: Calendar[]
+): Calendar[] {
+  if (!event.canEdit || event.series?.isOverride || writable.length < 2) {
+    return []
+  }
+  return writable
 }
 
 /**
@@ -45,14 +72,13 @@ export function useEventActions() {
 
   /**
    * A standalone copy of this occurrence (no recurrence), in the same
-   * calendar, or in the default one when this person cannot write there.
-   * Resolves with the copy, or null when nothing was created.
+   * calendar. Resolves with the copy, or null when nothing was created.
    */
   const duplicate = useCallback(
     async (event: CalendarEvent): Promise<CalendarEvent | null> => {
-      const list = calendarsRef.current ?? []
-      const calendarId = defaultCalendarId(list, event.calendarId)
-      if (!calendarId) return null
+      const writable = writableCalendars(calendarsRef.current ?? [])
+      if (!canDuplicateIn(event, writable)) return null
+      const calendarId = event.calendarId
 
       let copy: CalendarEvent
       try {

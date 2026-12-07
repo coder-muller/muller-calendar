@@ -15,7 +15,11 @@ import {
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { useEventActions } from "@/components/calendar/event-actions/use-event-actions"
+import {
+  canDuplicateIn,
+  moveTargets,
+  useEventActions,
+} from "@/components/calendar/event-actions/use-event-actions"
 import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
 import { describeLink, primaryMeetingLink } from "@/lib/calendar/links"
@@ -156,6 +160,7 @@ export function EventContextMenu({
           event={live ?? menu.event}
           element={menu.element}
           handedOff={handedOff}
+          open={open}
           onClose={close}
         />
       ) : null}
@@ -167,11 +172,14 @@ function EventMenuContent({
   event,
   element,
   handedOff,
+  open,
   onClose,
 }: {
   event: VisibleEvent
   element: HTMLElement
   handedOff: { current: boolean }
+  /** False while it fades out: its keys must not run an action again. */
+  open: boolean
   onClose: () => void
 }) {
   const { openPeek, openEvent, openHistory, requestDelete } =
@@ -191,8 +199,8 @@ function EventMenuContent({
   const model: MenuModel = {
     event,
     meeting: url ? { url, label: describeLink(url).label } : null,
-    canDuplicate: writable.length > 0,
-    targets: event.canEdit ? writable : [],
+    canDuplicate: canDuplicateIn(event, writable),
+    targets: moveTargets(event, writable),
     open: act(() => {
       // The card may have been redrawn while the menu was open.
       const anchor = element.isConnected
@@ -218,6 +226,7 @@ function EventMenuContent({
   // The menu's own keys. Captured, so Base UI's typeahead never eats the
   // letters. The submenu is a portal: its keys stay its own.
   function onKeyDownCapture(e: KeyboardEvent<HTMLElement>) {
+    if (!open) return
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
     if (e.nativeEvent.isComposing) return
     if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) {

@@ -32,7 +32,11 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { cn } from "@workspace/ui/lib/utils"
 
-import { useEventActions } from "@/components/calendar/event-actions/use-event-actions"
+import {
+  canDuplicateIn,
+  moveTargets,
+  useEventActions,
+} from "@/components/calendar/event-actions/use-event-actions"
 import { writableCalendars } from "@/components/calendar/event-sheet/calendar-memory"
 import { useEventSheetActions } from "@/components/calendar/event-sheet/event-sheet-provider"
 import { describeWhen } from "@/components/calendar/event-sheet/format"
@@ -206,8 +210,8 @@ export function PeekCard({
     () => writableCalendars(calendars.data ?? []),
     [calendars.data]
   )
-  const canDuplicate = writable.length > 0
-  const canMove = event.canEdit && writable.length > 1
+  const canDuplicate = canDuplicateIn(event, writable)
+  const canMove = moveTargets(event, writable).length > 0
 
   // The calendar list is a view of the same card; direction is +1 going in.
   const reduce = useReducedMotion() ?? false
