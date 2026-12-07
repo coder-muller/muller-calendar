@@ -41,7 +41,7 @@ import {
   type ReactNode,
 } from "react"
 
-import { useQueries, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
@@ -84,8 +84,7 @@ import {
 import { useEventSearch } from "@/lib/calendar/event-search-query"
 import { primaryMeetingLink } from "@/lib/calendar/links"
 import { findCachedEvent } from "@/lib/calendar/cached-event"
-import { addDays, startOfDay } from "@/lib/calendar/dates"
-import { eventsQueryOptions, useCalendars } from "@/lib/calendar/queries"
+import { eventsLookupQueryOptions, useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { useMySpaces } from "@/lib/spaces/queries"
@@ -425,10 +424,13 @@ function Present({ children }: { children: ReactNode }) {
 /* --------------------------------------------------------------- palette */
 
 /**
- * The stored recents, each as the freshest copy there is: the cached one from
- * any events window, else the window of its day is fetched. Rows whose event
- * is gone are dropped, and the reconciled list is stored back so the next
- * open starts right.
+ * The stored recents, each as the freshest copy there is: one lookup by id
+ * asks the server for the current state of all of them, so an event that
+ * moved to another day or calendar is followed wherever it went. Rows whose
+ * event the lookup does not return (deleted, or out of my sight) are dropped,
+ * and the reconciled list is stored back so the next open starts right.
+ * While the lookup is loading, or if it fails, each row is its newest cached
+ * copy, else its snapshot; nothing is dropped on a guess.
  */
 function useFreshRecents(
   userId: string | null,
@@ -436,43 +438,42 @@ function useFreshRecents(
   stored: RecentEvent[]
 ) {
   const queryClient = useQueryClient()
-  // Bumped when an events window changes: the lookup reads the cache.
+  const lookup = useQuery(
+    eventsLookupQueryOptions(
+      spaceId,
+      stored.map((recent) => recent.id)
+    )
+  )
+  // Only an answer that is not being refreshed may say an event is gone: data
+  // kept from an earlier open could predate an undo that brought it back.
+  const answered = lookup.isSuccess && !lookup.isFetching
+
+  // Until it is answered, the cached copies decide; a change to any events
+  // window re-renders. Once answered, the lookup's own data does that.
   const [, bump] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
+    if (answered) return undefined
     const prefix = queryKeys.events(spaceId)
     return queryClient.getQueryCache().subscribe((cacheEvent) => {
       const key = cacheEvent.query.queryKey
       if (prefix.every((part, index) => key[index] === part)) bump()
     })
-  }, [queryClient, spaceId])
+  }, [answered, queryClient, spaceId])
 
-  const windows = stored.map((recent) => {
-    const start = startOfDay(new Date(recent.start))
-    return eventsQueryOptions(spaceId, { start, end: addDays(start, 1) })
-  })
-  // Mounting refetches a window only when stale or invalidated, which is when
-  // a cached copy may be outdated; the answer is read from the cache.
-  useQueries({
-    queries: windows.map((options) => ({
-      ...options,
-      enabled: spaceId !== null,
-    })),
-  })
-
-  // Cheap (a few events over the cached windows), so read on every render;
-  // the cache subscription above only makes its changes render.
   const snapshots = useMemo(
     () => new Map(stored.map((recent) => [recent, recentToEvent(recent)])),
     [stored]
   )
+  const current = answered ? lookup.data : undefined
   const computed = reconcileRecents(
     stored,
     (recent): RecentLookup => {
-      const event = findCachedEvent(queryClient, spaceId, recent.id)
-      if (event) return { state: "found", event }
-      const key = windows[stored.indexOf(recent)]?.queryKey
-      const loaded = key && queryClient.getQueryState(key)?.status === "success"
-      return loaded ? { state: "missing" } : { state: "pending" }
+      if (current) {
+        const event = current.find((item) => item.id === recent.id)
+        return event ? { state: "found", event } : { state: "missing" }
+      }
+      const cached = findCachedEvent(queryClient, spaceId, recent.id)
+      return cached ? { state: "found", event: cached } : { state: "pending" }
     },
     (recent) => snapshots.get(recent) ?? recentToEvent(recent)
   )

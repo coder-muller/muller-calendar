@@ -29,6 +29,13 @@ export const queryKeys = {
   eventsRange: (spaceId: string | null, from: string, to: string) =>
     ["space", spaceId, "events", from, to] as const,
   /**
+   * A few events by id, wherever they are in time. Under `events` on purpose:
+   * its data is a list of events like a window, so the optimistic edits,
+   * `findCachedEvent` and every invalidation of that prefix cover it.
+   */
+  eventsLookup: (spaceId: string | null, ids: readonly string[]) =>
+    ["space", spaceId, "events", "lookup", ...ids] as const,
+  /**
    * The events an export reads for a period. Not under `events` for the same
    * reason as the histories: those mutations treat that prefix as event lists.
    */

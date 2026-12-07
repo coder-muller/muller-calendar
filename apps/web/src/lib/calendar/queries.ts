@@ -130,6 +130,38 @@ export function eventsQueryOptions(spaceId: string | null, range: EventsRange) {
   })
 }
 
+/** A lookup is only worth keeping for the next open of what asked for it. */
+const LOOKUP_GC_MS = 60_000
+
+/**
+ * The current state of a few events by id (at most 10), for what remembers
+ * events without their window (the search recents). An id the calendar no
+ * longer has, or that I cannot see, is absent from the list. Its key lives
+ * under the events prefix, so what refreshes the windows refreshes it too.
+ */
+export function eventsLookupQueryOptions(
+  spaceId: string | null,
+  ids: readonly string[]
+) {
+  const sorted = [...new Set(ids)].toSorted()
+
+  return queryOptions({
+    queryKey: queryKeys.eventsLookup(spaceId, sorted),
+    queryFn: async ({ signal }): Promise<CalendarEvent[]> =>
+      (
+        await unwrap(
+          api.api.spaces.events.lookup.$get(
+            { query: { ids: sorted } },
+            spaceRequest(spaceId, signal)
+          )
+        )
+      ).events.map((event: WireEvent) => parseEvent(event)),
+    structuralSharing: shareEvents,
+    gcTime: LOOKUP_GC_MS,
+    enabled: spaceId !== null && sorted.length > 0,
+  })
+}
+
 /** The previous window stays on screen while the next one loads. */
 function useEvents(range: EventsRange) {
   const spaceId = useActiveSpaceId()
