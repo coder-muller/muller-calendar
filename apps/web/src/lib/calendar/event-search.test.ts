@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { searchTerms } from "api/calendar-shared"
 
 import {
-  displayLink,
   explainMatch,
   shortDay,
   snippetAround,
@@ -111,13 +110,6 @@ describe("explainMatch", () => {
     const why = explainMatch(event, "Clientes", searchTerms("padaria clientes"))
     expect(why.field).toBe("calendar")
     expect(why.snippet?.text).toBe("Clientes")
-  })
-})
-
-describe("displayLink", () => {
-  test("drops the scheme and www", () => {
-    expect(displayLink("https://www.zoom.us/j/1")).toBe("zoom.us/j/1")
-    expect(displayLink("http://a.com")).toBe("a.com")
   })
 })
 

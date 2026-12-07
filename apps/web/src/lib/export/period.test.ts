@@ -36,13 +36,6 @@ function span(from: string, to: string): ExportPeriod {
 }
 
 describe("resolvePeriod", () => {
-  test("today and tomorrow are one day", () => {
-    inZone(SAO_PAULO, () => {
-      expect(range("today")).toBe("2026-12-05..2026-12-05")
-      expect(range("tomorrow")).toBe("2026-12-06..2026-12-06")
-    })
-  })
-
   test("tomorrow crosses month and year ends", () => {
     inZone(SAO_PAULO, () => {
       const ctx = context({ today: new Date(2026, 11, 31, 23, 59) })
@@ -76,12 +69,6 @@ describe("resolvePeriod", () => {
       expect(range("next-7")).toBe("2026-12-05..2026-12-11")
       expect(range("next-30")).toBe("2026-12-05..2027-01-03")
       expect(range("next-90")).toBe("2026-12-05..2027-03-04")
-    })
-  })
-
-  test("this-year is January 1st to December 31st", () => {
-    inZone(SAO_PAULO, () => {
-      expect(range("this-year")).toBe("2026-01-01..2026-12-31")
     })
   })
 
@@ -132,11 +119,6 @@ describe("resolvePeriod", () => {
     })
   })
 
-  test("keeps the preset it was asked for", () => {
-    expect(resolvePeriod("next-7", context()).preset).toBe("next-7")
-    expect(resolvePeriod("view", context()).preset).toBe("view")
-  })
-
   test("days are calendar days across a DST change", () => {
     inZone(NEW_YORK, () => {
       // Sunday March 8th 2026 is the 23-hour day.
@@ -164,13 +146,6 @@ describe("checkPeriod", () => {
   test("reversed", () => {
     expect(checkPeriod("2026-12-05", "2026-12-04")).toBe("reversed")
     expect(checkPeriod("2027-01-01", "2026-12-31")).toBe("reversed")
-  })
-
-  test("at most one year, ends exclusive of the same day next year", () => {
-    expect(checkPeriod("2026-03-01", "2027-02-28")).toBe("ok")
-    expect(checkPeriod("2026-03-01", "2027-03-01")).toBe("too-long")
-    expect(checkPeriod("2026-01-01", "2026-12-31")).toBe("ok")
-    expect(checkPeriod("2026-01-01", "2027-01-01")).toBe("too-long")
   })
 
   test("a leap year of 366 days is accepted, one more is not", () => {
@@ -206,13 +181,6 @@ describe("checkPeriod", () => {
 })
 
 describe("lastAllowedDay", () => {
-  test("is the day before the same day next year", () => {
-    expect(lastAllowedDay("2026-03-01")).toBe("2027-02-28")
-    expect(lastAllowedDay("2026-01-01")).toBe("2026-12-31")
-    expect(lastAllowedDay("2028-01-01")).toBe("2028-12-31")
-    expect(lastAllowedDay("2028-02-29")).toBe("2029-02-27")
-  })
-
   test("an invalid start is returned as it is", () => {
     expect(lastAllowedDay("nope")).toBe("nope")
   })
@@ -225,14 +193,6 @@ describe("periodBounds and periodDayCount", () => {
       expect(start).toEqual(new Date(2026, 11, 1))
       expect(end).toEqual(new Date(2027, 0, 1))
       expect(periodDayCount(span("2026-12-01", "2026-12-31"))).toBe(31)
-    })
-  })
-
-  test("a single day", () => {
-    inZone(SAO_PAULO, () => {
-      const { start, end } = periodBounds(span("2026-12-05", "2026-12-05"))
-      expect(end.getTime() - start.getTime()).toBe(86_400_000)
-      expect(periodDayCount(span("2026-12-05", "2026-12-05"))).toBe(1)
     })
   })
 

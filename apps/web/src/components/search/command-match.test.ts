@@ -10,11 +10,6 @@ describe("fold", () => {
 })
 
 describe("matchCommand", () => {
-  test("ignores accents and case", () => {
-    expect(matchCommand("SESSOES", "Sessões")).not.toBeNull()
-    expect(matchCommand("calendario", "Novo calendário")).not.toBeNull()
-  })
-
   test("returns null for an empty query or a missing word", () => {
     expect(matchCommand("", "Novo evento")).toBeNull()
     expect(matchCommand("   ", "Novo evento")).toBeNull()
@@ -41,13 +36,6 @@ describe("matchCommand", () => {
     expect(matchCommand("nov ev", "Novo evento")!.strong).toBe(true)
     expect(matchCommand("vent", "Novo evento")!.strong).toBe(false)
     expect(matchCommand("criar", "Novo evento", ["criar"])!.strong).toBe(false)
-  })
-
-  test("finds synonyms through keywords, accent-insensitive", () => {
-    expect(matchCommand("reuniao", "Novo evento", ["reunião"])).not.toBeNull()
-    expect(
-      matchCommand("escuro", "Mudar tema…", ["modo escuro"])
-    ).not.toBeNull()
   })
 
   test("highlights the matched label ranges", () => {

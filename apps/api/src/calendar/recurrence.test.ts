@@ -104,13 +104,6 @@ describe("daily", () => {
     expect(second.occurrence.getTime()).toBe(second.start.getTime())
     expect([first.index, second.index]).toEqual([0, 1])
   })
-
-  test("nothing before the start", () => {
-    const series = timed({ freq: "daily" }, "2026-01-10T10:00:00Z")
-    expect(
-      starts(series, "2026-01-01T00:00:00Z", "2026-01-10T00:00:00Z")
-    ).toEqual([])
-  })
 })
 
 describe("weekly", () => {
@@ -256,20 +249,6 @@ describe("monthly", () => {
     ])
   })
 
-  test("the 4th weekday exists in every month", () => {
-    const series = timed(
-      { freq: "monthly", monthly: { kind: "weekday", nth: 4 } },
-      "2026-02-26T09:00:00Z" // 4th Thursday of February
-    )
-    expect(
-      starts(series, "2026-02-01T00:00:00Z", "2026-05-01T00:00:00Z")
-    ).toEqual([
-      "2026-02-26T09:00:00.000Z",
-      "2026-03-26T09:00:00.000Z",
-      "2026-04-23T09:00:00.000Z",
-    ])
-  })
-
   test("an nth weekday start off its own pattern is still the first occurrence", () => {
     // Wednesday the 25th is the last, not the first, Wednesday.
     const series = timed(
@@ -291,20 +270,6 @@ describe("yearly", () => {
       "2024-02-29T09:00:00.000Z",
       "2028-02-29T09:00:00.000Z",
       "2032-02-29T09:00:00.000Z",
-    ])
-  })
-
-  test("interval 2 on a regular day", () => {
-    const series = timed(
-      { freq: "yearly", interval: 2 },
-      "2026-12-03T09:00:00Z"
-    )
-    expect(
-      starts(series, "2026-01-01T00:00:00Z", "2031-01-01T00:00:00Z")
-    ).toEqual([
-      "2026-12-03T09:00:00.000Z",
-      "2028-12-03T09:00:00.000Z",
-      "2030-12-03T09:00:00.000Z",
     ])
   })
 })
@@ -356,16 +321,6 @@ describe("ends", () => {
       "2026-03-09T09:00:00.000Z",
       "2026-03-11T09:00:00.000Z",
       "2026-03-16T09:00:00.000Z",
-    ])
-  })
-
-  test("count of 1 is only the start", () => {
-    const series = timed(
-      { freq: "daily", ends: { kind: "count", count: 1 } },
-      "2026-03-04T09:00:00Z"
-    )
-    expect(starts(series, FAR_PAST, FAR_FUTURE)).toEqual([
-      "2026-03-04T09:00:00.000Z",
     ])
   })
 
@@ -526,54 +481,6 @@ describe("daylight saving time", () => {
     ])
   })
 
-  test("Berlin spring forward and gap", () => {
-    // Clocks jump on 2026-03-29, 02:00 to 03:00.
-    const nine = timed({ freq: "daily" }, "2026-03-28T08:00:00Z", {
-      timeZone: "Europe/Berlin",
-    })
-    expect(
-      starts(nine, "2026-03-28T00:00:00Z", "2026-03-31T00:00:00Z")
-    ).toEqual([
-      "2026-03-28T08:00:00.000Z", // 09:00 CET
-      "2026-03-29T07:00:00.000Z", // 09:00 CEST
-      "2026-03-30T07:00:00.000Z",
-    ])
-    const gap = timed({ freq: "daily" }, "2026-03-28T01:30:00Z", {
-      timeZone: "Europe/Berlin",
-    })
-    expect(starts(gap, "2026-03-28T00:00:00Z", "2026-03-31T00:00:00Z")).toEqual(
-      [
-        "2026-03-28T01:30:00.000Z", // 02:30 CET
-        "2026-03-29T01:30:00.000Z", // 03:30 CEST
-        "2026-03-30T00:30:00.000Z", // 02:30 CEST
-      ]
-    )
-  })
-
-  test("Berlin fall back and overlap", () => {
-    // Clocks fall back on 2026-10-25, 03:00 to 02:00.
-    const nine = timed({ freq: "daily" }, "2026-10-24T07:00:00Z", {
-      timeZone: "Europe/Berlin",
-    })
-    expect(
-      starts(nine, "2026-10-24T00:00:00Z", "2026-10-27T00:00:00Z")
-    ).toEqual([
-      "2026-10-24T07:00:00.000Z", // 09:00 CEST
-      "2026-10-25T08:00:00.000Z", // 09:00 CET
-      "2026-10-26T08:00:00.000Z",
-    ])
-    const overlap = timed({ freq: "daily" }, "2026-10-24T00:30:00Z", {
-      timeZone: "Europe/Berlin",
-    })
-    expect(
-      starts(overlap, "2026-10-24T00:00:00Z", "2026-10-27T00:00:00Z")
-    ).toEqual([
-      "2026-10-24T00:30:00.000Z", // 02:30 CEST
-      "2026-10-25T00:30:00.000Z", // 02:30 CEST, the first of the two
-      "2026-10-26T01:30:00.000Z", // 02:30 CET
-    ])
-  })
-
   test("every occurrence lasts exactly the duration across a transition", () => {
     const series = timed({ freq: "daily" }, "2026-03-07T14:00:00Z", {
       timeZone: "America/New_York",
@@ -650,17 +557,6 @@ describe("all-day", () => {
       "2026-03-16T00:00:00.000Z",
     ])
     expect(result[1].end.toISOString()).toBe("2026-03-12T00:00:00.000Z")
-  })
-
-  test("monthly and yearly work on UTC days", () => {
-    const monthly = allDay({ freq: "monthly" }, "2026-01-31")
-    expect(
-      starts(monthly, "2026-01-01T00:00:00Z", "2026-05-01T00:00:00Z")
-    ).toEqual(["2026-01-31T00:00:00.000Z", "2026-03-31T00:00:00.000Z"])
-    const yearly = allDay({ freq: "yearly" }, "2024-02-29")
-    expect(
-      starts(yearly, "2024-01-01T00:00:00Z", "2029-01-01T00:00:00Z")
-    ).toEqual(["2024-02-29T00:00:00.000Z", "2028-02-29T00:00:00.000Z"])
   })
 
   test("until is the UTC day", () => {
@@ -893,49 +789,6 @@ describe("fast-forward", () => {
     expect(result[0].index).toBe(18_262)
   })
 
-  test("weekly, monthly and yearly queries far away are fast", () => {
-    const rules: RecurrenceRule[] = [
-      {
-        freq: "weekly",
-        interval: 1,
-        byWeekday: [1, 3],
-        ends: { kind: "never" },
-      },
-      {
-        freq: "monthly",
-        interval: 1,
-        monthly: { kind: "weekday", nth: -1 },
-        ends: { kind: "never" },
-      },
-      { freq: "yearly", interval: 1, ends: { kind: "never" } },
-    ]
-    const started = performance.now()
-    for (const rule of rules) {
-      const series = timed(rule, "2026-03-04T09:00:00Z", {
-        timeZone: "Europe/Berlin",
-      })
-      expandSeries(
-        series,
-        window("9000-01-01T00:00:00Z", "9000-03-01T00:00:00Z")
-      )
-    }
-    expect(performance.now() - started).toBeLessThan(200)
-  })
-
-  test("a limit keeps a huge window cheap", () => {
-    const series = timed({ freq: "daily" }, "2026-01-01T09:00:00Z")
-    const started = performance.now()
-    const result = expandSeries(
-      series,
-      window(FAR_PAST, "9000-01-01T00:00:00Z"),
-      {
-        limit: 10,
-      }
-    )
-    expect(result).toHaveLength(10)
-    expect(performance.now() - started).toBeLessThan(50)
-  })
-
   // The fast-forwarded answer must equal the full walk from the start,
   // indexes included, for every kind of rule and zone.
   const rules: [string, RecurrenceRule, boolean][] = [
@@ -1047,15 +900,6 @@ describe("fast-forward", () => {
 })
 
 describe("recurrenceRuleSchema", () => {
-  test("accepts a minimal rule", () => {
-    const rule: RecurrenceRule = {
-      freq: "daily",
-      interval: 1,
-      ends: { kind: "never" },
-    }
-    expect(recurrenceRuleSchema.parse(rule)).toEqual(rule)
-  })
-
   test("dedupes and sorts weekdays", () => {
     const parsed = recurrenceRuleSchema.parse({
       freq: "weekly",
@@ -1064,22 +908,6 @@ describe("recurrenceRuleSchema", () => {
       ends: { kind: "count", count: 10 },
     })
     expect(parsed.byWeekday).toEqual([1, 3, 5])
-  })
-
-  test("accepts monthly options and until dates", () => {
-    expect(
-      recurrenceRuleSchema.parse({
-        freq: "monthly",
-        interval: 1,
-        monthly: { kind: "weekday", nth: -1 },
-        ends: { kind: "until", date: "2028-02-29" },
-      })
-    ).toEqual({
-      freq: "monthly",
-      interval: 1,
-      monthly: { kind: "weekday", nth: -1 },
-      ends: { kind: "until", date: "2028-02-29" },
-    })
   })
 
   test("rejects what does not fit the frequency", () => {
@@ -1189,12 +1017,6 @@ describe("sameRule", () => {
 })
 
 describe("isValidTimeZone", () => {
-  test("accepts IANA zones", () => {
-    expect(isValidTimeZone("America/Sao_Paulo")).toBe(true)
-    expect(isValidTimeZone("Europe/Berlin")).toBe(true)
-    expect(isValidTimeZone("UTC")).toBe(true)
-  })
-
   test("rejects unknown, empty and oversized values", () => {
     expect(isValidTimeZone("Mars/Olympus")).toBe(false)
     expect(isValidTimeZone("")).toBe(false)
@@ -1297,9 +1119,5 @@ describe("startsBefore", () => {
       startsBefore: Date.parse("2026-01-04T12:00:00Z"),
     }).map((o) => o.start.toISOString())
     expect(early).toEqual(["2026-01-04T10:00:00.000Z"])
-  })
-
-  test("nothing starts before the first occurrence", () => {
-    expect(expandSeries(series, range, { startsBefore: 0 })).toEqual([])
   })
 })

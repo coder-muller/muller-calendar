@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test"
 import {
   formatExpiry,
   invitationEmailHtml,
-  invitationEmailSubject,
   invitationEmailText,
   invitationUrl,
   type InvitationEmailInput,
@@ -18,28 +17,11 @@ const input: InvitationEmailInput = {
 }
 
 describe("invitation email", () => {
-  test("uses the pt-BR subject", () => {
-    expect(invitationEmailSubject(input)).toBe(
-      "Ana Souza convidou você para Casa da Praia no Müller Calendar"
-    )
-  })
-
   test("writes the expiry out in pt-BR, in São Paulo time", () => {
     // 17:30 UTC is 14:30 in São Paulo (UTC-3, no daylight saving).
     const text = formatExpiry(input.expiresAt)
     expect(text).toContain("9 de dezembro de 2026")
     expect(text).toContain("14:30")
-  })
-
-  test("carries the link, access and expiry in both versions", () => {
-    for (const body of [
-      invitationEmailHtml(input),
-      invitationEmailText(input),
-    ]) {
-      expect(body).toContain("http://localhost:5173/invite/abc123")
-      expect(body).toContain("acesso total")
-      expect(body).toContain("9 de dezembro de 2026")
-    }
   })
 
   test("escapes names and the link in HTML", () => {

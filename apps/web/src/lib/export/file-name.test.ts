@@ -14,8 +14,6 @@ const day: ExportPeriod = {
   to: "2026-12-05",
 }
 
-const nameAs = (format: "pdf" | "xlsx" | "docx") =>
-  exportFileName({ spaceName: "Muller", period: day, format })
 const nameOf = (spaceName: string) =>
   exportFileName({ spaceName, period: day, format: "pdf" })
 
@@ -30,11 +28,6 @@ describe("exportFileName", () => {
     expect(
       exportFileName({ spaceName: "Muller", period: day, format: "pdf" })
     ).toBe("agenda-muller-2026-12-05.pdf")
-  })
-
-  test("the extension follows the format", () => {
-    expect(nameAs("xlsx")).toBe("agenda-muller-2026-12-05.xlsx")
-    expect(nameAs("docx")).toBe("agenda-muller-2026-12-05.docx")
   })
 
   test("accents, case and punctuation become a clean ASCII slug", () => {

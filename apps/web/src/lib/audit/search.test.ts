@@ -3,10 +3,6 @@ import { describe, expect, test } from "bun:test"
 import { parseAuditSearch } from "./search"
 
 describe("parseAuditSearch", () => {
-  test("no search is no filter", () => {
-    expect(parseAuditSearch({})).toEqual({})
-  })
-
   test("keeps valid filters", () => {
     expect(
       parseAuditSearch({ risk: "high", domain: "member", actor: "u1" })

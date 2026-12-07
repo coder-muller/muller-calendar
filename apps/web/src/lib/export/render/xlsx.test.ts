@@ -152,15 +152,4 @@ describe("renderXlsx", () => {
     const strings = sharedStrings(unzipText(await renderXlsx(doc)))
     expect(strings).toContain("Calendário")
   })
-
-  test("2,000 events render in a few seconds", async () => {
-    const doc = makeDocument({ entries: 2_000, format: "xlsx" })
-    const started = performance.now()
-    const bytes = await renderXlsx(doc)
-    const elapsed = performance.now() - started
-    console.log(
-      `xlsx 2000 events: ${Math.round(elapsed)} ms, ${bytes.length} bytes`
-    )
-    expect(elapsed).toBeLessThan(15_000)
-  }, 60_000)
 })

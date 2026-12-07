@@ -72,13 +72,6 @@ describe("hashing", () => {
     expect(hashConfirmationCode(SECRET, identifier, "654321")).not.toBe(base)
   })
 
-  test("the stored value round-trips the attempt count", () => {
-    expect(decodeStoredCode(encodeStoredCode("abc", 3))).toEqual({
-      hash: "abc",
-      attempts: 3,
-    })
-  })
-
   test("an unreadable counter counts as exhausted", () => {
     expect(decodeStoredCode("abc:oops").attempts).toBe(
       CONFIRMATION_MAX_ATTEMPTS

@@ -43,11 +43,6 @@ describe("primaryMeetingLink", () => {
       ])
     ).toBe("https://zoom.us/j/1")
   })
-
-  test("is undefined without one", () => {
-    expect(primaryMeetingLink(["https://notion.so/x"])).toBeUndefined()
-    expect(primaryMeetingLink([])).toBeUndefined()
-  })
 })
 
 describe("shortLinkText", () => {

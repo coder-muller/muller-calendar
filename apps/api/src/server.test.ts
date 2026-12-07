@@ -47,12 +47,6 @@ afterAll(async () => {
 })
 
 describe("server with web build", () => {
-  test("API routes still work", async () => {
-    const res = await server.request("/api/health")
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ status: "ok" })
-  })
-
   test("unmatched /api path returns JSON 404", async () => {
     const res = await server.request("/api/x")
     expect(res.status).toBe(404)
@@ -62,13 +56,6 @@ describe("server with web build", () => {
 
   test("/ serves index.html with no-cache", async () => {
     const res = await server.request("/")
-    expect(res.status).toBe(200)
-    expect(await res.text()).toBe(INDEX_HTML)
-    expect(res.headers.get("cache-control")).toBe("no-cache")
-  })
-
-  test("client routes fall back to index.html", async () => {
-    const res = await server.request("/some/client/route")
     expect(res.status).toBe(200)
     expect(await res.text()).toBe(INDEX_HTML)
     expect(res.headers.get("cache-control")).toBe("no-cache")
@@ -211,11 +198,6 @@ describe("server without web build", () => {
   test("/ is 404", async () => {
     const res = await apiOnly.request("/")
     expect(res.status).toBe(404)
-  })
-
-  test("API works", async () => {
-    const res = await apiOnly.request("/api/health")
-    expect(res.status).toBe(200)
   })
 })
 

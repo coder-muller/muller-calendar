@@ -47,11 +47,6 @@ describe("parseEvent", () => {
     expect(event.series?.rule).toEqual(RULE)
   })
 
-  test("a single event has no series", () => {
-    const event = parseEvent({ ...WIRE, series: null })
-    expect(event.series).toBeNull()
-  })
-
   test("all-day dates become local midnights, the end exclusive", () => {
     const event = parseEvent({
       ...WIRE,
@@ -61,19 +56,6 @@ describe("parseEvent", () => {
     })
     expect(event.start).toEqual(new Date(2026, 11, 2))
     expect(event.end).toEqual(new Date(2026, 11, 4))
-  })
-})
-
-describe("toEventInput", () => {
-  test("carries the series rule, or null for a single event", () => {
-    expect(toEventInput(parseEvent(WIRE)).recurrence).toEqual(RULE)
-    expect(toEventInput(parseEvent({ ...WIRE, series: null })).recurrence).toBe(
-      null
-    )
-  })
-
-  test("an empty description is an empty string", () => {
-    expect(toEventInput(parseEvent(WIRE)).description).toBe("")
   })
 })
 

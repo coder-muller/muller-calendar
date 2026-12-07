@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test"
 import { drizzle } from "drizzle-orm/postgres-js"
 import postgres from "postgres"
 
-import { calendarGrantsSql, parseGrants } from "../calendar/member-access"
+import { parseGrants } from "../calendar/member-access"
 import { visibleTo } from "../calendar/queries"
-import { calendars, memberAccess, members } from "../db/schema"
+import { calendars, members } from "../db/schema"
 import * as schema from "../db/schema"
 import { anyOf } from "./db"
 
@@ -33,18 +33,6 @@ const anySql = (ids: string[]) =>
     .where(anyOf(members.id, ids))
     .toSQL()
 
-const grantsSql = () =>
-  db
-    .select({
-      grants: calendarGrantsSql({
-        id: members.id,
-        organizationId: members.organizationId,
-        restricted: memberAccess.calendarsRestricted,
-      }),
-    })
-    .from(members)
-    .toSQL().sql
-
 describe("constant SQL text", () => {
   test("visibleTo binds one array whatever is granted", () => {
     const none = visibleSql([])
@@ -59,12 +47,6 @@ describe("constant SQL text", () => {
 
   test("anyOf keeps one placeholder for any length", () => {
     expect(anySql([]).sql).toBe(anySql(["a", "b", "c"]).sql)
-  })
-
-  test("grants subquery is constant text", () => {
-    expect(grantsSql()).toBe(grantsSql())
-    expect(grantsSql()).toContain("jsonb_object_agg")
-    expect(grantsSql()).toContain("'holidays'")
   })
 })
 

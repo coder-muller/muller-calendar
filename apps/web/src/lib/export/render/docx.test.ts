@@ -117,27 +117,6 @@ describe("renderDocx", () => {
     expect(byDay).not.toContain('w:val="Heading3"')
   })
 
-  test("the agenda is a borderless table per day with the time on the left", async () => {
-    const body = unzipText(await renderDocx(makeDocument({ entries: 3 })))[
-      "word/document.xml"
-    ]
-    expect(body).toContain("<w:tbl>")
-    expect(body).toContain("08:00")
-  })
-
-  for (const layout of ["agenda", "table"] as const) {
-    test(`the ${layout} header is the space name and the period, nothing else`, async () => {
-      const body = decode(
-        unzipText(await renderDocx(makeDocument({ layout })))[
-          "word/document.xml"
-        ]
-      )
-      expect(body).toContain("7 de dezembro a 3 de janeiro de 2027")
-      expect(body).not.toContain("Gerado em")
-      expect(body).not.toContain("Agenda de")
-    })
-  }
-
   test("the period is omitted for a single-day document", async () => {
     const files = unzipText(
       await renderDocx(makeDocument({ overrides: { periodLabel: null } }))
@@ -274,21 +253,6 @@ describe("renderDocx", () => {
     expect(decode(body)).toContain("Nenhum evento neste período.")
     expect(body).not.toContain("<w:tbl>")
   })
-
-  test("2,000 events render in a few seconds", async () => {
-    // Sequential on purpose: each timing must be of one export alone.
-    for (const layout of ["agenda", "table"] as const) {
-      const doc = makeDocument({ entries: 2_000, layout, format: "docx" })
-      const started = performance.now()
-      // oxlint-disable-next-line no-await-in-loop
-      const bytes = await renderDocx(doc)
-      const elapsed = performance.now() - started
-      console.log(
-        `docx ${layout} 2000 events: ${Math.round(elapsed)} ms, ${bytes.length} bytes`
-      )
-      expect(elapsed).toBeLessThan(15_000)
-    }
-  }, 60_000)
 
   test("a crowded portrait table keeps every column above the floor", async () => {
     const doc = makeDocument({

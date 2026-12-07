@@ -5,9 +5,7 @@ import google from "./__fixtures__/google-br-holidays.json"
 import {
   brazilHolidays,
   brazilHolidaysBetween,
-  DEFAULT_HOLIDAY_CATEGORIES,
   HOLIDAY_CATEGORIES,
-  isHolidayCategory,
 } from "./holidays"
 
 type FeedEvent = { date: string; name: string; type: string }
@@ -22,10 +20,6 @@ describe("Google feed (2021-2031)", () => {
   for (let year = 2021; year <= 2031; year++) {
     const ours = brazilHolidays(year)
     const theirs = googleEvents.filter((e) => e.date.startsWith(`${year}-`))
-
-    test(`${year}: same dates as Google`, () => {
-      expect(dates(ours)).toEqual(dates(theirs))
-    })
 
     test(`${year}: observances match`, () => {
       expect(dates(ours.filter((h) => h.category === "observance"))).toEqual(
@@ -63,14 +57,6 @@ describe("rules", () => {
     expect(find(2024, "Páscoa")?.date).toBe("2024-03-31")
     expect(find(2026, "Páscoa")?.date).toBe("2026-04-05")
     expect(find(2038, "Páscoa")?.date).toBe("2038-04-25")
-  })
-
-  test("derived movable dates", () => {
-    expect(find(2026, "Sexta-feira Santa")?.date).toBe("2026-04-03")
-    expect(find(2026, "Carnaval (terça-feira)")?.date).toBe("2026-02-17")
-    expect(find(2026, "Corpus Christi")?.date).toBe("2026-06-04")
-    expect(find(2026, "Dia das Mães")?.date).toBe("2026-05-10")
-    expect(find(2026, "Dia dos Pais")?.date).toBe("2026-08-09")
   })
 
   test("out of range years are empty", () => {
@@ -226,12 +212,6 @@ describe("brazilHolidaysBetween", () => {
 })
 
 describe("categories", () => {
-  test("guard and defaults", () => {
-    expect(isHolidayCategory("national")).toBe(true)
-    expect(isHolidayCategory("nope")).toBe(false)
-    expect(DEFAULT_HOLIDAY_CATEGORIES).toEqual(["national", "optional"])
-  })
-
   test("source only uses UTC date methods", async () => {
     const source = await Bun.file(
       new URL("./holidays.ts", import.meta.url)

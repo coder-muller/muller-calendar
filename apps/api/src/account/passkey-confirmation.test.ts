@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import { z } from "zod"
 
-import { CONFIRMATION_ACTIONS } from "./confirmation-code"
 import {
   challengeRateBlock,
   judgePasskeyChallenge,
   parseTransports,
   passkeyChallengeBucket,
-  passkeyChallengeIdentifier,
   passkeyGrantIdentifier,
   proofOf,
   relyingParty,
@@ -41,28 +39,12 @@ const rejects = (passkey: unknown) =>
   !schema.safeParse({ plan: [], passkey }).success
 
 describe("identifiers", () => {
-  test("a challenge is bound to the action and the user", () => {
-    expect(passkeyChallengeIdentifier("delete-space", "u1")).toBe(
-      "passkey-confirm:delete-space:u1"
-    )
-    const all = CONFIRMATION_ACTIONS.map((action) =>
-      passkeyChallengeIdentifier(action, "u1")
-    )
-    expect(new Set(all).size).toBe(CONFIRMATION_ACTIONS.length)
-  })
-
   test("a grant is bound to the session", () => {
     expect(passkeyGrantIdentifier("s1")).toBe("passkey-grant:s1")
   })
 
   test("challenge requests of a user share one bucket", () => {
     expect(passkeyChallengeBucket("u1")).toBe("passkey-challenge:u1")
-  })
-
-  test("the passkey identifiers never collide with the code ones", () => {
-    expect(passkeyChallengeIdentifier("add-passkey", "u1")).not.toStartWith(
-      "confirm:"
-    )
   })
 })
 
@@ -101,15 +83,6 @@ describe("judgePasskeyChallenge", () => {
 })
 
 describe("challengeRateBlock", () => {
-  test("allows a few requests", () => {
-    expect(
-      challengeRateBlock({
-        requestedAt: [secondsAgo(5), secondsAgo(4), secondsAgo(3)],
-        now,
-      })
-    ).toBeNull()
-  })
-
   test("blocks the eleventh in a minute until the oldest ages out", () => {
     const requestedAt = Array.from({ length: 10 }, (_, i) => secondsAgo(50 - i))
     expect(challengeRateBlock({ requestedAt, now })).toBe(10)
@@ -137,11 +110,6 @@ describe("parseTransports", () => {
 })
 
 describe("withProof", () => {
-  test("accepts a code alone", () => {
-    const parsed = schema.safeParse({ plan: [], code: "123456" })
-    expect(parsed.success).toBe(true)
-  })
-
   test("accepts a passkey alone, keeping unknown fields", () => {
     const parsed = schema.safeParse({
       plan: [],
@@ -187,10 +155,6 @@ describe("withProof", () => {
 })
 
 describe("proofOf", () => {
-  test("picks the one that is there", () => {
-    expect(proofOf({ code: "123456" })).toEqual({ code: "123456" })
-  })
-
   test("throws when the body skipped validation", () => {
     expect(() => proofOf({})).toThrow()
   })

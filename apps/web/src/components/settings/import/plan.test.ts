@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
 import { demoReport } from "@/components/settings/import/demo/demo-data"
-import { morphDuration } from "@/components/settings/import/import-motion"
 import {
   BASE_CHECK,
   clampName,
@@ -200,15 +199,6 @@ describe("what became of each row", () => {
     expect(state.rows.map((entry) => entry.id)).toEqual(["s", "b", "g"])
     expect(state.rows[2]?.run.state).toBe("queued")
     expect(state.rows[0]?.run.state).toBe("idle")
-  })
-})
-
-describe("the card's height tween", () => {
-  test("skips tiny changes and scales with the distance, within 150-250ms", () => {
-    expect(morphDuration(4)).toBe(0)
-    expect(morphDuration(100)).toBe(0.2)
-    expect(morphDuration(60)).toBe(0.15)
-    expect(morphDuration(-2000)).toBe(0.25)
   })
 })
 

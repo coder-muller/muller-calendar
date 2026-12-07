@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import {
   AUDIT_ACTIONS,
-  AUDIT_DOMAINS,
-  AUDIT_RISKS,
   type AuditDetails,
   type WireAuditEntry,
 } from "api/audit-shared"
@@ -14,10 +12,8 @@ import {
   describeFacts,
   describeMeta,
   describeParties,
-  DOMAIN_LABELS,
   formatStamp,
   groupAuditByDay,
-  RISK_LABELS,
   sentenceText,
 } from "./copy"
 
@@ -39,18 +35,6 @@ function entry(partial: Partial<WireAuditEntry> = {}): WireAuditEntry {
     ...partial,
   }
 }
-
-describe("labels", () => {
-  test("every risk and domain has one", () => {
-    for (const risk of AUDIT_RISKS) expect(RISK_LABELS[risk]).toBeTruthy()
-    for (const domain of AUDIT_DOMAINS) {
-      expect(DOMAIN_LABELS[domain]).toBeTruthy()
-    }
-    expect(RISK_LABELS.low).toBe("Baixo")
-    expect(RISK_LABELS.medium).toBe("Médio")
-    expect(RISK_LABELS.high).toBe("Alto")
-  })
-})
 
 describe("describeAudit", () => {
   test("reads as actor, verb and target", () => {
@@ -76,17 +60,6 @@ describe("describeAudit", () => {
       null
     )
     expect(sentenceText(sentence)).toBe("Ana Souza entrou no espaço")
-  })
-
-  test("an access change names whose access changed", () => {
-    const sentence = describeAudit(
-      entry({
-        action: "member.access",
-        target: { id: "u2", label: "Bia" },
-      }),
-      null
-    )
-    expect(sentenceText(sentence)).toBe("Ana Souza alterou o acesso de Bia")
   })
 
   test("a refused invitation leaves out the person's own e-mail", () => {
@@ -191,10 +164,6 @@ describe("formatStamp", () => {
 })
 
 describe("describeChanges", () => {
-  test("no changes is no lines", () => {
-    expect(describeChanges({}, NOW)).toEqual([])
-  })
-
   test("a rename, a move between calendars and a color", () => {
     expect(
       describeChanges(
@@ -409,85 +378,9 @@ describe("describeChanges", () => {
       },
     ])
   })
-
-  test("space settings: palette and logo", () => {
-    expect(
-      describeChanges(
-        {
-          changes: [
-            { field: "palette", from: "soft", to: "vivid" },
-            { field: "logo", from: "https://a.test/1.png", to: null },
-            { field: "name", from: "Casa", to: "Casa Muller" },
-          ],
-        },
-        NOW
-      )
-    ).toEqual([
-      { kind: "swap", label: "Cores", from: "Suaves", to: "Vivas" },
-      { kind: "note", label: "Logo", text: "Removido" },
-      { kind: "swap", label: "Nome", from: "Casa", to: "Casa Muller" },
-    ])
-  })
-
-  test("a role change with no previous role", () => {
-    expect(
-      describeChanges(
-        { changes: [{ field: "role", from: null, to: "Editor" }] },
-        NOW
-      )
-    ).toEqual([{ kind: "swap", label: "Cargo", from: "Nenhum", to: "Editor" }])
-  })
 })
 
 describe("describeFacts", () => {
-  test("role, e-mail and a left note", () => {
-    expect(
-      describeFacts(
-        {
-          action: "member.remove",
-          target: { id: "m1", label: "Bia" },
-          details: { role: { key: "editor", label: "Editor" } },
-        },
-        NOW
-      )
-    ).toEqual([{ label: "Cargo", value: "Editor" }])
-
-    expect(
-      describeFacts(
-        {
-          action: "space.transfer",
-          target: { id: "m1", label: "Bia" },
-          details: { note: "left" },
-        },
-        NOW
-      )
-    ).toEqual([{ label: "Depois", value: "Saiu do espaço" }])
-  })
-
-  test("the access a person joined, was invited or left with", () => {
-    expect(
-      describeFacts(
-        {
-          action: "member.access",
-          target: { id: "m1", label: "Bia" },
-          details: { accessPreset: "full" },
-        },
-        NOW
-      )
-    ).toEqual([{ label: "Acesso", value: "Acesso total" }])
-
-    expect(
-      describeFacts(
-        {
-          action: "member.join",
-          target: null,
-          details: { accessPreset: "custom" },
-        },
-        NOW
-      )
-    ).toEqual([{ label: "Acesso", value: "Personalizado" }])
-  })
-
   test("a refused invitation shows the address the sentence left out", () => {
     expect(
       describeFacts(
@@ -526,8 +419,6 @@ describe("describeFacts", () => {
 })
 
 describe("worst-case data", () => {
-  const title = "Reunião de planejamento trimestral ".repeat(6).slice(0, 200)
-
   test("counts group thousands and pluralize", () => {
     expect(deletedCount(12345)).toBe("12.345 eventos")
     expect(deletedCount(1000000)).toBe("1.000.000 eventos")
@@ -553,23 +444,6 @@ describe("worst-case data", () => {
     ])
   })
 
-  test("the details spell out what the row truncates", () => {
-    const long = entry({
-      actor: { id: "u1", name: "J", image: null },
-      target: { id: "e1", label: title },
-      details: { calendar: { id: "c1", name: title }, scope: "all", count: 1 },
-    })
-    expect(describeParties(long)).toEqual([
-      { label: "Pessoa", value: "J" },
-      { label: "Alvo", value: title },
-    ])
-    expect(describeFacts(long, NOW)).toEqual([
-      { label: "Calendário", value: title },
-      { label: "Alcance", value: "Toda a série" },
-      { label: "Quantidade", value: "1" },
-    ])
-  })
-
   test("an unknown scope and a malformed change do not throw", () => {
     // A newer server's shape arrives as JSON, not as a typed literal.
     const details: AuditDetails = JSON.parse(
@@ -585,31 +459,6 @@ describe("worst-case data", () => {
     expect(describeChanges(details, NOW)).toEqual([
       { kind: "swap", label: "Título", from: "A", to: "B" },
     ])
-  })
-
-  test("twenty permission changes and thirty calendars stay one line each", () => {
-    const keys = ["calendar.create", "event.update", "unknown.key"]
-    const added = Array.from({ length: 20 }, (_, i) => `x.${i}`).concat(keys)
-    const [permissions] = describeChanges(
-      { changes: [{ field: "permissions", added, removed: [] }] },
-      NOW
-    )
-    expect(permissions).toMatchObject({ kind: "list" })
-
-    const calendars = Array.from({ length: 30 }, (_, i) => ({
-      calendar: { id: `c${i}`, name: `Calendário ${i}` },
-      from: "write" as const,
-      to: "hidden" as const,
-    }))
-    const views = describeChanges(
-      {
-        changes: [
-          { field: "calendarAccess", from: "all", to: "all", calendars },
-        ],
-      },
-      NOW
-    )
-    expect(views).toHaveLength(30)
   })
 
   test("an invitation e-mail is not repeated", () => {

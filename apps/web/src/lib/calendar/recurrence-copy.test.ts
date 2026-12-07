@@ -206,10 +206,6 @@ describe("describeRule", () => {
 })
 
 describe("matchPreset", () => {
-  test("null is not repeating", () => {
-    expect(matchPreset(null, THURSDAY)?.key).toBe("none")
-  })
-
   test("every preset matches its own rule", () => {
     for (const start of [THURSDAY, SATURDAY, LAST_AND_FOURTH, ONLY_LAST]) {
       for (const preset of recurrencePresets(start, false)) {

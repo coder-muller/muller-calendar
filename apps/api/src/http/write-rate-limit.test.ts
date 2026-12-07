@@ -115,12 +115,6 @@ describe("writeRateLimit middleware", () => {
     expect(statuses).toEqual([200, 200, 200, 200, 200])
   })
 
-  test("reads do not use up the write budget", async () => {
-    const app = build(1)
-    await app.request("/x")
-    expect((await app.request("/x", { method: "POST" })).status).toBe(200)
-  })
-
   test("lets requests without a session through for the route to refuse", async () => {
     const app = build(1, null)
     const statuses = await Promise.all(

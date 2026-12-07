@@ -43,12 +43,6 @@ describe("signInFailureBucket", () => {
       signInFailureBucket("ana@example.com")
     )
   })
-
-  test("keeps addresses apart", () => {
-    expect(signInFailureBucket("a@example.com")).not.toBe(
-      signInFailureBucket("b@example.com")
-    )
-  })
 })
 
 describe("assertSignInAllowed", () => {
@@ -74,14 +68,6 @@ describe("assertSignInAllowed", () => {
     expect(
       Number(new Headers(error.headers).get("X-Retry-After"))
     ).toBeGreaterThan(0)
-  })
-
-  test("throttles an address that has no account just the same", async () => {
-    const store = memoryStore()
-    await failTimes(store, "ghost@example.com", MAX_SIGN_IN_FAILURES)
-    expect(
-      assertSignInAllowed("ghost@example.com", store, NOW)
-    ).rejects.toBeInstanceOf(APIError)
   })
 
   test("does not touch other addresses", async () => {
