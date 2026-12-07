@@ -29,6 +29,7 @@ import { useCurrentSpace } from "@/lib/spaces/queries"
 import { useInviteMembers } from "@/lib/spaces/member-mutations"
 import { inviteSchema, isValidEmail } from "@/lib/spaces/schemas"
 import type { InviteResult } from "@/lib/spaces/types"
+import type { AccessPresetKey } from "api/spaces-shared"
 
 function CreatedSpace() {
   const { data } = useCurrentSpace()
@@ -58,15 +59,18 @@ function CreatedSpace() {
  */
 export function InviteStep({
   initialEmails,
+  initialPreset = "basic",
   onSent,
   onSkip,
   onBack,
 }: {
   initialEmails: string[]
-  onSent: (results: InviteResult[]) => void
+  /** The access picked before going back or retrying. */
+  initialPreset?: AccessPresetKey
+  onSent: (results: InviteResult[], preset: AccessPresetKey) => void
   onSkip: () => void
   /** Gets the e-mails typed so far, so coming back can bring them along. */
-  onBack?: ((emails: string[]) => void) | undefined
+  onBack?: ((emails: string[], preset: AccessPresetKey) => void) | undefined
 }) {
   const invite = useInviteMembers()
   const form = useForm<
@@ -75,7 +79,7 @@ export function InviteStep({
     z.output<typeof inviteSchema>
   >({
     resolver: zodResolver(inviteSchema),
-    defaultValues: { emails: initialEmails, preset: "basic" },
+    defaultValues: { emails: initialEmails, preset: initialPreset },
   })
   const { errors, isSubmitting } = form.formState
   // Only valid addresses become invitations, so only they are counted.
@@ -86,7 +90,7 @@ export function InviteStep({
   async function onSubmit(values: z.output<typeof inviteSchema>) {
     try {
       const results = await invite.mutateAsync(values)
-      onSent(results)
+      onSent(results, values.preset)
     } catch (error) {
       form.setError("root", {
         message: apiErrorMessage(
@@ -185,7 +189,9 @@ export function InviteStep({
             {onBack ? (
               <AuthTextButton
                 disabled={isSubmitting}
-                onClick={() => onBack(form.getValues("emails"))}
+                onClick={() =>
+                  onBack(form.getValues("emails"), form.getValues("preset"))
+                }
               >
                 Voltar
               </AuthTextButton>
