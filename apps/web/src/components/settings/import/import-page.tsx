@@ -6,6 +6,7 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { ImportCardView } from "@/components/settings/import/import-card"
 import { useImportFlow } from "@/components/settings/import/use-import-flow"
 import type { Calendar } from "@/lib/calendar/types"
+import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { useCalendars } from "@/lib/calendar/queries"
 import { can, useCurrentSpace } from "@/lib/spaces/queries"
@@ -35,7 +36,7 @@ export function ImportPage() {
   const space = useCurrentSpace().data
 
   return (
-    <div className="flex flex-col gap-8">
+    <PageContainer>
       <PageHeader
         title="Importar"
         description="Traga seus calendários do Google Agenda. Importar o mesmo arquivo de novo não duplica eventos."
@@ -62,6 +63,6 @@ export function ImportPage() {
         // The height of the empty card (dropzone and how-to), per layout.
         <Skeleton className="h-[33.75rem] w-full rounded-xl sm:h-[27.25rem]" />
       )}
-    </div>
+    </PageContainer>
   )
 }
