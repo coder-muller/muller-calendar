@@ -70,15 +70,20 @@ function scanDist(root: string) {
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) {
-        walk(path)
+      try {
+        if (entry.isDirectory()) {
+          walk(path)
+          continue
+        }
+        // Symlinks count when they point at a regular file, as stat did.
+        const info =
+          entry.isFile() || entry.isSymbolicLink() ? statSync(path) : null
+        if (!info?.isFile()) continue
+        files.set(path, { size: info.size, mtimeMs: info.mtimeMs })
+      } catch {
+        // A dangling symlink or an unreadable entry: skip it, keep walking.
         continue
       }
-      // Symlinks count when they point at a regular file, as stat did.
-      const info =
-        entry.isFile() || entry.isSymbolicLink() ? statSync(path) : null
-      if (!info?.isFile()) continue
-      files.set(path, { size: info.size, mtimeMs: info.mtimeMs })
       for (const encoding of ["br", "gzip"] as const) {
         const suffix = SUFFIX[encoding]
         if (!path.endsWith(suffix)) continue

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -525,5 +525,31 @@ describe("static conditional requests", () => {
     const res = await fetchStatic("/assets/app-abc123.js")
     expect(res.headers.get("etag")).toBeNull()
     expect(res.headers.get("last-modified")).toBeNull()
+  })
+})
+
+describe("server with a dangling symlink in the build", () => {
+  test("skips the broken entry and still serves the rest", async () => {
+    const root = await mkdtemp(join(tmpdir(), "web-dangling-"))
+    try {
+      const dist = join(root, "dist")
+      await mkdir(join(dist, "assets"), { recursive: true })
+      // Broken links before and after the real files, at both levels.
+      await symlink(join(root, "missing"), join(dist, "0-broken.txt"))
+      await symlink(join(root, "missing"), join(dist, "z-broken.txt"))
+      await symlink(join(root, "missing"), join(dist, "assets", "0-broken.js"))
+      await writeFile(join(dist, "index.html"), BIG_HTML)
+      await writeFile(join(dist, "assets", "app-abc123.js"), "console.log(1)")
+      const dangling = createServer({ webDist: dist })
+
+      const index = await dangling.request("/")
+      expect(index.status).toBe(200)
+      expect(await index.text()).toBe(BIG_HTML)
+      const asset = await dangling.request("/assets/app-abc123.js")
+      expect(asset.status).toBe(200)
+      expect(await asset.text()).toBe("console.log(1)")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })
