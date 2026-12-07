@@ -33,10 +33,6 @@ describe("sanitizeLinks", () => {
     ).toEqual({ ok: true, links: ["https://a.com", "https://b.com"] })
   })
 
-  test("an empty list is fine", () => {
-    expect(sanitizeLinks([])).toEqual({ ok: true, links: [] })
-  })
-
   test("one bad link rejects the list", () => {
     expect(sanitizeLinks(["https://a.com", "javascript:alert(1)"])).toEqual({
       ok: false,

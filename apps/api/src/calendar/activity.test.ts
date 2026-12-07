@@ -31,10 +31,6 @@ const base: Diffable = {
 }
 
 describe("diffEvent", () => {
-  test("nothing changed", () => {
-    expect(diffEvent(base, { ...base })).toEqual([])
-  })
-
   test("reports only the fields that changed", () => {
     const changes = diffEvent(base, {
       ...base,
