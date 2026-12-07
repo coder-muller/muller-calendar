@@ -147,7 +147,7 @@ export const termsOfUse: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Você pode excluir sua conta a qualquer momento em Configurações › Conta. Veja o que acontece com seus dados na [Política de Privacidade](/privacy#exclusao).",
+          text: "Você pode excluir sua conta a qualquer momento em Configurações › Conta, depois de transferir ou excluir os espaços de que é dono. Veja o que acontece com seus dados na [Política de Privacidade](/privacy#exclusao).",
         },
         {
           type: "p",

@@ -52,7 +52,7 @@ export const privacyPolicy: LegalDocument = {
             ],
             [
               "Acesso e segurança",
-              "Sessões (endereço IP, navegador e sistema), passkeys (chave pública e nome do dispositivo), códigos de verificação e registros de tentativas.",
+              "Sessões (endereço IP, navegador e sistema), passkeys (chave pública, identificador da credencial, nome do dispositivo e dados técnicos do autenticador), códigos de verificação e registros de tentativas.",
               "Gerados pelo uso",
             ],
             [
@@ -148,7 +148,7 @@ export const privacyPolicy: LegalDocument = {
           rows: [
             [
               "Membros do seu espaço",
-              "Veem seu nome, sua foto, os eventos e o histórico conforme as permissões de cada um. O e-mail completo aparece só para quem gerencia membros.",
+              "Veem seu nome, sua foto, os eventos e o histórico conforme as permissões de cada um. O e-mail completo aparece para quem gerencia membros e, nas entradas de auditoria sobre membros e convites, para quem pode ver a auditoria.",
             ],
             [
               "Resend",
@@ -167,6 +167,10 @@ export const privacyPolicy: LegalDocument = {
               "Autoridades",
               "Quando exigido por lei ou por ordem judicial, no limite do que for exigido.",
             ],
+            [
+              "Administração do serviço",
+              "Pode buscar uma conta pelo e-mail completo e, para moderar, suspender a conta, encerrar sessões ou excluí-la. Essas ações exigem confirmação reforçada e ficam registradas.",
+            ],
           ],
         },
       ],
@@ -177,7 +181,7 @@ export const privacyPolicy: LegalDocument = {
       blocks: [
         {
           type: "p",
-          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos (transferência internacional), e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você contratou (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
+          text: "Resend e Cloudflare processam dados principalmente nos Estados Unidos (transferência internacional), e outros fornecedores podem usar servidores fora do Brasil. Essas transferências são necessárias para executar o serviço que você usa (LGPD, art. 33, IX, combinado com o art. 7º, V) e se limitam aos dados que cada fornecedor precisa.",
         },
       ],
     },
@@ -191,12 +195,15 @@ export const privacyPolicy: LegalDocument = {
           columns: ["Dado", "Prazo"],
           rows: [
             ["Conta e perfil", "Enquanto a conta existir."],
-            ["Sessões", "Até 7 dias sem uso, ou até você sair ou encerrá-las."],
+            [
+              "Sessões",
+              "Expiram após 7 dias sem uso, ou quando você sai ou as encerra. O registro expirado pode permanecer no banco até ser removido.",
+            ],
             ["Códigos de verificação", "10 minutos, ou até serem usados."],
             ["Registros de tentativas e de envio de códigos", "Até 24 horas."],
             [
               "Eventos e histórico",
-              "Enquanto existirem no espaço. Um evento excluído pode ser restaurado por 24 horas e, depois disso, o histórico dele é apagado.",
+              "Enquanto existirem no espaço. Um evento excluído (que não seja uma série) pode ser restaurado por 24 horas. Depois desse prazo, o histórico dele é apagado na próxima exclusão feita no mesmo espaço.",
             ],
             [
               "Auditoria do espaço",
@@ -214,7 +221,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "p",
-          text: "Podemos guardar dados por mais tempo apenas quando a lei exigir ou para nos defender em processos (LGPD, art. 16).",
+          text: "Podemos guardar dados por mais tempo apenas para cumprir obrigação legal ou para exercer direitos em processos (LGPD, art. 16, I, e art. 7º, VI).",
         },
       ],
     },
@@ -229,7 +236,7 @@ export const privacyPolicy: LegalDocument = {
         {
           type: "list",
           items: [
-            "Apagamos imediatamente sua conta, sessões, passkeys, foto, calendários pessoais e os convites que você enviou.",
+            "Apagamos imediatamente sua conta, sessões, passkeys, calendários pessoais e os convites que você enviou. Sua foto é removida logo em seguida.",
             "Eventos que você criou em calendários compartilhados continuam no espaço, sem vínculo com a sua conta, porque pertencem à equipe.",
             "Entradas de auditoria guardam o nome registrado na época, para que o espaço mantenha a prestação de contas, até que o espaço seja excluído.",
           ],
@@ -253,7 +260,7 @@ export const privacyPolicy: LegalDocument = {
             [
               "better-auth-passkey",
               "Protege o login com passkey.",
-              "Durante o login",
+              "5 minutos, durante o login ou o cadastro de uma passkey",
             ],
             [
               "sidebar_state",
@@ -264,7 +271,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "p",
-          text: "O navegador também guarda preferências no seu dispositivo, como tema, opções de exportação, grupos recolhidos, o último calendário usado e eventos abertos recentemente pela busca. Esses itens não saem do dispositivo, e os eventos recentes são apagados quando você sai da conta.",
+          text: "O navegador também guarda preferências no seu dispositivo, como tema, opções de exportação, grupos recolhidos, o último calendário usado, as cores de eventos de cada espaço, eventos abertos recentemente pela busca e se você dispensou ou adiou o aviso de passkey. Esses itens não saem do dispositivo, e os eventos recentes são apagados quando você sai da conta.",
         },
       ],
     },
@@ -278,7 +285,7 @@ export const privacyPolicy: LegalDocument = {
             "Senhas guardadas apenas como hash (scrypt) e conexão sempre cifrada (HTTPS com HSTS).",
             "Verificação de e-mail, limite de tentativas de login e de envio de códigos.",
             "Confirmação por código ou passkey antes de ações sensíveis, como excluir a conta ou um espaço.",
-            "Políticas de segurança do navegador (CSP) e e-mails mascarados para quem não gerencia membros.",
+            "Políticas de segurança do navegador (CSP) e e-mails mascarados na lista de membros para quem não os gerencia.",
             "Código aberto, que qualquer pessoa pode inspecionar.",
           ],
         },
@@ -309,7 +316,7 @@ export const privacyPolicy: LegalDocument = {
         },
         {
           type: "p",
-          text: `Nome, foto, e-mail, senha, passkeys e sessões podem ser alterados em **Configurações › Conta**, onde você também exclui a conta. Para os demais pedidos, escreva para ${CONTACT_LINK}. Respondemos em até 15 dias e podemos pedir uma confirmação de identidade antes.`,
+          text: `Nome, foto, e-mail, senha e passkeys podem ser alterados, e sessões encerradas, em **Configurações › Conta**, onde você também exclui a conta. Para os demais pedidos, escreva para ${CONTACT_LINK}. Respondemos em até 15 dias e podemos pedir uma confirmação de identidade antes.`,
         },
         {
           type: "p",
