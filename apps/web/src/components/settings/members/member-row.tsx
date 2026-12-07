@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react"
+import { memo, type ComponentProps } from "react"
 import { m } from "motion/react"
 import { IconChevronRight } from "@tabler/icons-react"
 
@@ -17,7 +17,7 @@ const ROW_LAYOUT =
  * what the access reads as. A row whose access the viewer cannot read is not
  * a button: there is nothing to open.
  */
-export function MemberRow({
+export const MemberRow = memo(function MemberRow({
   member,
   ownerLabel,
   calendars,
@@ -93,7 +93,6 @@ export function MemberRow({
           ref={(node) => registerButton(member.id, node)}
           type="button"
           onClick={() => onOpen(member.id)}
-          aria-label={`Acesso de ${member.name}`}
           aria-haspopup="dialog"
           className={`${ROW_LAYOUT} cursor-pointer transition-colors duration-150 outline-none [-webkit-tap-highlight-color:transparent] hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/70`}
         >
@@ -104,4 +103,4 @@ export function MemberRow({
       )}
     </m.li>
   )
-}
+})

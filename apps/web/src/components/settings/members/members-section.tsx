@@ -63,7 +63,7 @@ export function MembersSection({
             {visible.length}
           </span>
         </h2>
-        {visible.length > SEARCH_FROM ? (
+        {visible.length > SEARCH_FROM || query !== "" ? (
           <InputGroup className="max-w-56 max-md:h-11">
             <InputGroupAddon>
               <IconSearch aria-hidden />

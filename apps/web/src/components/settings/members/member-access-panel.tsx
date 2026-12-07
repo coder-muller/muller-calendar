@@ -298,13 +298,16 @@ function CalendarRow({
     if (reason) option.title = reason
     return option
   })
+  const touchReason = readOnly
+    ? null
+    : (options.find((option) => option.disabled)?.title ?? null)
 
   return (
-    <li className="flex min-h-14 flex-col gap-2 bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+    <li className="flex flex-col gap-2 bg-card px-3 py-2.5">
       <span
         title={calendar.name}
         className={cn(
-          "flex min-w-0 items-center gap-2.5 transition-opacity duration-150 ease-(--ease-out-strong) motion-reduce:transition-none sm:flex-1",
+          "flex min-w-0 items-center gap-2.5 transition-opacity duration-150 ease-(--ease-out-strong) motion-reduce:transition-none",
           level === "hidden" && "opacity-55"
         )}
       >
@@ -320,8 +323,14 @@ function CalendarRow({
         readOnly={readOnly}
         label={`Acesso a ${calendar.name}`}
         tone="quiet"
-        className="h-11 w-full shrink-0 sm:h-9 sm:w-64 sm:pointer-coarse:h-11"
+        className="h-11 w-full sm:h-9 sm:pointer-coarse:h-11"
       />
+      {touchReason ? (
+        // Touch has no hover title: the reason a level is out of reach shows.
+        <span className="text-xs text-pretty text-muted-foreground pointer-fine:hidden">
+          {touchReason}
+        </span>
+      ) : null}
     </li>
   )
 }
@@ -415,10 +424,7 @@ export function MemberAccessPanel({
             >
               {member.name}
             </h2>
-            <span
-              title={member.email}
-              className="truncate text-sm text-muted-foreground"
-            >
+            <span className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
               {member.email}
             </span>
           </div>
@@ -429,15 +435,11 @@ export function MemberAccessPanel({
           <span>
             No espaço desde {SINCE_FORMAT.format(new Date(member.createdAt))}
           </span>
+          {editable ? (
+            <SavedIndicator version={savedVersion} className="ml-auto" />
+          ) : null}
         </div>
       </header>
-
-      {editable ? (
-        <SavedIndicator
-          version={savedVersion}
-          className="absolute top-5.5 right-16 z-10"
-        />
-      ) : null}
 
       <div
         {...SWIPE_IGNORE}
@@ -495,9 +497,12 @@ export function MemberAccessPanel({
                 {preset === "custom"
                   ? customDetail(access, calendars)
                   : PRESET_HINT[preset]}
-                {editable && (blockedFull || blockedBasic)
-                  ? " Alguns níveis ficam indisponíveis porque você não tem todo o acesso."
-                  : null}
+                {editable && (blockedFull || blockedBasic) ? (
+                  <span className="mt-1 block">
+                    Alguns níveis ficam indisponíveis porque você não tem todo o
+                    acesso.
+                  </span>
+                ) : null}
               </p>
             </section>
 
