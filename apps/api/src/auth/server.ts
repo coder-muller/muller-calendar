@@ -574,7 +574,10 @@ function createAuth() {
         },
         organizationHooks: {
           beforeCreateOrganization: async ({ organization: draft }) => ({
-            data: { ...draft, logo: draft.logo || spaceLogoUrl(randomLogoSeed()) },
+            data: {
+              ...draft,
+              logo: draft.logo || spaceLogoUrl(randomLogoSeed()),
+            },
           }),
           afterCreateOrganization: async ({ organization: created, user }) => {
             await insertDefaultCalendar(getDb(), created.id, user.id)
@@ -698,7 +701,9 @@ function createAuth() {
           }) => {
             // Whoever accepts gets what the invitation carried. If this write
             // fails the person stays with basic access (the safe side).
-            const invited = presetOrBasic(Reflect.get(invitation, "accessPreset"))
+            const invited = presetOrBasic(
+              Reflect.get(invitation, "accessPreset")
+            )
             let preset = invited
             try {
               // Under the member's row lock, like every other access write,

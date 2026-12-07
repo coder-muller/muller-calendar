@@ -116,7 +116,6 @@ import {
   utcDayWindow,
 } from "./time"
 
-
 const rangeQuery = z.object({
   from: z.iso.datetime({ offset: true }),
   to: z.iso.datetime({ offset: true }),

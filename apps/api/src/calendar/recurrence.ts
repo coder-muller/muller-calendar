@@ -27,7 +27,6 @@ export const MAXIMUM_RECURRENCE_INTERVAL = 99
 export const MAXIMUM_RECURRENCE_COUNT = 730
 export const MAXIMUM_EXDATES = 1000
 
-
 /** Safety net: periods visited by one walk, however sparse the rule is. */
 const MAX_STEPS = 100_000
 const DEFAULT_LIMIT = 2000

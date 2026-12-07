@@ -10,11 +10,7 @@ import { ApiError } from "../../http/errors"
 import { jsonBody } from "../../http/validate"
 import { publishFromRequest } from "../../realtime/publish"
 import type { SpaceEnv } from "../../spaces/context"
-import {
-  canCreateCalendar,
-  assertCanCreateIn,
-  type Viewer,
-} from "../access"
+import { canCreateCalendar, assertCanCreateIn, type Viewer } from "../access"
 import { createCalendarWithCaps } from "../calendars-routes"
 import { audienceOf, findVisibleCalendar, viewerOf } from "../queries"
 import { isValidTimeZone } from "../recurrence"

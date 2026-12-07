@@ -550,10 +550,7 @@ const FULL_SWEEP_EVERY_MS = 60 * 60 * 1000
  * are only found by walking the whole history, which happens at most once an
  * hour per space.
  */
-export async function purgeOrphans(
-  executor: Executor,
-  organizationId: string
-) {
+export async function purgeOrphans(executor: Executor, organizationId: string) {
   const now = Date.now()
   const cutoff = new Date(now - EVENT_RESTORE_WINDOW_MS)
   const gone = (candidates: SQL | undefined) => {

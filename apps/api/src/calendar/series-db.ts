@@ -780,7 +780,6 @@ export async function deleteSeries(
   )
 }
 
-
 /**
  * The same as `overrideStarts` for the series of a space that may have an
  * occurrence in `range` (the masters' own window filter), restricted to the
