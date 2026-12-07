@@ -6,7 +6,6 @@ import { actorOf } from "../audit/record"
 import {
   accessFromRow,
   BASIC_ACCESS,
-  calendarAccessToWire,
   calendarGrantsSql,
   levelOn,
   parseGrants,
@@ -140,14 +139,14 @@ type MemberListRow = {
 }
 
 /**
- * The members, their people, the owner's label and (for whoever may read
- * everyone's access) every member's stored access with their grants: ONE
+ * The members, their people, the owner's label and (everyone's for whoever
+ * may read them, else the caller's own) the stored access with its grants: ONE
  * statement instead of one per table. The owner label is an uncorrelated
  * scalar subquery (read once), so it rides on the rows.
  */
 async function loadMemberList(
   organizationId: string,
-  withAccess: boolean
+  access: "all" | { ownId: string }
 ): Promise<MemberListRow[]> {
   const db = getDb()
   const columns = {
@@ -162,34 +161,31 @@ async function loadMemberList(
       string | null
     >`(select ${organizations.ownerRoleLabel} from ${organizations} where ${organizations.id} = ${organizationId})`,
   }
-  const rows = await (withAccess
-    ? db
-        .select({
-          ...columns,
-          permissions: memberAccess.permissions,
-          calendarsRestricted: memberAccess.calendarsRestricted,
-          grants: calendarGrantsSql({
-            id: members.id,
-            organizationId: members.organizationId,
-            restricted: memberAccess.calendarsRestricted,
-          }),
-        })
-        .from(members)
-        .innerJoin(users, eq(users.id, members.userId))
-        .leftJoin(memberAccess, eq(memberAccess.memberId, members.id))
-        .where(eq(members.organizationId, organizationId))
-        .orderBy(asc(members.createdAt))
-    : db
-        .select({
-          ...columns,
-          permissions: sql<null>`null`,
-          calendarsRestricted: sql<null>`null`,
-          grants: sql<null>`null`,
-        })
-        .from(members)
-        .innerJoin(users, eq(users.id, members.userId))
-        .where(eq(members.organizationId, organizationId))
-        .orderBy(asc(members.createdAt)))
+  // Everyone's stored access for those who may read it, else only the
+  // caller's own: the join is narrowed to their member id, so the rest read
+  // as null. Same statement either way.
+  const rows = await db
+    .select({
+      ...columns,
+      permissions: memberAccess.permissions,
+      calendarsRestricted: memberAccess.calendarsRestricted,
+      grants: calendarGrantsSql({
+        id: members.id,
+        organizationId: members.organizationId,
+        restricted: memberAccess.calendarsRestricted,
+      }),
+    })
+    .from(members)
+    .innerJoin(users, eq(users.id, members.userId))
+    .leftJoin(
+      memberAccess,
+      and(
+        eq(memberAccess.memberId, members.id),
+        access === "all" ? undefined : eq(memberAccess.memberId, access.ownId)
+      )
+    )
+    .where(eq(members.organizationId, organizationId))
+    .orderBy(asc(members.createdAt))
 
   return rows.map((row): MemberListRow => ({
     id: row.id,
@@ -201,7 +197,7 @@ async function loadMemberList(
     image: row.image,
     ownerLabel: ownerLabelOf(row.ownerLabel),
     stored:
-      withAccess && row.permissions !== null
+      row.permissions !== null
         ? accessFromRow(
             {
               permissions: row.permissions,
@@ -224,7 +220,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
 
     const [shared, memberRows, invitationRows] = await Promise.all([
       loadVisibleCalendars(organizationId, space.calendarAccess),
-      loadMemberList(organizationId, readsAll),
+      loadMemberList(organizationId, readsAll ? "all" : { ownId: memberId }),
       getDb()
         .select({
           id: invitations.id,
@@ -251,14 +247,7 @@ export const membersRoutes = new Hono<SpaceEnv>()
       if (!readsAll && member.id !== memberId) return null
       // The owner holds everything and has no stored row.
       if (hasOwnerRole(member.role)) return ACCESS_PRESETS.full
-      // Without the right to read everyone's, the caller's own access is
-      // what the request already resolved.
-      const stored = readsAll
-        ? (member.stored ?? BASIC_ACCESS)
-        : {
-            permissions: space.permissions,
-            calendarAccess: calendarAccessToWire(space.calendarAccess),
-          }
+      const stored = member.stored ?? BASIC_ACCESS
       return viewOf(stored, visibleIds)
     }
 
