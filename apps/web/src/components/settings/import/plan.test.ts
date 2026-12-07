@@ -4,6 +4,7 @@ import { demoReport } from "@/components/settings/import/demo/demo-data"
 import { morphDuration } from "@/components/settings/import/import-motion"
 import {
   BASE_CHECK,
+  defaultDestination,
   isImportable,
   planOf,
   totalsOf,
@@ -73,5 +74,51 @@ describe("the card's height tween", () => {
     expect(morphDuration(100)).toBe(0.2)
     expect(morphDuration(60)).toBe(0.15)
     expect(morphDuration(-2000)).toBe(0.25)
+  })
+})
+
+const reportWith = (counts: Array<[string, number]>) => ({
+  ...demoReport({ events: 10 }),
+  existingCalendars: counts.map(([calendarId, count]) => ({
+    calendarId,
+    count,
+  })),
+})
+
+describe("the default destination", () => {
+  const writable = [
+    { id: "work", name: "Trabalho" },
+    { id: "home", name: "Pessoal" },
+  ]
+  test("is the calendar holding most of the file's events", () => {
+    expect(
+      defaultDestination(
+        reportWith([
+          ["work", 9],
+          ["home", 2],
+        ]),
+        writable,
+        "Pessoal"
+      )
+    ).toEqual({ kind: "existing", calendarId: "work" })
+  })
+
+  test("prefers the same name on a tie", () => {
+    expect(
+      defaultDestination(
+        reportWith([
+          ["work", 5],
+          ["home", 5],
+        ]),
+        writable,
+        " pessoal "
+      )
+    ).toEqual({ kind: "existing", calendarId: "home" })
+  })
+
+  test("ignores calendars the person cannot write to", () => {
+    expect(
+      defaultDestination(reportWith([["other", 9]]), writable, "Pessoal")
+    ).toEqual({ kind: "new", visibility: "private" })
   })
 })

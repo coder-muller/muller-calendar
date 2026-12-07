@@ -206,7 +206,6 @@ export function useImportFlow({
         const rows = makeRows(sources, calendars)
         dispatch({ type: "rows", rows })
 
-        const writableIds = new Set(writable.map((calendar) => calendar.id))
         await Promise.all(
           rows.map(async (row) => {
             const { ics } = row
@@ -216,7 +215,11 @@ export function useImportFlow({
                 requestImport({ spaceId, ics, dryRun: true })
               )
               if (run !== generation.current) return
-              const destination = defaultDestination(report, writableIds)
+              const destination = defaultDestination(
+                report,
+                writable,
+                report.calendarName ?? row.fallbackName
+              )
               dispatch({
                 type: "base",
                 id: row.id,
@@ -292,7 +295,8 @@ export function useImportFlow({
         if (report && run === generation.current) {
           const destination = defaultDestination(
             report,
-            new Set(writable.map((calendar) => calendar.id))
+            writable,
+            report.calendarName ?? row.fallbackName
           )
           dispatch({
             type: "base",

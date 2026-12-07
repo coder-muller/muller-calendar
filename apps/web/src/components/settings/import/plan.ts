@@ -17,17 +17,35 @@ export function checkKey(destination: Destination): string {
     : BASE_CHECK
 }
 
-/** The calendar a file most likely belongs to (it already holds its events). */
+/**
+ * The calendar a file most likely belongs to: the writable one holding most
+ * of its events, and on a tie the one named like the Google calendar.
+ */
 export function defaultDestination(
   report: ImportReport,
-  writableIds: ReadonlySet<string>
+  writable: ReadonlyArray<{ id: string; name: string }>,
+  preferredName: string
 ): Destination {
-  const known = report.existingCalendars.find((entry) =>
-    writableIds.has(entry.calendarId)
+  const names = new Map(
+    writable.map((calendar) => [calendar.id, calendar.name])
   )
+  const candidates = report.existingCalendars.filter((entry) =>
+    names.has(entry.calendarId)
+  )
+  const top = Math.max(0, ...candidates.map((entry) => entry.count))
+  const tied = candidates.filter((entry) => entry.count === top)
+  const wanted = normalizeName(preferredName)
+  const known =
+    tied.find(
+      (entry) => normalizeName(names.get(entry.calendarId)) === wanted
+    ) ?? tied[0]
   return known
     ? { kind: "existing", calendarId: known.calendarId }
     : { kind: "new", visibility: "private" }
+}
+
+function normalizeName(name: string | undefined) {
+  return (name ?? "").trim().toLocaleLowerCase("pt-BR")
 }
 
 /** The least used colour, first in palette order on a tie. */
