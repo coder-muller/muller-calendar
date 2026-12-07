@@ -1,8 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { useMemo, type ReactNode } from "react"
 
-import { cn } from "@workspace/ui/lib/utils"
-
 import { classifyHref, parseInline, type InlineNode } from "./legal-text"
 
 const linkClass =
@@ -49,6 +47,7 @@ function LegalLink({ label, href }: { label: string; href: string }) {
       className={linkClass}
     >
       {label}
+      <span className="sr-only"> (abre em nova aba)</span>
     </a>
   )
 }
@@ -85,13 +84,7 @@ function nodeLength(node: InlineNode): number {
  * The documents' inline markup (`**bold**`, `[label](href)`) as
  * elements. Every piece of document text goes through here.
  */
-export function LegalInline({
-  text,
-  className,
-}: {
-  text: string
-  className?: string
-}) {
+export function LegalInline({ text }: { text: string }) {
   const nodes = useMemo(() => render(parseInline(text)), [text])
-  return <span className={cn(className)}>{nodes}</span>
+  return <span>{nodes}</span>
 }

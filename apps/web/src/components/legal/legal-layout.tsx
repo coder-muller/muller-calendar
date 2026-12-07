@@ -49,7 +49,8 @@ function useDocumentMeta(slug: LegalSlug) {
 }
 
 export function LegalLayout() {
-  const { pathname } = useLocation()
+  // Only the path picks the document: a hash change must not re-render it.
+  const pathname = useLocation({ select: (location) => location.pathname })
   const slug: LegalSlug = pathname.startsWith("/privacy") ? "privacy" : "terms"
   const { getSession } = route.useRouteContext()
 
