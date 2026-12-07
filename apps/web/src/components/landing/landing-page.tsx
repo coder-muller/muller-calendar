@@ -4,6 +4,7 @@ import { AccessDemo } from "./access-demo"
 import { LandingCta } from "./landing-cta"
 import { LandingHero } from "./landing-hero"
 import { LandingNav } from "./landing-nav"
+import { SearchDemo } from "./search-demo"
 import { StoryProvider, useStory } from "./story"
 
 /**
@@ -35,6 +36,7 @@ function Page() {
       <main>
         <LandingHero />
         <AccessDemo reduce={reduce} />
+        <SearchDemo reduce={reduce} />
         <LandingCta />
       </main>
     </div>
