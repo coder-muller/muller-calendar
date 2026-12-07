@@ -237,7 +237,13 @@ export function EventPeek({
         open={open && mobile}
         onOpenChange={(next, details) => {
           if (next) return
-          if (details.reason === "escape-key" && apiRef.current?.back()) {
+          // Esc, or Android's back (a close watcher), leaves the calendar
+          // list before it closes the card.
+          if (
+            (details.reason === "escape-key" ||
+              details.reason === "close-watcher") &&
+            apiRef.current?.back()
+          ) {
             details.cancel()
             return
           }

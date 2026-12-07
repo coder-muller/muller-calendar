@@ -235,13 +235,18 @@ export function PeekCard({
   }, [view])
 
   const moving = view === "move"
+  // Every action runs once: during the exit the rows and keys are still
+  // live, and a second D (or a double tap) must not make a second copy.
   const duplicateNow = canDuplicate
     ? () => {
+        if (!active) return
         onClose()
         void duplicate(event)
       }
     : null
-  const historyNow = () => openHistory(event)
+  const historyNow = () => {
+    if (active) openHistory(event)
+  }
   // Read by the frame's key handler: fresh each render, dropped on unmount.
   useEffect(() => {
     apiRef.current = {
@@ -260,6 +265,7 @@ export function PeekCard({
   })
 
   function pickCalendar(calendarId: string) {
+    if (!active) return
     if (calendarId === event.calendarId) {
       goBack()
       return
@@ -449,7 +455,8 @@ export function PeekCard({
               </div>
               <Separator className="mt-1.5" />
               <div
-                role="radiogroup"
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a list of rows, not a form's fieldset
+                role="group"
                 aria-label="Mover para"
                 // Its own scroll: a drag here must not become the drawer's.
                 {...(phone ? SWIPE_IGNORE : null)}
@@ -467,9 +474,9 @@ export function PeekCard({
                     <button
                       key={calendar.id}
                       type="button"
-                      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a row that looks like a menu item, not a form input
-                      role="radio"
-                      aria-checked={current}
+                      // A press moves at once (not a choice to confirm): plain
+                      // buttons, the current calendar marked as such.
+                      aria-current={current ? "true" : undefined}
                       {...{ [ACTION_ATTR]: "" }}
                       data-move-start={
                         current || (!hasCurrent && index === 0) ? "" : undefined
@@ -492,7 +499,12 @@ export function PeekCard({
                         {calendar.name}
                       </span>
                       {calendar.visibility === "private" ? (
-                        <IconLock aria-label="Só eu" className="size-3!" />
+                        <IconLock
+                          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an svg icon, not an <img>
+                          role="img"
+                          aria-label="Só eu"
+                          className="size-3!"
+                        />
                       ) : null}
                       {current ? (
                         <IconCheck aria-hidden className="text-foreground!" />
