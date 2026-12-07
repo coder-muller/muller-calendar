@@ -109,6 +109,22 @@ export function serializeEventTimes(event: { allDay: boolean } & StoredTimes): {
   }
 }
 
+/** `serializeEventTimes` for times held as ISO strings (history and audit). */
+export function serializeIsoTimes(times: {
+  allDay: boolean
+  startsAt: string
+  endsAt: string
+}) {
+  return {
+    allDay: times.allDay,
+    ...serializeEventTimes({
+      allDay: times.allDay,
+      startsAt: new Date(times.startsAt),
+      endsAt: new Date(times.endsAt),
+    }),
+  }
+}
+
 /**
  * The window of stored rows that can overlap `from..to` on screen, padded by
  * a day each side: an all-day row is pinned to UTC midnights, which can sit a

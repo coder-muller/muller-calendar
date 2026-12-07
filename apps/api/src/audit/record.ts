@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm"
 
 import { auditLog } from "../db/schema"
 import type { StoredChange } from "../calendar/activity"
-import { serializeEventTimes } from "../calendar/time"
+import { serializeIsoTimes } from "../calendar/time"
 import type { SessionEnv } from "../http/session"
 import type { Executor } from "../spaces/db"
 import type { AuditAction, AuditChange, AuditDetails, AuditRef } from "./shared"
@@ -163,21 +163,6 @@ export function snapshotDelta(
   return { before: from, after: to }
 }
 
-function auditTimes(times: {
-  allDay: boolean
-  startsAt: string
-  endsAt: string
-}) {
-  return {
-    allDay: times.allDay,
-    ...serializeEventTimes({
-      allDay: times.allDay,
-      startsAt: new Date(times.startsAt),
-      endsAt: new Date(times.endsAt),
-    }),
-  }
-}
-
 /**
  * An event's stored diff (`diffEvent`) as audit changes. The description's
  * text never leaves the activity history; a calendar missing from `refs`
@@ -203,8 +188,8 @@ export function auditEventChanges(
       case "time":
         return {
           field: "time",
-          from: auditTimes(change.from),
-          to: auditTimes(change.to),
+          from: serializeIsoTimes(change.from),
+          to: serializeIsoTimes(change.to),
         }
       case "recurrence":
         return change
