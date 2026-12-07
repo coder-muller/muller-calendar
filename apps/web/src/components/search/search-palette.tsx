@@ -43,6 +43,7 @@ import {
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import { useToday } from "@/components/calendar/use-calendar-nav"
 import { useTheme } from "@/components/theme-provider"
 import {
@@ -63,7 +64,6 @@ import { Highlight } from "@/components/search/highlight"
 import { MOD } from "@/components/search/modifier"
 import { readRecents, recentToEvent } from "@/components/search/recent-events"
 import { useSessionUser } from "@/lib/auth/use-session-user"
-import { calendarColorStyle } from "@/lib/calendar/colors"
 import {
   explainMatch,
   shortDay,
@@ -233,18 +233,6 @@ function Trail({ children }: { children: ReactNode }) {
   )
 }
 
-function Dot({ calendar }: { calendar: Calendar }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "size-1.5 rounded-full",
-        calendarColorStyle(calendar.color).dot
-      )}
-    />
-  )
-}
-
 /** Why it matched, when the title does not say it: one quiet line. */
 function Why({ hit }: { hit: Hit }) {
   const { why } = hit
@@ -302,7 +290,7 @@ function ResultRow({
     >
       <span className="flex h-5 items-center">
         <Slot>
-          <Dot calendar={hit.calendar} />
+          <CalendarDot color={hit.calendar.color} className="size-1.5" />
         </Slot>
       </span>
       <span className="min-w-0 flex-1">

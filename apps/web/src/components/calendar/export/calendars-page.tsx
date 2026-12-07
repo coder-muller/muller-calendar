@@ -1,6 +1,4 @@
-import { cn } from "@workspace/ui/lib/utils"
-
-import { calendarColorStyle } from "@/lib/calendar/colors"
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import type { Calendar } from "@/lib/calendar/types"
 
 import {
@@ -8,19 +6,6 @@ import {
   SettingsChoice,
   SettingsChoices,
 } from "./export-settings"
-
-/** The calendar's colour as a small dot: the one place colour shows here. */
-function Dot({ calendar }: { calendar: Calendar }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "size-2.5 shrink-0 rounded-full",
-        calendarColorStyle(calendar.color).dot
-      )}
-    />
-  )
-}
 
 /** Which calendars go in; the last one cannot be switched off. */
 export function CalendarsPage({
@@ -61,7 +46,7 @@ export function CalendarsPage({
               locked={selected && chosen.size === 1}
               onSelect={() => onToggle(calendar.id)}
               label={calendar.name}
-              leading={<Dot calendar={calendar} />}
+              leading={<CalendarDot color={calendar.color} />}
             />
           )
         })}

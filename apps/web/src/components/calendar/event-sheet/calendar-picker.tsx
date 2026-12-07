@@ -7,24 +7,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/select"
-import { cn } from "@workspace/ui/lib/utils"
-
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
-import { calendarColorStyle } from "@/lib/calendar/colors"
 import type { Calendar } from "@/lib/calendar/types"
-
-function Dot({ calendar }: { calendar: Calendar }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "size-2.5 shrink-0 rounded-full",
-        calendarColorStyle(calendar.color).dot
-      )}
-    />
-  )
-}
 
 const VISIBILITY_COPY = {
   space: { icon: IconUsers, text: "Visível para todos do espaço" },
@@ -75,7 +61,7 @@ export function CalendarPicker({
                 if (!calendar) return "Escolha um calendário"
                 return (
                   <>
-                    <Dot calendar={calendar} />
+                    <CalendarDot color={calendar.color} />
                     <span className="truncate">{calendar.name}</span>
                     {calendar.visibility === "private" ? (
                       <IconLock
@@ -97,7 +83,7 @@ export function CalendarPicker({
                 // plus a 1px border).
                 className="pl-3.25 max-md:min-h-11"
               >
-                <Dot calendar={calendar} />
+                <CalendarDot color={calendar.color} />
                 <span className="truncate">{calendar.name}</span>
                 {calendar.visibility === "private" ? (
                   <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
