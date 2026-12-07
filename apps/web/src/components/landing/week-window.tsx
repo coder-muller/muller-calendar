@@ -17,6 +17,8 @@ import { m } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { formatMinutes } from "@/components/calendar/event-sheet/time-input"
+import { waveDelays } from "@/components/demo-week"
 import { RepeatGlyph } from "@/components/calendar/views/repeat-glyph"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { EASE_OUT_STRONG } from "@/lib/motion"
@@ -38,25 +40,9 @@ const GRID_HOURS = HOURS.length - 1
 /** A span of minutes as a length, scaled by the grid's `--hour` height. */
 const hours = (minutes: number) => `calc(var(--hour) * ${minutes / 60})`
 
-function clock(minutes: number) {
-  const h = String(Math.floor(minutes / 60)).padStart(2, "0")
-  const mm = String(minutes % 60).padStart(2, "0")
-  return `${h}:${mm}`
-}
-
 /** Events land as a wave, starting once the window has nearly settled. */
 const WAVE_START = 0.67
-const FIRST_GAP = 0.052
-const GAP_DECAY = 0.89
-const WAVE_DELAYS: readonly number[] = (() => {
-  const delays: number[] = []
-  let next = WAVE_START
-  for (let i = 0; i < EVENTS.length; i += 1) {
-    delays.push(next)
-    next += FIRST_GAP * GAP_DECAY ** i
-  }
-  return delays
-})()
+const WAVE_DELAYS = waveDelays(EVENTS.length, WAVE_START)
 
 function EventBlock({
   event,
@@ -114,10 +100,10 @@ function EventBlock({
       </span>
       {!titleOnly && (
         <span className="relative truncate font-mono text-[10px] leading-tight text-muted-foreground tabular-nums sm:text-[11px]">
-          {clock(event.start)}
+          {formatMinutes(event.start)}
           <span className="max-sm:hidden">
             {" - "}
-            {clock(event.start + event.minutes)}
+            {formatMinutes(event.start + event.minutes)}
           </span>
         </span>
       )}
@@ -145,7 +131,7 @@ function NowLine({ reduce }: { reduce: boolean }) {
           style={{ width: GUTTER }}
         >
           <span className="rounded-md bg-calendar-now px-1 py-px font-mono text-[10px] leading-4 text-primary-foreground tabular-nums sm:text-[11px]">
-            {clock(WEEK.now)}
+            {formatMinutes(WEEK.now)}
           </span>
         </span>
         <span

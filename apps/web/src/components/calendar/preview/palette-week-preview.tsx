@@ -5,6 +5,8 @@ import type { EventPalette } from "api/spaces-shared"
 
 import { cn } from "@workspace/ui/lib/utils"
 
+import { formatMinutes } from "@/components/calendar/event-sheet/time-input"
+import { at, waveDelays } from "@/components/demo-week"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { EASE_OUT_STRONG } from "@/lib/motion"
 
@@ -31,8 +33,6 @@ type DemoEvent = {
   minutes: number
   color: CalendarColor
 }
-
-const at = (hour: number, minute = 0) => hour * 60 + minute
 
 /** Reading order (by day, then time): the entrance wave follows it. */
 const EVENTS: readonly DemoEvent[] = [
@@ -68,18 +68,7 @@ const HOLIDAY_DAY = 3
  */
 const WAVE_DELAY = 0.15
 const WAVE_DURATION = 0.38
-const FIRST_GAP = 0.052
-const GAP_DECAY = 0.89
-
-const WAVE_DELAYS: readonly number[] = (() => {
-  const delays: number[] = []
-  let next = WAVE_DELAY
-  for (let index = 0; index < EVENTS.length; index += 1) {
-    delays.push(next)
-    next += FIRST_GAP * GAP_DECAY ** index
-  }
-  return delays
-})()
+const WAVE_DELAYS = waveDelays(EVENTS.length, WAVE_DELAY)
 
 /** The lead rises the most, the rest a little less. */
 const waveRise = (index: number) => 6 - 2 * (index / (EVENTS.length - 1))
@@ -87,12 +76,6 @@ const waveRise = (index: number) => 6 - 2 * (index / (EVENTS.length - 1))
 /** Colour moves with the switch: same curve as the rest, one beat for all. */
 const COLOR_TRANSITION =
   "transition-[background-color,border-color] duration-[240ms] ease-[var(--ease-out-strong)] motion-reduce:duration-150"
-
-function formatClock(minutes: number): string {
-  const hour = Math.floor(minutes / 60)
-  const minute = String(minutes % 60).padStart(2, "0")
-  return `${String(hour).padStart(2, "0")}:${minute}`
-}
 
 const columnBox = (day: number) => ({
   left: `calc(${day * 20}% + 1px)`,
@@ -161,7 +144,7 @@ function EventBlock({
       </span>
       {event.minutes >= 60 ? (
         <span className="relative hidden truncate font-mono text-[10px] leading-tight text-muted-foreground tabular-nums @md:block">
-          {formatClock(event.start)}
+          {formatMinutes(event.start)}
         </span>
       ) : null}
     </m.div>
