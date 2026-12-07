@@ -529,10 +529,7 @@ const override = (sequence: number, title: string) =>
   `UID:s@x\r\nRECURRENCE-ID:20260303T100000Z\r\nDTSTART:20260303T120000Z\r\nDTEND:20260303T130000Z\r\nSEQUENCE:${sequence}\r\nSUMMARY:${title}`
 
 const sp = (body: string) =>
-  wrap(
-    [`UID:r@x\r\n${body}\r\nSUMMARY:R`],
-    ["X-WR-TIMEZONE:America/Sao_Paulo"]
-  )
+  wrap([`UID:r@x\r\n${body}\r\nSUMMARY:R`], ["X-WR-TIMEZONE:America/Sao_Paulo"])
 
 describe("regressions from the end-to-end check", () => {
   test.each([
