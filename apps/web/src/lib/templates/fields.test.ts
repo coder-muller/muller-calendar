@@ -198,6 +198,43 @@ describe("lists", () => {
     expect(listKey(two, "Backspace", 10, 10)).toBeNull()
   })
 
+  test("Backspace right after the first item's marker is swallowed so the description stays attached", () => {
+    const state = fill(
+      tpl("", "Participantes:\n• {Membro}\n\nPauta: {Pauta}"),
+      "description",
+      0,
+      "Ana"
+    ).state
+    const start = rangesOf(state, "description")[0]!.start
+    const result = listKey(state, "Backspace", start, start)
+    expect(result?.selection).toEqual([start, start])
+    expect(result?.state.text.description).toBe(state.text.description)
+    expect(result?.state.attached.description).toBe(true)
+  })
+
+  test("Backspace at the start of an unfilled list never eats the marker into the saved text", () => {
+    const state = tpl("", "Membros:\n• {Membro}")
+    const start = rangesOf(state, "description")[0]!.start
+    const result = listKey(state, "Backspace", start, start)
+    expect(result?.state.text.description).toBe("Membros:\n• Membro")
+    expect(result?.state.attached.description).toBe(true)
+    expect(finalize(result!.state).description).toBe("")
+  })
+
+  test("Backspace at the start of a plain spot in the title is swallowed too", () => {
+    const state = tpl("Reunião {Cliente}", "")
+    const start = rangesOf(state, "title")[0]!.start
+    const result = listKey(state, "Backspace", start, start, "title")
+    expect(result?.selection).toEqual([start, start])
+    expect(result?.state.attached.title).toBe(true)
+  })
+
+  test("Backspace inside a spot's text is left to the field", () => {
+    const state = fill(tpl("Reunião {Cliente}", ""), "title", 0, "Ana").state
+    const start = rangesOf(state, "title")[0]!.start
+    expect(listKey(state, "Backspace", start + 2, start + 2, "title")).toBeNull()
+  })
+
   test("pasted lines become items with the template's marker", () => {
     const state = tpl("", "• {Membro}")
     const result = edit(state, "description", "• a\nb\nc", 7)

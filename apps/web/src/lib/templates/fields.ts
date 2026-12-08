@@ -509,14 +509,23 @@ export function edit(
  *   to the next spot (or the end of the list).
  * - Enter on a list that is still its placeholder only moves on.
  * - Backspace right after an item's marker joins the item to the one above.
+ * - Backspace at the very start of any spot (title or description, list or
+ *   plain) is swallowed: the character before it is fixed text, and deleting
+ *   it would detach the whole side.
  */
 export function listKey(
   state: EditorState,
   key: "Enter" | "Backspace",
   from: number,
-  to: number
+  to: number,
+  side: Side = "description"
 ): Edit | null {
-  if (!state.attached.description) return null
+  if (!state.attached[side]) return null
+  if (key === "Backspace" && from === to) {
+    const atStart = rangesOf(state, side).some((range) => range.start === from)
+    if (atStart) return { state: { ...state }, selection: [from, to] }
+  }
+  if (side !== "description") return null
   const ranges = rangesOf(state, "description")
   const index = ranges.findIndex(
     (range) => range.list && range.start <= from && to <= range.end
