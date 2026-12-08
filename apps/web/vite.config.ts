@@ -90,15 +90,22 @@ const GUEST_ROOT =
 // parts (event form, palette, export, auth client, members) are reached by
 // dynamic import only, so they stay out.
 type ChunkingContext = {
-  getModuleInfo(id: string): { importers: string[] } | null
+  getModuleInfo(
+    id: string
+  ): { importers: string[]; dynamicImporters: string[] } | null
 }
 
-// Every module that reaches `id` through static imports (itself included).
-const ancestors = (ctx: ChunkingContext, id: string) => {
+// Every module that reaches `id` through static imports (itself included),
+// and through dynamic ones too with `dynamic`.
+const ancestors = (ctx: ChunkingContext, id: string, dynamic = false) => {
   const seen = new Set([id])
   const queue = [id]
   for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
-    for (const parent of ctx.getModuleInfo(next)?.importers ?? []) {
+    const info = ctx.getModuleInfo(next)
+    const parents = dynamic
+      ? [...(info?.importers ?? []), ...(info?.dynamicImporters ?? [])]
+      : (info?.importers ?? [])
+    for (const parent of parents) {
       if (seen.has(parent)) continue
       seen.add(parent)
       queue.push(parent)
@@ -117,9 +124,16 @@ function calendarChunk() {
       const from = ancestors(ctx, id)
       const reachedBy = (root: RegExp) =>
         from.some((module) => root.test(module))
+      // A guest page's lazy parts (the landing's films, the sign-in's auth
+      // client) must not import the calendar's chunk either: a module they
+      // share with the calendar stays out of it (calendar.html still
+      // preloads it, as one of the calendar chunk's static imports).
+      const reachedByGuest = ancestors(ctx, id, true).some((module) =>
+        GUEST_ROOT.test(module)
+      )
       return reachedBy(CALENDAR_ROOT) &&
         !reachedBy(ENTRY_ROOT) &&
-        !reachedBy(GUEST_ROOT)
+        !reachedByGuest
         ? "calendar"
         : null
     },
