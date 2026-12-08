@@ -34,22 +34,29 @@ export function RouteProgress() {
 
   useEffect(() => {
     if (pending) {
+      let frame = 0
       const show = window.setTimeout(() => {
         // Restarting mid-fade: snap back to empty first (idle has no
-        // transition), then start creeping on the next frame.
+        // transition), then start creeping two frames later.
         if (phaseRef.current === "done") {
           setPhase("idle")
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => setPhase("loading"))
-          )
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => setPhase("loading"))
+          })
         } else {
           setPhase("loading")
         }
       }, SHOW_AFTER_MS)
-      return () => window.clearTimeout(show)
+      // A navigation that ends before the bar starts creeping leaves it
+      // idle: nothing scheduled may bring it back afterwards.
+      return () => {
+        window.clearTimeout(show)
+        cancelAnimationFrame(frame)
+      }
     }
-    if (phaseRef.current !== "loading") return undefined
-    setPhase("done")
+    if (phaseRef.current === "idle") return undefined
+    // Loading finishes; a fade cut short by a quick navigation resumes.
+    if (phaseRef.current === "loading") setPhase("done")
     const reset = window.setTimeout(() => setPhase("idle"), FINISH_MS)
     return () => window.clearTimeout(reset)
   }, [pending])
