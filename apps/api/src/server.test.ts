@@ -535,3 +535,135 @@ describe("server with a dangling symlink in the build", () => {
     }
   })
 })
+
+describe("server with baked pages", () => {
+  const page = (name: string) => `<!doctype html><title>${name}</title>`
+  const MANIFEST = [
+    { path: "/", file: "index.html", index: true },
+    { path: "/sign-in", file: "sign-in.html", index: true },
+    { path: "/calendar", file: "calendar.html", index: false },
+    { path: "/invite/new", file: "invite-new.html", index: false },
+    { path: "/invite/$id", file: "invite-_id.html", index: false },
+  ]
+  let root: string
+  let baked: ReturnType<typeof createServer>
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "web-pages-"))
+    const dist = join(root, "dist")
+    await mkdir(join(dist, "_pages"), { recursive: true })
+    await writeFile(join(dist, "index.html"), page("base"))
+    await writeFile(join(dist, "robots.txt"), "User-agent: *\nAllow: /\n")
+    await writeFile(join(dist, "sitemap.xml"), "<urlset></urlset>")
+    for (const [file, title] of [
+      ["index.html", "home"],
+      ["sign-in.html", "sign-in"],
+      ["calendar.html", "calendar"],
+      ["invite-new.html", "invite-new"],
+      ["invite-_id.html", "invite-id"],
+      ["404.html", "not-found"],
+    ] as const) {
+      await writeFile(join(dist, "_pages", file), page(title))
+    }
+    await writeFile(
+      join(dist, "_pages", "manifest.json"),
+      JSON.stringify(MANIFEST)
+    )
+    baked = createServer({ webDist: dist })
+  })
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  test("an unknown path answering 200 (soft 404) is a real 404 with the SPA and noindex", async () => {
+    const res = await baked.request("/nope/at/all")
+    expect(res.status).toBe(404)
+    expect(res.headers.get("x-robots-tag")).toBe("noindex")
+    expect(res.headers.get("content-type")).toContain("text/html")
+    expect(await res.text()).toBe(page("not-found"))
+    expect(res.headers.get("etag")).toBeNull()
+  })
+
+  test("a 404 answering a HEAD request keeps the status and has no body", async () => {
+    const res = await baked.request("/nope", { method: "HEAD" })
+    expect(res.status).toBe(404)
+    expect(await res.text()).toBe("")
+  })
+
+  test.each(["/calendar", "/calendar/", "/invite/new", "/invite/abc"])(
+    "private page %s is served but marked noindex",
+    async (path) => {
+      const res = await baked.request(path)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("x-robots-tag")).toBe("noindex")
+    }
+  )
+
+  test("a public page carrying noindex would drop it from search", async () => {
+    for (const path of ["/", "/sign-in", "/sign-in/"]) {
+      const res = await baked.request(path)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("x-robots-tag")).toBeNull()
+      expect(res.headers.get("cache-control")).toBe("no-cache")
+    }
+    expect(await (await baked.request("/sign-in")).text()).toBe(page("sign-in"))
+  })
+
+  test("a param route swallowing a static sibling would show the wrong head", async () => {
+    expect(await (await baked.request("/invite/new")).text()).toBe(
+      page("invite-new")
+    )
+    expect(await (await baked.request("/invite/abc")).text()).toBe(
+      page("invite-id")
+    )
+    expect((await baked.request("/invite/")).status).toBe(404)
+    expect((await baked.request("/invite/a/b")).status).toBe(404)
+  })
+
+  test("a baked page not answering 304 would re-download the HTML on every visit", async () => {
+    const first = await baked.request("/sign-in")
+    const again = await baked.request("/sign-in", {
+      headers: { "If-None-Match": first.headers.get("etag")! },
+    })
+    expect(again.status).toBe(304)
+  })
+
+  test("robots.txt and sitemap.xml are served as static files, not as the SPA", async () => {
+    const robots = await baked.request("/robots.txt")
+    expect(robots.status).toBe(200)
+    expect(robots.headers.get("content-type")).toContain("text/plain")
+    expect(await robots.text()).toContain("Allow: /")
+    const sitemap = await baked.request("/sitemap.xml")
+    expect(sitemap.status).toBe(200)
+    expect(sitemap.headers.get("content-type")).toContain("xml")
+    expect(await sitemap.text()).toBe("<urlset></urlset>")
+  })
+
+  test.each([
+    "/_pages/index.html",
+    "/_pages/manifest.json",
+    "/_pages/",
+    "/_pages",
+  ])(
+    "the baked copy %s exposed under its own URL would duplicate the page",
+    async (path) => {
+      const res = await baked.request(path)
+      expect(res.status).toBe(404)
+      expect(res.headers.get("content-type")).not.toContain("text/html")
+    }
+  )
+
+  test("a build without the manifest keeps answering 200 + index.html for any path", async () => {
+    const dist = join(root, "old")
+    await mkdir(dist, { recursive: true })
+    await writeFile(join(dist, "index.html"), page("base"))
+    const old = createServer({ webDist: dist })
+    for (const path of ["/", "/anything/at/all"]) {
+      const res = await old.request(path)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("x-robots-tag")).toBeNull()
+      expect(await res.text()).toBe(page("base"))
+    }
+  })
+})

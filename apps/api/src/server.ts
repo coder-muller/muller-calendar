@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
 import { extname, join, resolve, sep } from "node:path"
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { secureHeaders } from "hono/secure-headers"
@@ -15,6 +15,10 @@ import {
 const CALENDAR_HTML = "calendar.html"
 /** Paths whose first screen is the calendar (`/app` redirects to it). */
 const CALENDAR_PATH = /^\/(calendar|app)\/?$/
+
+/** Per-page HTML baked by the web build (see seoPages in its vite config). */
+const PAGES_DIR = "_pages"
+const NOT_FOUND_PAGE = "404.html"
 
 const NO_CACHE = "no-cache"
 const IMMUTABLE = "public, max-age=31536000, immutable"
@@ -122,17 +126,21 @@ function fileResponse(
   files: Map<string, StaticFile>,
   cacheControl: string,
   variants?: Variants,
-  contentType?: string
+  contentType?: string,
+  extra: { status?: number; headers?: Record<string, string> } = {}
 ) {
   const meta = files.get(path)!
   const file = Bun.file(path)
   const headers: Record<string, string> = {
     "Cache-Control": cacheControl,
     "Content-Type": contentType ?? file.type,
+    ...extra.headers,
   }
+  const status = extra.status ?? 200
   // Hashed assets never change under their URL; everything else revalidates
   // with a weak validator (size + mtime) so unchanged files cost a 304.
-  if (cacheControl !== IMMUTABLE) {
+  // (Not on an error page: a 304 for it would turn a revisit into "unchanged".)
+  if (cacheControl !== IMMUTABLE && status === 200) {
     headers["ETag"] =
       `W/"${meta.size.toString(36)}-${Math.floor(meta.mtimeMs).toString(36)}"`
     headers["Last-Modified"] = new Date(meta.mtimeMs).toUTCString()
@@ -161,8 +169,53 @@ function fileResponse(
     }
   }
   headers["Content-Length"] = String(size)
-  return new Response(request.method === "HEAD" ? null : body, { headers })
+  return new Response(request.method === "HEAD" ? null : body, {
+    status,
+    headers,
+  })
 }
+
+type PageRoute = { segments: string[]; file: string; index: boolean }
+
+// The page table the web build wrote, in matching order (static paths before
+// `$param` ones). A build without it (older output, tests) serves the one
+// index.html for everything, as before.
+function loadPages(root: string, files: Map<string, StaticFile>) {
+  let raw: unknown
+  try {
+    raw = JSON.parse(
+      readFileSync(join(root, PAGES_DIR, "manifest.json"), "utf8")
+    )
+  } catch {
+    return null
+  }
+  if (!Array.isArray(raw)) return null
+  const routes: PageRoute[] = []
+  for (const entry of raw) {
+    const { path, file, index } = entry ?? {}
+    if (typeof path !== "string" || typeof file !== "string") continue
+    const target = join(root, PAGES_DIR, file)
+    if (!files.has(target)) continue
+    routes.push({
+      segments: path.split("/").filter(Boolean),
+      file: target,
+      index: index !== false,
+    })
+  }
+  const notFound = join(root, PAGES_DIR, NOT_FOUND_PAGE)
+  return { routes, notFound: files.has(notFound) ? notFound : null }
+}
+
+const matchRoute = (routes: PageRoute[], pathname: string) => {
+  const parts = pathname.split("/").filter(Boolean)
+  return routes.find(
+    ({ segments }) =>
+      segments.length === parts.length &&
+      segments.every((part, i) => part.startsWith("$") || part === parts[i])
+  )
+}
+
+const NOINDEX = { "X-Robots-Tag": "noindex" }
 
 /**
  * Conditional GET for API JSON, plus compression. Order matters: the ETag is
@@ -297,6 +350,7 @@ export function createServer(
   if (options.webDist) {
     const root = resolve(options.webDist)
     const { files, variants } = scanDist(root)
+    const pages = loadPages(root, files)
 
     server.use("*", async (c, next) => {
       if (c.req.method !== "GET" && c.req.method !== "HEAD") return next()
@@ -309,6 +363,15 @@ export function createServer(
       }
       if (pathname.includes("\0") || pathname.includes("\\")) {
         return c.text("Bad Request", 400)
+      }
+
+      // The baked pages are served only through their route, never as copies
+      // under their own URL.
+      if (
+        pages &&
+        (pathname === `/${PAGES_DIR}` || pathname.startsWith(`/${PAGES_DIR}/`))
+      ) {
+        return c.text("Not Found", 404)
       }
 
       const isAsset = pathname.startsWith("/assets/")
@@ -329,6 +392,29 @@ export function createServer(
       // Missing assets and missing files with an extension stay 404.
       if (isAsset || extname(pathname) !== "") {
         return c.text("Not Found", 404)
+      }
+
+      // A known page gets its own baked head (title, description, robots);
+      // an unknown path gets a real 404 that still renders the SPA's
+      // not-found screen.
+      if (pages) {
+        const page = matchRoute(pages.routes, pathname)
+        const file = page?.file ?? pages.notFound
+        if (file) {
+          const visible = page?.index === true
+          return fileResponse(
+            fileRequest(c),
+            file,
+            files,
+            NO_CACHE,
+            variants.get(file),
+            "text/html; charset=utf-8",
+            {
+              status: page ? 200 : 404,
+              headers: visible ? undefined : NOINDEX,
+            }
+          )
+        }
       }
 
       // SPA fallback so client-side routes work. The calendar's first screen
