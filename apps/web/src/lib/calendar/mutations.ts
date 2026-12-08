@@ -332,6 +332,7 @@ export function usePreviewEvent() {
 
 export function useCreateEvent() {
   const cache = useEventsCache()
+  const queryClient = useQueryClient()
   const spaceId = useActiveSpaceId()
 
   return useMutation({
@@ -340,13 +341,26 @@ export function useCreateEvent() {
         (
           await unwrap(
             api.api.spaces.events.$post(
-              { json: serializeEventInput(input) },
+              {
+                json: {
+                  ...serializeEventInput(input),
+                  ...(input.templateId ? { templateId: input.templateId } : {}),
+                },
+              },
               spaceRequest(spaceId)
             )
           )
         ).event
       ),
-    onSettled: () => cache.settle(),
+    onSettled: (_event, _error, input) => {
+      // A template's use count orders the list.
+      if (input.templateId) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.templates(spaceId),
+        })
+      }
+      return cache.settle()
+    },
   })
 }
 
