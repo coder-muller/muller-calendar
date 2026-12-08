@@ -25,7 +25,7 @@ function subscribe(listener: () => void) {
 }
 
 /** Starts the fetch once; a failed one is tried again by the next call. */
-export function preloadDevices() {
+function preloadDevices() {
   pending ??= import("./devices-stage").then(
     (module) => {
       stage = { Component: module.default }

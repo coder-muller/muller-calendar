@@ -13,9 +13,7 @@ import type { ConfirmationAction } from "@/lib/spaces/types"
 export {
   hasPlatformAuthenticator,
   passkeyErrorKind,
-  supportsConditionalPasskeys,
   supportsPasskeys,
-  type PasskeyErrorKind,
 } from "@/lib/auth/passkey-support"
 
 /** My passkeys, newest data from the server. */
