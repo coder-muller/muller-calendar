@@ -340,7 +340,7 @@ export default function DevicesStage() {
     <div
       ref={stage}
       aria-hidden
-      className="relative pb-16 select-none sm:pb-20 md:pr-[12%]"
+      className="relative mt-12 pb-16 select-none sm:mt-16 sm:pb-20 md:pr-[12%]"
     >
       <m.div {...rise(0, 16, 0.6)}>
         <Desktop synced={synced} />
