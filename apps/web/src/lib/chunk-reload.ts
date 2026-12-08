@@ -33,7 +33,7 @@ const browser = (): Env => {
   try {
     storage = window.sessionStorage
   } catch {
-    // Blocked storage: the reload below still happens, without the guard.
+    // Blocked storage: no guard, so no reload (see reloadOnce).
   }
   return {
     now: Date.now,
@@ -42,15 +42,21 @@ const browser = (): Env => {
   }
 }
 
-/** Reloads unless it already did a moment ago. True when it reloaded. */
+/**
+ * Reloads unless it already did a moment ago. True when it reloaded. Without
+ * working storage there is no way to tell a second failure from the first,
+ * so it never reloads: the error screen (with its retry) is the safe fallback.
+ */
 function reloadOnce(env: Env = browser()) {
   const now = env.now()
+  if (!env.storage) return false
   try {
-    const last = Number(env.storage?.getItem(STORAGE_KEY))
+    const last = Number(env.storage.getItem(STORAGE_KEY))
     if (Number.isFinite(last) && now - last < LOOP_WINDOW_MS) return false
-    env.storage?.setItem(STORAGE_KEY, String(now))
+    env.storage.setItem(STORAGE_KEY, String(now))
   } catch {
-    // Storage threw (private mode, quota): reload anyway, once per call.
+    // Storage threw (private mode, quota): same as no storage.
+    return false
   }
   env.reload()
   return true
@@ -64,6 +70,9 @@ export function reloadOnChunkError(error: unknown, env?: Env) {
 /** Vite fires `vite:preloadError` when a dynamic import's chunk fails. */
 export function watchChunkLoadErrors() {
   window.addEventListener("vite:preloadError", (event) => {
+    // Offline, the chunk is not gone, the network is: a reload would only
+    // drop what the person was doing. Let the error screen offer a retry.
+    if (!navigator.onLine) return
     // Swallow the error only when the reload takes over; otherwise it
     // propagates to the route's error screen as usual.
     if (reloadOnce()) event.preventDefault()

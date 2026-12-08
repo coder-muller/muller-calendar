@@ -66,11 +66,11 @@ describe("chunk reload", () => {
     expect(reloadOnChunkError(error, env)).toBe(true)
   })
 
-  test("blocked storage making the reload throw would leave the error screen stuck", () => {
+  test("blocked storage, with no loop guard, would reload on every failure forever", () => {
     const env = makeEnv(undefined, true)
     const error = new TypeError("Failed to fetch dynamically imported module")
-    expect(reloadOnChunkError(error, env)).toBe(true)
-    expect(env.reloads).toBe(1)
+    expect(reloadOnChunkError(error, env)).toBe(false)
+    expect(env.reloads).toBe(0)
   })
 
   test("a non-chunk error reloading the page would discard the person's work", () => {
