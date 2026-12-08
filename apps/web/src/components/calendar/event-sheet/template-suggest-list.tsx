@@ -5,7 +5,7 @@ import { m, useReducedMotion } from "motion/react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { CalendarDot } from "@/components/calendar/calendar-dot"
+import { TemplateDot } from "@/components/calendar/event-sheet/template-dot"
 import { Highlight } from "@/components/search/highlight"
 import type { TemplateMatch } from "@/lib/templates/suggest"
 
@@ -58,7 +58,7 @@ function Row({
         </>
       ) : (
         <>
-          {item.calendar ? <CalendarDot color={item.calendar.color} /> : null}
+          <TemplateDot calendar={item.calendar} />
           <span className="min-w-0 flex-1 truncate text-foreground/80">
             <Highlight text={item.template.name} ranges={item.ranges} />
           </span>
@@ -117,10 +117,16 @@ export function SuggestList({
       style={{ transformOrigin: "top" }}
       className={cn("absolute inset-x-0 top-1 z-30")}
     >
-      <div className="rounded-xl bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+      <div className="rounded-xl bg-popover p-1 text-popover-foreground shadow-sm ring-1 ring-foreground/10">
         {slash ? null : (
-          <p className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">
+          <p className="flex items-baseline justify-between px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">
             Modelos
+            <span
+              aria-hidden
+              className="hidden text-muted-foreground/60 pointer-fine:inline"
+            >
+              ↓ para escolher
+            </span>
           </p>
         )}
         {slash && none ? (

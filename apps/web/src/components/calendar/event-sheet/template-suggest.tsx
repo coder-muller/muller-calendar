@@ -191,7 +191,7 @@ export function TemplateSuggest({
           if (mode === "slash" || engaged) {
             event.preventDefault()
             choose(items[active])
-          }
+          } else setDismissedFor(title)
           return
         case "Tab":
           if (event.shiftKey || !engaged || !items[active]) return
