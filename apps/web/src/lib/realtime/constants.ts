@@ -26,6 +26,11 @@ export const HIDDEN_RECONNECT_MS = 60_000
 export const RECONNECT_BASE_MS = 5_000
 export const RECONNECT_MAX_MS = 120_000
 
-export const REALTIME_TOPICS = ["calendars", "events", "templates", "space"] as const
+export const REALTIME_TOPICS = [
+  "calendars",
+  "events",
+  "templates",
+  "space",
+] as const
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
