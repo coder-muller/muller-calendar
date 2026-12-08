@@ -95,6 +95,7 @@ export function AuthoringField({
   maxLength,
   invalid,
   describedBy,
+  onBlur,
 }: {
   ref?: Ref<AuthoringHandle>
   id: string
@@ -106,6 +107,7 @@ export function AuthoringField({
   maxLength?: number
   invalid?: boolean
   describedBy?: string
+  onBlur?: () => void
 }) {
   const fieldRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -166,6 +168,7 @@ export function AuthoringField({
     "aria-describedby": describedBy,
     autoComplete: "off",
     onScroll: sync,
+    onBlur,
   } as const
   const surface = cn(
     "relative w-full min-w-0 border-input bg-transparent shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30",

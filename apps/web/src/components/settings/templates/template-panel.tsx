@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconPlus, IconTrash } from "@tabler/icons-react"
 import type { CalendarColor } from "api/calendar-shared"
@@ -32,6 +33,7 @@ import {
 
 import { SubmitButton } from "@/components/auth/submit-button"
 import { CalendarDot } from "@/components/calendar/calendar-dot"
+import { KbdHint } from "@/components/calendar/event-sheet/kbd-hint"
 import { SWIPE_IGNORE } from "@/components/calendar/event-sheet/swipe-ignore"
 import { apiErrorMessage, isApiError } from "@/lib/api"
 import { templateFieldNames } from "@/lib/templates/fields"
@@ -47,6 +49,7 @@ import {
 import {
   ChipText,
   FieldChip,
+  NoCalendarDot,
   TEMPLATE_NAME_ID,
   TemplatePreview,
   summarize,
@@ -65,17 +68,12 @@ export type CalendarOption = {
 }
 
 function OptionDot({ color }: { color: CalendarColor | null }) {
-  return color ? (
-    <CalendarDot color={color} />
-  ) : (
-    <span
-      aria-hidden
-      className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30"
-    />
-  )
+  return color ? <CalendarDot color={color} /> : <NoCalendarDot />
 }
 
 const NONE = "none"
+/** The name counter shows up when the limit is near. */
+const NAME_COUNT_FROM = 70
 const UNCLOSED_MESSAGE = "Campo sem fechar: feche com }"
 
 const schema = z.object({
@@ -220,7 +218,29 @@ function CalendarSelect({
   )
 }
 
+/** Chips shown before "+N": about two rows. */
+const CHIPS_SHOWN = 8
+
 function FieldsSummary({ names }: { names: readonly string[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(false)
+
+  // The box grows or shrinks to the new height in 180ms; no motion if the
+  // person asked for less.
+  function toggle() {
+    const node = box.current
+    const from = node?.offsetHeight ?? 0
+    flushSync(() => setExpanded((value) => !value))
+    if (!node || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return
+    node.animate(
+      [{ height: `${from}px` }, { height: `${node.offsetHeight}px` }],
+      { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+    )
+  }
+  const hidden = names.length - CHIPS_SHOWN
+  const collapsed = hidden > 0 && !expanded
+  const shown = collapsed ? names.slice(0, CHIPS_SHOWN) : names
   return (
     <div className="flex flex-col gap-1.5">
       <Label>Campos</Label>
@@ -230,13 +250,27 @@ function FieldsSummary({ names }: { names: readonly string[] }) {
           título ou na descrição.
         </p>
       ) : (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Campos do modelo">
-          {names.map((name) => (
-            <li key={name} className="max-w-full min-w-0 text-sm">
-              <FieldChip className="px-2 py-0.5">{name}</FieldChip>
-            </li>
-          ))}
-        </ul>
+        <div ref={box} className="overflow-hidden">
+          <ul className="flex flex-wrap gap-1.5" aria-label="Campos do modelo">
+            {shown.map((name) => (
+              <li key={name} className="max-w-full min-w-0 text-sm">
+                <FieldChip className="px-2 py-0.5">{name}</FieldChip>
+              </li>
+            ))}
+            {hidden > 0 ? (
+              <li className="text-sm">
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  onClick={toggle}
+                  className="inline-block cursor-pointer rounded-[5px] px-2 py-0.5 text-[0.92em] leading-[1.35] text-muted-foreground transition-[color,background-color,scale] duration-150 outline-none [-webkit-tap-highlight-color:transparent] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-[0.96] pointer-coarse:py-2"
+                >
+                  {expanded ? "Mostrar menos" : `+${hidden}`}
+                </button>
+              </li>
+            ) : null}
+          </ul>
+        </div>
       )}
     </div>
   )
@@ -253,9 +287,6 @@ function PreviewBlock({
     <div className="flex flex-col gap-1.5">
       <Label>Prévia</Label>
       <TemplatePreview title={title} description={description} />
-      <p className="px-0.5 text-xs text-muted-foreground">
-        Assim o evento abre; cada campo marcado espera ser preenchido.
-      </p>
     </div>
   )
 }
@@ -289,7 +320,7 @@ export function TemplatePeek({
           </p>
         ) : null}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t px-5 py-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t px-5 pt-5 pb-6">
         <div className="flex flex-col gap-1.5">
           <Label>Título do evento</Label>
           <p className="px-0.5 text-sm leading-6 [overflow-wrap:anywhere]">
@@ -391,13 +422,20 @@ export function TemplateEditor({
         ]
       : calendars
 
+  const name = useWatch({ control, name: "name" })
+  // Typing a brace is not yet a mistake: the warning waits for the field to
+  // be left (a save checks it too).
+  const [left, setLeft] = useState({ title: false, description: false })
+  const leave = (key: "title" | "description") => () =>
+    setLeft((current) => (current[key] ? current : { ...current, [key]: true }))
   const names = templateFieldNames(title, description)
-  // A brace left open warns while typing; the other errors wait for a save.
+  // A brace left open warns once the field is left; the other errors wait for a save.
   const titleError =
-    errors.title?.message ?? (unclosedBrace(title) ? UNCLOSED_MESSAGE : null)
+    errors.title?.message ??
+    (left.title && unclosedBrace(title) ? UNCLOSED_MESSAGE : null)
   const descriptionError =
     errors.description?.message ??
-    (unclosedBrace(description) ? UNCLOSED_MESSAGE : null)
+    (left.description && unclosedBrace(description) ? UNCLOSED_MESSAGE : null)
 
   const submit = handleSubmit(async (values) => {
     const input = {
@@ -476,15 +514,20 @@ export function TemplateEditor({
             aria-describedby={errors.name ? nameHelp : undefined}
             autoComplete="off"
             enterKeyHint="next"
+            maxLength={TEMPLATE_NAME_MAX}
             {...SWIPE_IGNORE}
             className="w-full min-w-0 truncate bg-transparent font-display text-xl leading-tight font-medium tracking-tight outline-none placeholder:text-muted-foreground/60"
           />
           {errors.name?.message ? (
             <ErrorLine id={nameHelp}>{errors.name.message}</ErrorLine>
+          ) : name.length >= NAME_COUNT_FROM ? (
+            <p className="px-0.5 text-xs text-muted-foreground tabular-nums">
+              {name.length}/{TEMPLATE_NAME_MAX}
+            </p>
           ) : null}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain border-t px-5 py-5">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain border-t px-5 pt-5 pb-6">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={calendarId}>Calendário</Label>
             <Controller
@@ -522,6 +565,7 @@ export function TemplateEditor({
                   onChange={field.onChange}
                   label="Título do evento"
                   placeholder="Audiência — {Cliente}"
+                  onBlur={leave("title")}
                   invalid={Boolean(titleError)}
                   describedBy={titleError ? titleHelp : undefined}
                 />
@@ -556,6 +600,7 @@ export function TemplateEditor({
                   label="Descrição"
                   placeholder={"Processo nº {Nº do processo}\nVara: {Vara}"}
                   maxLength={TEMPLATE_DESCRIPTION_MAX}
+                  onBlur={leave("description")}
                   invalid={Boolean(descriptionError)}
                   describedBy={descriptionError ? descriptionHelp : undefined}
                 />
@@ -596,9 +641,7 @@ export function TemplateEditor({
               className="h-11 w-auto sm:h-10"
             >
               Salvar
-              <kbd className="font-sans text-xs opacity-60 max-md:hidden">
-                ⌘↵
-              </kbd>
+              <KbdHint />
             </SubmitButton>
           </div>
         </div>
