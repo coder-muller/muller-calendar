@@ -17,6 +17,9 @@ import { MailMark } from "@/components/auth/mail-mark"
 import { ResetPasswordFlow } from "@/components/auth/reset-password-flow"
 import { SignInFlow } from "@/components/auth/sign-in-flow"
 import { SignUpFlow } from "@/components/auth/sign-up-flow"
+import { preloadAuthClient } from "@/lib/auth/lazy-client"
+import { preloadCredentialResolvers } from "@/lib/auth/lazy-resolver"
+import { whenIdle } from "@/lib/idle"
 import {
   AnimatedHeight,
   StepTransition,
@@ -55,6 +58,33 @@ function useEntering(routeId: string | undefined) {
   }, [])
 
   return entering
+}
+
+/**
+ * The pages paint without zod and the auth client: a submit needs them, so
+ * they load once the page is idle, or at the first touch (a focus, a tap or
+ * a key), whichever comes first.
+ */
+function usePreloadAuthCode() {
+  useEffect(() => {
+    const preload = () => {
+      preloadCredentialResolvers()
+      preloadAuthClient()
+    }
+    const cancelIdle = whenIdle(preload)
+    const events = ["focusin", "pointerdown", "keydown"] as const
+    const onIntent = () => {
+      cancelIdle()
+      preload()
+      for (const name of events) document.removeEventListener(name, onIntent)
+    }
+    for (const name of events) document.addEventListener(name, onIntent)
+
+    return () => {
+      cancelIdle()
+      for (const name of events) document.removeEventListener(name, onIntent)
+    }
+  }, [])
 }
 
 /** The mark stays still; the mail illustration crossfades in over it. */
@@ -97,6 +127,7 @@ export function AuthLayout() {
   })
   const [mark, setMark] = useState<AuthMarkKind>("logo")
   const entering = useEntering(routeId)
+  usePreloadAuthCode()
   const Flow = routeId ? FLOWS[routeId] : undefined
 
   return (

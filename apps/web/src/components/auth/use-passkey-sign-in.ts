@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { WebAuthnAbortService } from "@simplewebauthn/browser"
 
 import { useFinishSignInOrReload } from "@/components/auth/use-finish-sign-in"
-import { authClient } from "@/lib/auth/client"
+import { whenIdle } from "@/lib/idle"
+import { authClient } from "@/lib/auth/lazy-client"
 import {
   passkeyErrorKind,
   supportsConditionalPasskeys,
   supportsPasskeys,
-} from "@/lib/auth/passkeys"
+} from "@/lib/auth/passkey-support"
+import {
+  cancelPasskeyCeremony,
+  loadPasskeyRuntime,
+} from "@/lib/auth/passkey-runtime"
 
 export const PASSKEY_SIGN_IN_ERROR =
   "Não foi possível entrar com o passkey. Tente de novo ou use a senha."
@@ -28,13 +32,13 @@ export function usePasskeySignIn() {
     mounted.current = true
     return () => {
       mounted.current = false
-      WebAuthnAbortService.cancelCeremony()
+      cancelPasskeyCeremony()
     }
   }, [])
 
   const signIn = useCallback(async (): Promise<PasskeyOutcome> => {
     // A pending autofill ceremony must not also finish while this one runs.
-    WebAuthnAbortService.cancelCeremony()
+    cancelPasskeyCeremony()
     setPending(true)
     let outcome: PasskeyOutcome = "failed"
 
@@ -75,11 +79,16 @@ export function usePasskeyAutofill() {
   useEffect(() => {
     if (!supportsPasskeys()) return undefined
     let active = true
+    let armed = false
 
-    void supportsConditionalPasskeys().then(async (available) => {
-      if (!available || !active) return
+    async function arm() {
+      if (armed) return
+      armed = true
+      if (!(await supportsConditionalPasskeys()) || !active) return
 
       try {
+        await loadPasskeyRuntime()
+        if (!active) return
         const { error } = await authClient.signIn.passkey({ autoFill: true })
         if (!active || error) return
       } catch {
@@ -87,11 +96,24 @@ export function usePasskeyAutofill() {
       }
 
       await finish()
-    })
+    }
+
+    // The page paints without the auth client: the wait for a pick starts
+    // once it is idle, or at the first touch of the page, whichever is first.
+    const cancelIdle = whenIdle(() => void arm())
+    const onIntent = () => {
+      cancelIdle()
+      void arm()
+    }
+    document.addEventListener("focusin", onIntent, { once: true })
+    document.addEventListener("pointerdown", onIntent, { once: true })
 
     return () => {
       active = false
-      WebAuthnAbortService.cancelCeremony()
+      cancelIdle()
+      document.removeEventListener("focusin", onIntent)
+      document.removeEventListener("pointerdown", onIntent)
+      cancelPasskeyCeremony()
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `round` restarts the wait after another ceremony took its place
   }, [finish, round])

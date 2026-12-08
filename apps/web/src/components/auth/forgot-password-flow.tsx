@@ -1,4 +1,3 @@
-import { zodResolver } from "@hookform/resolvers/zod"
 import { getRouteApi, useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
@@ -10,8 +9,9 @@ import { AuthStage } from "@/components/auth/auth-stage"
 import { SubmitButton } from "@/components/auth/submit-button"
 import { TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
-import { authClient } from "@/lib/auth/client"
-import { emailStepSchema } from "@/lib/auth/credential-schemas"
+import { authClient } from "@/lib/auth/lazy-client"
+import type { emailStepSchema } from "@/lib/auth/credential-schemas"
+import { lazyResolver } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 const authRoute = getRouteApi("/_auth")
@@ -24,7 +24,7 @@ export function ForgotPasswordFlow() {
     unknown,
     z.output<typeof emailStepSchema>
   >({
-    resolver: zodResolver(emailStepSchema),
+    resolver: lazyResolver((r) => r.emailStep),
     defaultValues: { email: initialEmail ?? "" },
   })
   const { errors, isSubmitting } = form.formState

@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { zodResolver } from "@hookform/resolvers/zod"
 import { getRouteApi } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
@@ -17,8 +16,9 @@ import {
   VerifyCodeStep,
   verifyHeading,
 } from "@/components/auth/verify-code-step"
-import { authClient } from "@/lib/auth/client"
-import { signUpSchema } from "@/lib/auth/credential-schemas"
+import { authClient } from "@/lib/auth/lazy-client"
+import type { signUpSchema } from "@/lib/auth/credential-schemas"
+import { lazyResolver } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type Step = "form" | "verify"
@@ -91,7 +91,7 @@ function SignUpFields({
     unknown,
     z.output<typeof signUpSchema>
   >({
-    resolver: zodResolver(signUpSchema),
+    resolver: lazyResolver((r) => r.signUp),
     defaultValues: { ...initialValues, password: "" },
   })
   const { errors, isSubmitting } = form.formState

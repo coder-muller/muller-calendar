@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm } from "react-hook-form"
 import type { z } from "zod"
 import { OTP_LENGTH } from "api/auth-constants"
@@ -11,7 +10,8 @@ import { OtpStatus } from "@/components/auth/otp-status"
 import { ResendCodeButton } from "@/components/auth/resend-code-button"
 import type { ResendOutcome } from "@/components/auth/run-resend"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
-import { codeSchema } from "@/lib/auth/credential-schemas"
+import type { codeSchema } from "@/lib/auth/credential-schemas"
+import { lazyResolver } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type CodeError = { code?: string; status?: number }
@@ -52,7 +52,7 @@ export function CodeEntry({
     unknown,
     z.output<typeof codeSchema>
   >({
-    resolver: zodResolver(codeSchema),
+    resolver: lazyResolver((r) => r.code),
     defaultValues: { code: "" },
     // Partial codes are never "invalid": only a full code is judged.
     reValidateMode: "onSubmit",

@@ -5,7 +5,7 @@ import { AuthEmail } from "@/components/auth/auth-shell"
 import { CodeEntry } from "@/components/auth/code-entry"
 import { runResend } from "@/components/auth/run-resend"
 import { useFinishSignIn } from "@/components/auth/use-finish-sign-in"
-import { authClient } from "@/lib/auth/client"
+import { authClient } from "@/lib/auth/lazy-client"
 
 /** Heading of the "check your e-mail" step that confirms an account. */
 export function verifyHeading(email: string) {

@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { zodResolver } from "@hookform/resolvers/zod"
 import { getRouteApi } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
@@ -27,13 +26,14 @@ import {
   VerifyCodeStep,
   verifyHeading,
 } from "@/components/auth/verify-code-step"
-import { authClient } from "@/lib/auth/client"
-import {
+import { authClient } from "@/lib/auth/lazy-client"
+import type {
   emailStepSchema,
   signInPasswordSchema,
 } from "@/lib/auth/credential-schemas"
+import { lazyResolver } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
-import { supportsPasskeys } from "@/lib/auth/passkeys"
+import { supportsPasskeys } from "@/lib/auth/passkey-support"
 import { siteName } from "@/lib/site"
 
 type Step = "email" | "password" | "code" | "verify"
@@ -126,7 +126,7 @@ function EmailStep({
     unknown,
     z.output<typeof emailStepSchema>
   >({
-    resolver: zodResolver(emailStepSchema),
+    resolver: lazyResolver((r) => r.emailStep),
     defaultValues: { email },
   })
   const { errors } = form.formState
@@ -220,7 +220,7 @@ function PasswordStep({
     unknown,
     z.output<typeof signInPasswordSchema>
   >({
-    resolver: zodResolver(signInPasswordSchema),
+    resolver: lazyResolver((r) => r.signInPassword),
     defaultValues: { password: "" },
   })
   const { errors, isSubmitting } = form.formState

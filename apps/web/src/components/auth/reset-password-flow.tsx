@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { zodResolver } from "@hookform/resolvers/zod"
 import { getRouteApi, Link } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
@@ -18,8 +17,9 @@ import type { StepDirection } from "@/components/auth/step-transition"
 import { SubmitButton } from "@/components/auth/submit-button"
 import { TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
-import { authClient } from "@/lib/auth/client"
-import { newPasswordStepSchema } from "@/lib/auth/credential-schemas"
+import { authClient } from "@/lib/auth/lazy-client"
+import type { newPasswordStepSchema } from "@/lib/auth/credential-schemas"
+import { lazyResolver } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type Step = "code" | "password" | "done"
@@ -146,7 +146,7 @@ function PasswordStep({
     unknown,
     z.output<typeof newPasswordStepSchema>
   >({
-    resolver: zodResolver(newPasswordStepSchema),
+    resolver: lazyResolver((r) => r.newPasswordStep),
     defaultValues: { password: "" },
   })
   const { errors, isSubmitting } = form.formState

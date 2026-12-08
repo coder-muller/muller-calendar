@@ -9,7 +9,7 @@ let loading: Promise<Client> | undefined
  * must not wait for it, since nothing on first paint calls it. It loads after
  * first paint (`preloadAuthClient`) or on the first call, whichever is first.
  */
-function loadAuthClient(): Promise<Client> {
+export function loadAuthClient(): Promise<Client> {
   loading ??= import("@/lib/auth/client").then((module) => module.authClient)
   // A failed load (offline) must be retried by the next call, not cached.
   loading.catch(() => {
