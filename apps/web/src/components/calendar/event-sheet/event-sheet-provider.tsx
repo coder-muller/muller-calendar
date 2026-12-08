@@ -66,8 +66,14 @@ import { toast } from "@/lib/toast"
 
 export type { EventDraft }
 
+/** What `openCreate` takes: the grid's draft, and a template to apply. */
+export type CreateOptions = Partial<EventDraft> & {
+  /** A template of the space, applied as soon as the form opens. */
+  templateId?: string
+}
+
 type Actions = {
-  openCreate: (draft?: Partial<EventDraft>) => void
+  openCreate: (options?: CreateOptions) => void
   openEvent: (event: VisibleEvent) => void
   /**
    * The quick card over `event`: a popover anchored to the element on a desk,
@@ -218,8 +224,9 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const openCreate = useCallback(
-    (partial?: Partial<EventDraft>) => {
+    (options?: CreateOptions) => {
       preloadEventSheet()
+      const { templateId, ...partial } = options ?? {}
       const draft = resolveDraft(partial)
       const list = calendarsRef.current ?? []
       // Safety net for any entry point: nowhere to put an event, nothing opens.
@@ -241,6 +248,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
           schedule: draft,
           links: [],
           recurrence: null,
+          ...(templateId ? { templateId } : {}),
         },
       }))
       // The ghost shows up with the sheet, before the form has mounted.
