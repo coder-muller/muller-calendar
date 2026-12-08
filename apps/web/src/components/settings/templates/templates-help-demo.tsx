@@ -27,12 +27,23 @@ function useDemo(active: boolean, reduced: boolean) {
     (from: number, delay: number) => {
       clock.current?.stop()
       const next = new Clock()
-      if (hovered.current || focused.current) next.pause()
+      if (hovered.current || focused.current || document.hidden) next.pause()
       clock.current = next
       void play(next, setScene, patch, from, delay)
     },
     [patch]
   )
+
+  // A hidden tab would still run (throttled) timers and re-render for nobody.
+  useEffect(() => {
+    if (!active || reduced) return undefined
+    const onVisibility = () => {
+      if (document.hidden) clock.current?.pause()
+      else if (!hovered.current && !focused.current) clock.current?.resume()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => document.removeEventListener("visibilitychange", onVisibility)
+  }, [active, reduced])
 
   // Runs only while the card is open; closing (or unmounting) drops every timer.
   useEffect(() => {
@@ -54,8 +65,9 @@ function useDemo(active: boolean, reduced: boolean) {
   const pause = useCallback((source: "hover" | "focus", value: boolean) => {
     if (source === "hover") hovered.current = value
     else focused.current = value
-    if (hovered.current || focused.current) clock.current?.pause()
-    else clock.current?.resume()
+    if (hovered.current || focused.current || document.hidden) {
+      clock.current?.pause()
+    } else clock.current?.resume()
   }, [])
 
   return { scene, go, pause }
