@@ -67,7 +67,7 @@ export function TemplatesSection({
       aria-labelledby="templates-title"
       className="flex flex-col gap-2.5"
     >
-      <div className="flex min-h-9 items-center justify-between gap-4 px-0.5">
+      <div className="flex min-h-11 items-center justify-between gap-4 px-0.5 md:min-h-9">
         <h2
           id="templates-title"
           tabIndex={-1}
