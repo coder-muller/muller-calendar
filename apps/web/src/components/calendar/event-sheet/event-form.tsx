@@ -237,8 +237,7 @@ export function EventForm({
     },
   })
   const { control, register, setValue, handleSubmit } = form
-  const { errors, isDirty, dirtyFields, isSubmitting, isSubmitted } =
-    form.formState
+  const { errors, isDirty, isSubmitting, isSubmitted } = form.formState
 
   const [start, end, allDay, calendarId, links, recurrence] = useWatch({
     control,
@@ -335,11 +334,10 @@ export function EventForm({
     reportRef.current()
   }
   useEffect(() => {
-    reportRef.current()
-  }, [isDirty, dirtyFields])
-  useEffect(() => {
-    const subscription = form.watch(() => reportRef.current())
-    return () => subscription.unsubscribe()
+    return form.subscribe({
+      formState: { values: true, isDirty: true, dirtyFields: true },
+      callback: () => reportRef.current(),
+    })
   }, [form])
 
   useEffect(() => {
