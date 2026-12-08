@@ -4,6 +4,7 @@ import {
   IconAdjustmentsHorizontal,
   IconArrowLeft,
   IconFileImport,
+  IconFileText,
   IconHistory,
   IconMail,
   IconMenu2,
@@ -31,6 +32,7 @@ import type { CurrentSpace } from "@/lib/spaces/types"
 type SettingsPath =
   | "/settings/space"
   | "/settings/members"
+  | "/settings/templates"
   | "/settings/import"
   | "/settings/audit"
   | "/settings/account"
@@ -59,6 +61,8 @@ const GROUPS: readonly { label: string; entries: readonly NavEntry[] }[] = [
         icon: IconAdjustmentsHorizontal,
       },
       { to: "/settings/members", label: "Membros", icon: IconUsers },
+      // Everyone in the space can read them; creating is gated inside.
+      { to: "/settings/templates", label: "Modelos", icon: IconFileText },
       // Anyone can bring events into a "Só eu" calendar, so no permission gate.
       { to: "/settings/import", label: "Importar", icon: IconFileImport },
       {

@@ -19,13 +19,17 @@ import { CommandIntents } from "@/components/calendar/command-intents"
 import { SearchReveal } from "@/components/search/search-reveal"
 import { CalendarSidebar } from "@/components/calendar/sidebar/calendar-sidebar"
 import { Toolbar } from "@/components/calendar/toolbar/toolbar"
-import { useNewEvent } from "@/components/calendar/toolbar/use-new-event"
+import {
+  useNewEvent,
+  useOpenNewEvent,
+} from "@/components/calendar/toolbar/use-new-event"
 import { EventSheetProvider } from "@/components/calendar/event-sheet/event-sheet-provider"
 import { ScopeDialogProvider } from "@/components/calendar/event-sheet/scope-dialog"
 import { CalendarViews } from "@/components/calendar/views/calendar-views"
 import { useCalendarNav } from "@/components/calendar/use-calendar-nav"
 import { useCalendarShortcuts } from "@/components/calendar/use-calendar-shortcuts"
 import { whenIdle } from "@/lib/idle"
+import { usePrefetchTemplates } from "@/lib/templates/queries"
 
 /** The 264px aside, a little wider than settings' for the mini month. */
 const SIDEBAR_STYLE: CSSProperties & Record<"--sidebar-width", string> = {
@@ -57,6 +61,13 @@ const loadAnimationFeatures = () =>
 function CalendarLayout() {
   const nav = useCalendarNav()
   const newEvent = useNewEvent(nav.view, nav.anchor, nav.compact, nav.count)
+  const newEventFromTemplate = useOpenNewEvent(
+    nav.view,
+    nav.anchor,
+    nav.compact,
+    nav.count
+  )
+  usePrefetchTemplates()
   const { openPanel: openExportPanel } = useExportActions()
   // The panel's code loads once the first screen is ready and the browser is
   // idle; the shortcut, the button (hover, focus, click) and the palette's
@@ -91,7 +102,10 @@ function CalendarLayout() {
         <LazyExportPanel nav={nav} />
       </Suspense>
       <SearchReveal />
-      <CommandIntents newEvent={newEvent} />
+      <CommandIntents
+        newEvent={newEvent}
+        newEventFromTemplate={newEventFromTemplate}
+      />
     </>
   )
 }

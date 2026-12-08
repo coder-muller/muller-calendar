@@ -86,6 +86,7 @@ export const PAGES: readonly Page[] = [
   { path: "/settings/account", title: titled("Conta"), index: false },
   { path: "/settings/audit", title: titled("Auditoria"), index: false },
   { path: "/settings/import", title: titled("Importar"), index: false },
+  { path: "/settings/templates", title: titled("Modelos"), index: false },
 ]
 
 const segmentsOf = (path: string) => path.split("/").filter(Boolean)

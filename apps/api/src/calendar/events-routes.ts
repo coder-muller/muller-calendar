@@ -17,7 +17,13 @@ import { Hono } from "hono"
 import { z } from "zod"
 
 import { getDb } from "../db"
-import { calendarPreferences, calendars, events, users } from "../db/schema"
+import {
+  calendarPreferences,
+  calendars,
+  eventTemplates,
+  events,
+  users,
+} from "../db/schema"
 import {
   actorOf,
   auditEventChanges,
@@ -164,6 +170,11 @@ const createBody = eventBody.extend({
   recurrence: recurrenceRuleSchema.nullish(),
   // IANA zone of a timed series, whose wall clock its occurrences keep.
   timeZone: z.string().max(64).optional(),
+})
+
+// Only a new event can name the template it was made from (usage counting).
+const createEventBody = createBody.extend({
+  templateId: z.string().min(1).max(100).optional(),
 })
 
 const updateBody = createBody.extend({
@@ -1206,7 +1217,7 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     return c.json({ events: found.toSorted(byStart).map(({ dto }) => dto) })
   })
 
-  .post("/", jsonBody(createBody), async (c) => {
+  .post("/", jsonBody(createEventBody), async (c) => {
     const { organizationId } = c.var.space
     const viewer = viewerOf(c)
     const body = c.req.valid("json")
@@ -1259,6 +1270,24 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         calendar,
         snapshot: { after: dataSnapshotOf(created) },
       })
+      // A template of another space (or none) is ignored: it never fails
+      // the event. Not audited, and not published: a use only reorders the
+      // list, so the other members' lists catch up on their next refetch
+      // instead of every use refetching it for the whole space.
+      if (body.templateId) {
+        await tx
+          .update(eventTemplates)
+          .set({
+            useCount: sql`${eventTemplates.useCount} + 1`,
+            lastUsedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(eventTemplates.id, body.templateId),
+              eq(eventTemplates.organizationId, organizationId)
+            )
+          )
+      }
       return created
     })
 

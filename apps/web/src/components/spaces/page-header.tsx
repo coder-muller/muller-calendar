@@ -9,11 +9,14 @@ import { cn } from "@workspace/ui/lib/utils"
  */
 export function PageHeader({
   title,
+  titleAside,
   description,
   actions,
   className,
 }: {
   title: ReactNode
+  /** A small control right after the title (a help icon), outside the `h1`. */
+  titleAside?: ReactNode
   description?: ReactNode
   actions?: ReactNode
   className?: string
@@ -26,9 +29,18 @@ export function PageHeader({
       )}
     >
       <div className="flex min-w-0 flex-col gap-1.5">
-        <h1 className="text-2xl font-semibold text-balance [overflow-wrap:anywhere]">
-          {title}
-        </h1>
+        {titleAside ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h1 className="text-2xl font-semibold text-balance [overflow-wrap:anywhere]">
+              {title}
+            </h1>
+            {titleAside}
+          </div>
+        ) : (
+          <h1 className="text-2xl font-semibold text-balance [overflow-wrap:anywhere]">
+            {title}
+          </h1>
+        )}
         {description ? (
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
             {description}

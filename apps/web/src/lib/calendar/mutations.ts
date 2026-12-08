@@ -31,6 +31,7 @@ import {
 } from "@/lib/calendar/types"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+import type { Template } from "@/lib/templates/types"
 import { toast } from "@/lib/toast"
 
 export function useCreateCalendar() {
@@ -332,6 +333,7 @@ export function usePreviewEvent() {
 
 export function useCreateEvent() {
   const cache = useEventsCache()
+  const queryClient = useQueryClient()
   const spaceId = useActiveSpaceId()
 
   return useMutation({
@@ -340,12 +342,36 @@ export function useCreateEvent() {
         (
           await unwrap(
             api.api.spaces.events.$post(
-              { json: serializeEventInput(input) },
+              {
+                json: {
+                  ...serializeEventInput(input),
+                  ...(input.templateId ? { templateId: input.templateId } : {}),
+                },
+              },
               spaceRequest(spaceId)
             )
           )
         ).event
       ),
+    onSuccess: (_event, input) => {
+      // A use only reorders the templates (most used first): count it here
+      // instead of refetching the list.
+      const { templateId } = input
+      if (!templateId) return
+      queryClient.setQueryData<Template[]>(
+        queryKeys.templates(spaceId),
+        (templates) =>
+          templates?.map((template) =>
+            template.id === templateId
+              ? {
+                  ...template,
+                  useCount: template.useCount + 1,
+                  lastUsedAt: new Date().toISOString(),
+                }
+              : template
+          )
+      )
+    },
     onSettled: () => cache.settle(),
   })
 }

@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-const REALTIME_TOPICS = ["calendars", "events", "space"] as const
+const REALTIME_TOPICS = ["calendars", "events", "templates", "space"] as const
 
 export type RealtimeTopic = (typeof REALTIME_TOPICS)[number]
 

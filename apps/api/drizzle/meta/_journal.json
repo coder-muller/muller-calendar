@@ -148,6 +148,13 @@
       "when": 1796673046816,
       "tag": "0020_event_search_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796750003140,
+      "tag": "0021_event_templates",
+      "breakpoints": true
     }
   ]
 }

@@ -9,11 +9,20 @@ import { useCommandIntent } from "@/components/search/search-provider"
  * export panel and the sidebar. Renders nothing; it only has to sit under
  * the event sheet, export and sidebar providers.
  */
-export function CommandIntents({ newEvent }: { newEvent: () => void }) {
+export function CommandIntents({
+  newEvent,
+  newEventFromTemplate,
+}: {
+  newEvent: () => void
+  newEventFromTemplate: (templateId?: string) => void
+}) {
   const { openPanel } = useExportActions()
   const { toggleSidebar, setOpen, setOpenMobile, isMobile } = useSidebar()
 
   useCommandIntent("new-event", newEvent)
+  useCommandIntent("new-event-from-template", (request) =>
+    newEventFromTemplate(request.templateId)
+  )
   useCommandIntent("export", () => {
     preloadExportPanel()
     openPanel()

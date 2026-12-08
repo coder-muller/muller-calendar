@@ -88,6 +88,9 @@ import { eventsLookupQueryOptions, useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { useMySpaces } from "@/lib/spaces/queries"
+import { TemplateDot } from "@/components/calendar/event-sheet/template-dot"
+import { useTemplates } from "@/lib/templates/queries"
+import { sortTemplates } from "@/lib/templates/suggest"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** The drawer curve (`--ease-drawer`), for Motion. */
@@ -121,6 +124,10 @@ type Option = {
   checked: boolean
   icon?: Icon
   space?: { name: string; logo: string | null }
+  /** A template's calendar: its dot before the name, its name after. */
+  calendar?: Calendar | undefined
+  /** Set for a template row: its dot is always shown, hollow when it has no calendar. */
+  template?: true
   action: CommandAction
 }
 
@@ -147,6 +154,11 @@ const PAGE_META: Record<
     label: "Buscar espaço",
   },
   "sign-out": { chip: "Sair", placeholder: "", label: "Sair da conta" },
+  template: {
+    chip: "Modelo",
+    placeholder: "Buscar modelo",
+    label: "Buscar modelo",
+  },
 }
 
 const ROOT_PLACEHOLDER = "Pesquisar eventos e comandos"
@@ -354,8 +366,16 @@ function CommandRow({
       />
     )
     label = command.label
-    if (command.scope) trail = <Trail>{command.scope}</Trail>
-    else if (command.shortcut && !phone) {
+    if (command.scope) {
+      trail = (
+        <Trail>
+          {command.scope}
+          {command.shortcut && !phone ? (
+            <span className="text-muted-foreground/70">{command.shortcut}</span>
+          ) : null}
+        </Trail>
+      )
+    } else if (command.shortcut && !phone) {
       trail = <Trail>{command.shortcut}</Trail>
     } else if (command.action.type === "page") {
       trail = (
@@ -370,6 +390,8 @@ function CommandRow({
     const OptionIcon = row.icon
     lead = row.space ? (
       <SpaceLogo name={row.space.name} logo={row.space.logo} size="xs" />
+    ) : row.template ? (
+      <TemplateDot calendar={row.calendar} className="size-1.5" />
     ) : OptionIcon ? (
       <OptionIcon
         aria-hidden
@@ -378,7 +400,8 @@ function CommandRow({
       />
     ) : null
     label = row.label
-    if (row.checked) {
+    if (row.calendar) trail = <Trail>{row.calendar.name}</Trail>
+    else if (row.checked) {
       trail = (
         <IconCheck
           aria-label="Atual"
@@ -455,6 +478,12 @@ function useFreshRecents(
     if (answered) return undefined
     const prefix = queryKeys.events(spaceId)
     return queryClient.getQueryCache().subscribe((cacheEvent) => {
+      // Only a change to the cached data counts: observers coming and going
+      // notify too, and bumping on those re-renders into the next one.
+      if (cacheEvent.type === "observerResultsUpdated") return
+      if (cacheEvent.type === "observerAdded") return
+      if (cacheEvent.type === "observerRemoved") return
+      if (cacheEvent.type === "observerOptionsUpdated") return
       const key = cacheEvent.query.queryKey
       if (prefix.every((part, index) => key[index] === part)) bump()
     })
@@ -520,6 +549,7 @@ export function SearchPalette({
   const spaceId = useActiveSpaceId()
   const calendars = useCalendars()
   const spaces = useMySpaces()
+  const templates = useTemplates()
   const commands = useCommands()
   const { theme } = useTheme()
   const reduced = useReducedMotion() ?? false
@@ -532,6 +562,10 @@ export function SearchPalette({
   const [limit, setLimit] = useState(SEARCH_DEFAULT_LIMIT)
   // `null`: the default row (the checked option in a page, else the first).
   const [active, setActive] = useState<number | null>(null)
+  const paneMotion = useMemo<PaneMotion>(
+    () => ({ dir, reduced }),
+    [dir, reduced]
+  )
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
@@ -637,6 +671,36 @@ export function SearchPalette({
         action: { type: "space", spaceId: space.id },
       }))
     }
+    if (page === "template") {
+      const found = sortTemplates(templates.data ?? []).flatMap(
+        (template, order) => {
+          const calendar = byId.get(template.calendarId ?? "")
+          const match = trimmed
+            ? matchCommand(
+                trimmed,
+                template.name,
+                calendar ? [calendar.name] : []
+              )
+            : EVERY
+          return match ? [{ template, calendar, match, order }] : []
+        }
+      )
+      const scored = trimmed
+        ? found.toSorted(
+            (a, b) => b.match.score - a.match.score || a.order - b.order
+          )
+        : found
+      return scored.map(({ template, calendar, match }): Row => ({
+        kind: "option",
+        key: `template-${template.id}`,
+        label: template.name,
+        ranges: match.ranges,
+        checked: false,
+        calendar,
+        template: true,
+        action: { type: "template", templateId: template.id },
+      }))
+    }
     if (page === "sign-out") {
       return [
         {
@@ -719,7 +783,18 @@ export function SearchPalette({
       ...events,
       ...trail.flatMap((block) => block.rows),
     ]
-  }, [page, trimmed, theme, spaces.data, spaceId, commands, hits, canShowAll])
+  }, [
+    page,
+    trimmed,
+    theme,
+    spaces.data,
+    spaceId,
+    templates.data,
+    byId,
+    commands,
+    hits,
+    canShowAll,
+  ])
 
   const defaultIndex = useMemo(() => {
     if (trimmed !== "") return 0
@@ -860,7 +935,9 @@ export function SearchPalette({
       search.settled &&
       calendars.isSuccess &&
       rows.length === 0
-    : rows.length === 0 && (page !== "space" || spaces.isSuccess)
+    : rows.length === 0 &&
+      (page !== "space" || spaces.isSuccess) &&
+      (page !== "template" || templates.isSuccess)
   const slow = useHeldFor(inRoot && trimmed !== "" && search.loading, SLOW_MS)
   const showTail =
     inRoot &&
@@ -973,7 +1050,7 @@ export function SearchPalette({
   const pane = (
     <m.div
       key={pageKey}
-      custom={{ dir, reduced }}
+      custom={paneMotion}
       initial="enter"
       animate="center"
       exit="exit"
@@ -1074,7 +1151,9 @@ export function SearchPalette({
               ? `Nada para “${trimmed}”`
               : page === "space"
                 ? "Nenhum espaço"
-                : "Nenhum tema"}
+                : page === "template"
+                  ? "Nenhum modelo"
+                  : "Nenhum tema"}
           </p>
         )}
         {failed && (
@@ -1106,11 +1185,7 @@ export function SearchPalette({
       )}
       onMouseDown={(event) => event.preventDefault()}
     >
-      <AnimatePresence
-        mode="popLayout"
-        initial={false}
-        custom={{ dir, reduced }}
-      >
+      <AnimatePresence mode="popLayout" initial={false} custom={paneMotion}>
         {pane}
       </AnimatePresence>
     </div>

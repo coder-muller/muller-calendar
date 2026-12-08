@@ -21,6 +21,7 @@ import {
   IconPrinter,
   IconSettings,
   IconSwitchHorizontal,
+  IconTemplate,
   IconTrash,
   IconUser,
   IconUserCircle,
@@ -35,6 +36,7 @@ import { useCanCreateEvent } from "@/components/calendar/event-sheet/use-can-cre
 import type { CommandAction } from "@/components/search/command-types"
 import { IS_MAC, MOD } from "@/components/search/modifier"
 import { can, useCurrentSpace, useMySpaces } from "@/lib/spaces/queries"
+import { useTemplates } from "@/lib/templates/queries"
 import type { CurrentSpace } from "@/lib/spaces/types"
 
 export type PaletteCommand = {
@@ -56,6 +58,7 @@ type Gate = {
   me: CurrentSpace["me"] | undefined
   canCreateEvent: boolean
   manySpaces: boolean
+  hasTemplates: boolean
 }
 
 type Def = Omit<PaletteCommand, "keywords"> & {
@@ -88,6 +91,15 @@ const DEFS: readonly Def[] = [
     action: intent("new-event"),
     shortcut: "N",
     gate: ({ canCreateEvent }) => canCreateEvent,
+  },
+  {
+    id: "new-event-from-template",
+    label: "Novo evento de modelo…",
+    keywords: ["modelo", "template", "criar", "agendar", "padrão"],
+    icon: IconTemplate,
+    group: "actions",
+    action: { type: "page", page: "template" },
+    gate: ({ canCreateEvent, hasTemplates }) => canCreateEvent && hasTemplates,
   },
   {
     id: "new-calendar",
@@ -224,6 +236,7 @@ const DEFS: readonly Def[] = [
     icon: IconSettings,
     group: "settings",
     action: nav("/settings/space"),
+    shortcut: IS_MAC ? "⌘⇧," : "Ctrl+Shift+,",
     scope: SPACE,
   },
   {
@@ -251,6 +264,15 @@ const DEFS: readonly Def[] = [
     icon: IconUsers,
     group: "settings",
     action: nav("/settings/members"),
+    scope: SPACE,
+  },
+  {
+    id: "s-templates",
+    label: "Modelos",
+    keywords: ["templates", "modelos de evento", "padrão", "campos"],
+    icon: IconTemplate,
+    group: "settings",
+    action: nav("/settings/templates"),
     scope: SPACE,
   },
   {
@@ -377,9 +399,10 @@ export function useCommands(): PaletteCommand[] {
   const canCreateEvent = useCanCreateEvent()
   const me = current.data?.me
   const manySpaces = (spaces.data?.length ?? 0) > 1
+  const hasTemplates = (useTemplates().data?.length ?? 0) > 0
 
   return useMemo(() => {
-    const gate: Gate = { me, canCreateEvent, manySpaces }
+    const gate: Gate = { me, canCreateEvent, manySpaces, hasTemplates }
     return DEFS.flatMap((def): PaletteCommand[] => {
       if (def.gate && !def.gate(gate)) return []
       return [
@@ -395,7 +418,7 @@ export function useCommands(): PaletteCommand[] {
         },
       ]
     })
-  }, [me, canCreateEvent, manySpaces])
+  }, [me, canCreateEvent, manySpaces, hasTemplates])
 }
 
 const SUGGESTION_IDS = [
