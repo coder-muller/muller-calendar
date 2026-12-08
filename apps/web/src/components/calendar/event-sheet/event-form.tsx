@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconAlignLeft } from "@tabler/icons-react"
 import {
@@ -16,7 +17,6 @@ import { useForm, useWatch, type Control } from "react-hook-form"
 import { z } from "zod"
 
 import { Button } from "@workspace/ui/components/button"
-import { Textarea } from "@workspace/ui/components/textarea"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SubmitButton } from "@/components/auth/submit-button"
@@ -41,6 +41,16 @@ import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { LinksSection } from "@/components/calendar/event-sheet/links-section"
 import { RepeatField } from "@/components/calendar/event-sheet/repeat-field"
+import { useTemplateFields } from "@/components/calendar/event-sheet/template-field-state"
+import {
+  DroppedLinesNote,
+  TemplateDescriptionField,
+  TemplateTitleField,
+} from "@/components/calendar/event-sheet/template-fields"
+import {
+  AppliedTemplate,
+  TemplateSuggest,
+} from "@/components/calendar/event-sheet/template-suggest"
 import {
   scopesFor,
   type DeleteUndo,
@@ -61,6 +71,7 @@ import type {
 } from "@/lib/calendar/types"
 import { outlastsItsRepeat } from "@/lib/calendar/repeat-length"
 import { formatCount } from "@/lib/format"
+import type { Template } from "@/lib/templates/types"
 import { toast } from "@/lib/toast"
 
 /** One sheet exists at a time; the container focuses the title by this id. */
@@ -132,6 +143,8 @@ export type FormInitial = {
   schedule: Schedule
   links: string[]
   recurrence: RecurrenceRule | null
+  /** A template to apply as soon as the form opens (create only). */
+  templateId?: string
 }
 
 const SAVED: Record<SeriesScope, string> = {
@@ -189,6 +202,7 @@ export function EventForm({
   const create = useCreateEvent()
   const update = useUpdateEvent()
   const askScope = useAskScope()
+  const navigate = useNavigate()
   const isCreate = mode === "create"
 
   // Editing keeps what it started from: an old series that already repeats
@@ -205,8 +219,15 @@ export function EventForm({
           }
     )
   )
+  const [baseResolver] = useState(() => zodResolver(schema))
+  // With a template in use, the saved title and description are the engine's
+  // (empty spots dropped); the schema checks those, not the raw field text.
+  const finalRef = useRef<() => { title: string; description: string } | null>(
+    () => null
+  )
   const form = useForm<Input, unknown, Output>({
-    resolver: zodResolver(schema),
+    resolver: (values, context, options) =>
+      baseResolver({ ...values, ...finalRef.current?.() }, context, options),
     defaultValues: {
       calendarId: initial.calendarId || defaultCalendarId(calendars),
       title: initial.title,
@@ -227,9 +248,115 @@ export function EventForm({
   })
   const calendar = calendars.find((item) => item.id === calendarId)
 
+  const tf = useTemplateFields({
+    onText: (side, text) => setValue(side, text, { shouldDirty: true }),
+  })
+  const [applied, setApplied] = useState<Template | null>(null)
+  const [calendarNote, setCalendarNote] = useState<string | null>(null)
+  // What the form held before the first template, for "Desfazer".
+  const before = useRef<{
+    title: string
+    description: string
+    calendarId: string
+  } | null>(null)
+  // What the form held right after the template went in (see `reportDirty`).
+  const applyBaseline = useRef<typeof before.current>(null)
   useEffect(() => {
-    onDirtyChange(isDirty)
-  }, [isDirty, onDirtyChange])
+    finalRef.current = () => (applied ? tf.finalize(applied.name) : null)
+  })
+
+  function applyTemplate(template: Template) {
+    const values = form.getValues()
+    before.current ??= {
+      // A "/query" is not a title worth bringing back.
+      title: values.title.startsWith("/") ? "" : values.title,
+      description: values.description,
+      calendarId: values.calendarId,
+    }
+    tf.apply(template)
+    setApplied(template)
+    const target = calendars.find((item) => item.id === template.calendarId)
+    if (target) {
+      setValue("calendarId", target.id, { shouldDirty: true })
+      setCalendarNote(null)
+    } else if (template.calendarId) {
+      const kept = calendars.find((item) => item.id === values.calendarId)
+      setCalendarNote(
+        `Calendário do modelo indisponível — usando ${kept?.name ?? "outro calendário"}`
+      )
+    }
+    // Applying alone is not a change worth confirming a discard for.
+    const now = form.getValues()
+    applyBaseline.current = {
+      title: now.title,
+      description: now.description,
+      calendarId: now.calendarId,
+    }
+    reportDirty()
+  }
+
+  // "Criar modelo": leave through the sheet's own close path (a real draft
+  // asks before it is lost and stays here), then open Modelos. A "/query"
+  // typed only to find a template is not a draft.
+  function createTemplate() {
+    const draft = Object.keys(form.formState.dirtyFields).some(
+      (key) => key !== "title" || !form.getValues("title").startsWith("/")
+    )
+    if (draft && form.formState.isDirty) {
+      onRequestClose()
+      return
+    }
+    onClose()
+    void navigate({ to: "/settings/templates" })
+  }
+
+  function undoTemplate() {
+    const saved = before.current
+    before.current = null
+    applyBaseline.current = null
+    tf.reset()
+    setApplied(null)
+    setCalendarNote(null)
+    if (saved) {
+      const options = { shouldDirty: true }
+      setValue("title", saved.title, options)
+      setValue("description", saved.description, options)
+      setValue("calendarId", saved.calendarId, options)
+    }
+    tf.titleRef.current?.focus()
+  }
+
+  // Dirty, except while all that changed is what a template put in.
+  const report = () => {
+    const base = applyBaseline.current
+    let dirty = form.formState.isDirty
+    if (dirty && base) {
+      const now = form.getValues()
+      const same =
+        now.title === base.title &&
+        now.description === base.description &&
+        now.calendarId === base.calendarId
+      const onlyTemplate = Object.keys(form.formState.dirtyFields).every(
+        (key) =>
+          key === "title" || key === "description" || key === "calendarId"
+      )
+      if (same && onlyTemplate) dirty = false
+    }
+    onDirtyChange(dirty)
+  }
+  const reportRef = useRef(report)
+  useEffect(() => {
+    reportRef.current = report
+  })
+  function reportDirty() {
+    reportRef.current()
+  }
+  useEffect(() => {
+    return form.subscribe({
+      formState: { values: true, isDirty: true, dirtyFields: true },
+      callback: () => reportRef.current(),
+    })
+  }, [form])
 
   useEffect(() => {
     if (isCreate) onDraftChange({ start, end, allDay, calendarId })
@@ -277,6 +404,7 @@ export function EventForm({
       start: values.start,
       end: values.end,
       recurrence: values.recurrence,
+      ...(isCreate && applied ? { templateId: applied.id } : {}),
     }
 
     // A series asks first; backing out leaves the form as it is.
@@ -354,9 +482,9 @@ export function EventForm({
             <label htmlFor={EVENT_TITLE_ID} className="sr-only">
               Título
             </label>
-            <input
+            <TemplateTitleField
+              store={tf.store}
               id={EVENT_TITLE_ID}
-              type="text"
               placeholder="Adicionar título"
               autoComplete="off"
               enterKeyHint="done"
@@ -365,7 +493,6 @@ export function EventForm({
               aria-describedby={
                 titleError ? `${EVENT_TITLE_ID}-error` : undefined
               }
-              className="w-full min-w-0 bg-transparent font-display text-[22px]! leading-tight font-medium tracking-tight outline-none placeholder:text-muted-foreground/60 sm:text-2xl!"
               {...titleProps}
             />
             <p
@@ -379,6 +506,20 @@ export function EventForm({
                 </span>
               ) : null}
             </p>
+            {isCreate ? (
+              <>
+                <TemplateSuggest
+                  inputRef={tf.titleRef}
+                  applied={applied}
+                  preselect={initial.templateId}
+                  onApply={applyTemplate}
+                  onCreate={createTemplate}
+                />
+                {applied ? (
+                  <AppliedTemplate template={applied} onUndo={undoTemplate} />
+                ) : null}
+              </>
+            ) : null}
           </div>
 
           {meeting ? <JoinButton href={meeting} /> : null}
@@ -414,30 +555,43 @@ export function EventForm({
           </p>
         </div>
 
-        <CalendarPicker
-          id={`${fieldId}-calendar`}
-          calendars={calendars}
-          value={calendarId}
-          error={errors.calendarId?.message}
-          onChange={(next) =>
-            setValue("calendarId", next, {
-              shouldDirty: true,
-              shouldValidate: isSubmitted,
-            })
-          }
-        />
+        <div>
+          <CalendarPicker
+            id={`${fieldId}-calendar`}
+            calendars={calendars}
+            value={calendarId}
+            error={errors.calendarId?.message}
+            onChange={(next) => {
+              setCalendarNote(null)
+              setValue("calendarId", next, {
+                shouldDirty: true,
+                shouldValidate: isSubmitted,
+              })
+            }}
+          />
+          {calendarNote ? (
+            <p
+              aria-live="polite"
+              className="animate-quiet-fade pl-8 text-xs text-muted-foreground"
+            >
+              {calendarNote}
+            </p>
+          ) : null}
+        </div>
 
         <FormRow icon={<IconAlignLeft aria-hidden className="size-5" />}>
-          <Textarea
+          <TemplateDescriptionField
+            store={tf.store}
             aria-label="Descrição"
             placeholder="Adicionar descrição"
             maxLength={EVENT_DESCRIPTION_MAX}
-            className="max-h-64 min-h-[4.5rem] rounded-lg px-3 py-2.5"
             {...register("description")}
             {...SWIPE_IGNORE}
           />
           <DescriptionCount control={control} />
         </FormRow>
+
+        <DroppedLinesNote store={tf.store} />
 
         <LinksSection
           links={links}

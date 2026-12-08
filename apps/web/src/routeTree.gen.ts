@@ -34,6 +34,7 @@ import { Route as AuthedShellSettingsInvitationsRouteImport } from './routes/_au
 import { Route as AuthedShellSettingsMembersRouteImport } from './routes/_authed._shell.settings.members'
 import { Route as AuthedShellSettingsRolesRouteImport } from './routes/_authed._shell.settings.roles'
 import { Route as AuthedShellSettingsSpaceRouteImport } from './routes/_authed._shell.settings.space'
+import { Route as AuthedShellSettingsTemplatesRouteImport } from './routes/_authed._shell.settings.templates'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -164,6 +165,12 @@ const AuthedShellSettingsSpaceRoute =
     path: '/space',
     getParentRoute: () => AuthedShellSettingsRoute,
   } as any)
+const AuthedShellSettingsTemplatesRoute =
+  AuthedShellSettingsTemplatesRouteImport.update({
+    id: '/templates',
+    path: '/templates',
+    getParentRoute: () => AuthedShellSettingsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/settings/members': typeof AuthedShellSettingsMembersRoute
   '/settings/roles': typeof AuthedShellSettingsRolesRoute
   '/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/settings/templates': typeof AuthedShellSettingsTemplatesRoute
   '/settings/': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -208,6 +216,7 @@ export interface FileRoutesByTo {
   '/settings/members': typeof AuthedShellSettingsMembersRoute
   '/settings/roles': typeof AuthedShellSettingsRolesRoute
   '/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/settings/templates': typeof AuthedShellSettingsTemplatesRoute
   '/settings': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -236,6 +245,7 @@ export interface FileRoutesById {
   '/_authed/_shell/settings/members': typeof AuthedShellSettingsMembersRoute
   '/_authed/_shell/settings/roles': typeof AuthedShellSettingsRolesRoute
   '/_authed/_shell/settings/space': typeof AuthedShellSettingsSpaceRoute
+  '/_authed/_shell/settings/templates': typeof AuthedShellSettingsTemplatesRoute
   '/_authed/_shell/settings/': typeof AuthedShellSettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/roles'
     | '/settings/space'
+    | '/settings/templates'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/roles'
     | '/settings/space'
+    | '/settings/templates'
     | '/settings'
   id:
     | '__root__'
@@ -310,6 +322,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/settings/members'
     | '/_authed/_shell/settings/roles'
     | '/_authed/_shell/settings/space'
+    | '/_authed/_shell/settings/templates'
     | '/_authed/_shell/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -499,6 +512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellSettingsSpaceRouteImport
       parentRoute: typeof AuthedShellSettingsRoute
     }
+    '/_authed/_shell/settings/templates': {
+      id: '/_authed/_shell/settings/templates'
+      path: '/templates'
+      fullPath: '/settings/templates'
+      preLoaderRoute: typeof AuthedShellSettingsTemplatesRouteImport
+      parentRoute: typeof AuthedShellSettingsRoute
+    }
   }
 }
 
@@ -526,6 +546,7 @@ interface AuthedShellSettingsRouteChildren {
   AuthedShellSettingsMembersRoute: typeof AuthedShellSettingsMembersRoute
   AuthedShellSettingsRolesRoute: typeof AuthedShellSettingsRolesRoute
   AuthedShellSettingsSpaceRoute: typeof AuthedShellSettingsSpaceRoute
+  AuthedShellSettingsTemplatesRoute: typeof AuthedShellSettingsTemplatesRoute
   AuthedShellSettingsIndexRoute: typeof AuthedShellSettingsIndexRoute
 }
 
@@ -537,6 +558,7 @@ const AuthedShellSettingsRouteChildren: AuthedShellSettingsRouteChildren = {
   AuthedShellSettingsMembersRoute: AuthedShellSettingsMembersRoute,
   AuthedShellSettingsRolesRoute: AuthedShellSettingsRolesRoute,
   AuthedShellSettingsSpaceRoute: AuthedShellSettingsSpaceRoute,
+  AuthedShellSettingsTemplatesRoute: AuthedShellSettingsTemplatesRoute,
   AuthedShellSettingsIndexRoute: AuthedShellSettingsIndexRoute,
 }
 

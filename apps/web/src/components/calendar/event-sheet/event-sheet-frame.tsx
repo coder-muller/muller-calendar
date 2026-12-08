@@ -76,7 +76,10 @@ const DESKTOP_SHEET = cn(
 const PHONE_DRAWER = cn(
   // Nearly the whole screen, under the status bar and its notch.
   "[--drawer-content-height:calc(100dvh-env(safe-area-inset-top,0px)-0.75rem)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-env(safe-area-inset-top,0px)-0.75rem)]",
-  "bg-card data-[swipe-direction=down]:rounded-t-2xl"
+  "bg-card data-[swipe-direction=down]:rounded-t-2xl",
+  // A drawer opened over the sheet (the templates list) only dims it: no
+  // stack scale, peek, shrink or fade of the sheet behind.
+  "[--peek:0px] [--stack-step:0] data-nested-drawer-open:brightness-100 data-[swipe-axis=y]:data-nested-drawer-open:h-(--drawer-content-height) [&>[data-slot=drawer-content]]:opacity-100!"
 )
 
 /** The phone/desk decision taken when the sheet opened (see the frame). */

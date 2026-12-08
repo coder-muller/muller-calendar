@@ -14,6 +14,9 @@ export const queryKeys = {
     ["space", spaceId, "calendars"] as const,
   /** The space's Brazilian-holidays setting (on/off and categories). */
   holidays: (spaceId: string | null) => ["space", spaceId, "holidays"] as const,
+  /** The space's event templates ("Modelos"). */
+  templates: (spaceId: string | null) =>
+    ["space", spaceId, "templates"] as const,
   /** Prefix of every cached events window of the space. */
   events: (spaceId: string | null) => ["space", spaceId, "events"] as const,
   /**

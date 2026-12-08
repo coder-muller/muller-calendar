@@ -25,6 +25,8 @@ export function keysForTopics(
         queryKeys.eventActivities(spaceId),
         // A calendar's name is searchable, and its visibility scopes a search.
         queryKeys.eventSearches(spaceId),
+        // Deleting a calendar clears it from the templates that named it.
+        queryKeys.templates(spaceId),
         // Every change is also a line in the audit log.
         queryKeys.audit(spaceId)
       )
@@ -35,6 +37,12 @@ export function keysForTopics(
         queryKeys.exportEventsAll(spaceId),
         queryKeys.eventSearches(spaceId),
         queryKeys.eventActivities(spaceId),
+        queryKeys.audit(spaceId)
+      )
+    } else if (topic === "templates") {
+      keys.push(
+        queryKeys.templates(spaceId),
+        // Every change is also a line in the audit log.
         queryKeys.audit(spaceId)
       )
     } else {

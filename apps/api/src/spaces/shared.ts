@@ -23,6 +23,8 @@ export const statement = {
   calendar: ["create", "update", "delete"],
   // Other people's events in shared calendars; the author always may.
   event: ["update", "delete"],
+  // The space's event templates ("Modelos"); everyone may read and use them.
+  template: ["create", "update", "delete"],
   // The space's audit log: what was created, changed and deleted, and by whom.
   audit: ["read"],
 } as const
@@ -36,6 +38,7 @@ export const PERMISSION_RESOURCES = [
   "invitation",
   "calendar",
   "event",
+  "template",
   "audit",
 ] as const satisfies readonly PermissionResource[]
 
@@ -57,6 +60,7 @@ export const ALL_PERMISSIONS: PermissionMap = {
   invitation: [...statement.invitation],
   calendar: [...statement.calendar],
   event: [...statement.event],
+  template: [...statement.template],
   audit: [...statement.audit],
 }
 
@@ -170,6 +174,27 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
         label: "Excluir eventos de outros",
         description:
           "Excluir eventos criados por outras pessoas nos calendários do espaço.",
+      },
+    ],
+  },
+  {
+    resource: "template",
+    label: "Modelos",
+    actions: [
+      {
+        action: "create",
+        label: "Criar modelos",
+        description: "Criar modelos de evento para todo o espaço usar.",
+      },
+      {
+        action: "update",
+        label: "Editar modelos",
+        description: "Alterar o nome, o título e a descrição dos modelos.",
+      },
+      {
+        action: "delete",
+        label: "Excluir modelos",
+        description: "Excluir modelos do espaço.",
       },
     ],
   },

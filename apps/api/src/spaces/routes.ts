@@ -9,6 +9,7 @@ import { auditRoutes } from "../audit/routes"
 import { calendarsRoutes } from "../calendar/calendars-routes"
 import { calendarAccessToWire } from "../calendar/member-access"
 import { eventsRoutes } from "../calendar/events-routes"
+import { templatesRoutes } from "../calendar/templates-routes"
 import { holidaysRoutes } from "../calendar/holidays-routes"
 import { importRoutes } from "../calendar/import/routes"
 import { getDb } from "../db"
@@ -226,6 +227,7 @@ export const spacesRoutes = new Hono<SpaceEnv>()
   .route("/members", membersRoutes)
   .route("/invitations", invitationsRoutes)
   .route("/calendars", calendarsRoutes)
+  .route("/templates", templatesRoutes)
   .route("/events", eventsRoutes)
   .route("/holidays", holidaysRoutes)
   .route("/appearance", appearanceRoutes)

@@ -114,6 +114,8 @@ export type EventInput = {
   end: Date
   /** `null`: a single event (on an edit of a series, collapses it). */
   recurrence: RecurrenceRule | null
+  /** The template a new event was made from; only a create sends it. */
+  templateId?: string
 }
 
 export type VisibleEvent = CalendarEvent & { calendar: Calendar }
@@ -167,7 +169,8 @@ export function toEventInput(event: CalendarEvent): EventInput {
  * series also sends the zone whose wall clock its occurrences keep.
  */
 export function serializeEventInput(input: EventInput) {
-  const { start, end, ...rest } = input
+  // The template only matters when the event is created (see `useCreateEvent`).
+  const { start, end, templateId: _templateId, ...rest } = input
   const timeZone =
     input.recurrence && !input.allDay
       ? Intl.DateTimeFormat().resolvedOptions().timeZone

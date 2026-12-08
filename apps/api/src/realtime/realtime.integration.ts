@@ -84,7 +84,7 @@ async function stream(
 }
 
 const changeData = z.strictObject({
-  topics: z.array(z.enum(["calendars", "events", "space"])).min(1),
+  topics: z.array(z.enum(["calendars", "events", "space", "templates"])).min(1),
   at: z.number(),
   origin: z.string().nullable(),
 })

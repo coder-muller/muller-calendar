@@ -20,6 +20,7 @@ import {
   isOverlayOpen,
   isTyping,
 } from "@/components/calendar/use-calendar-shortcuts"
+import { IS_MAC } from "@/components/search/modifier"
 import { rememberRecent, toRecent } from "@/components/search/recent-events"
 import type {
   CommandAction,
@@ -52,6 +53,8 @@ export type RevealRequest = {
 export type IntentRequest = {
   seq: number
   intent: CommandIntent
+  /** For "new-event-from-template": the template to apply. */
+  templateId?: string
   /** When it was made: one nobody picked up for a while is dropped. */
   at: number
 }
@@ -106,7 +109,7 @@ export function useRevealRequest(): RevealControls | null {
  */
 export function useCommandIntent(
   intent: CommandIntent,
-  handler: () => void,
+  handler: (request: IntentRequest) => void,
   enabled = true,
   settleRequest = true
 ) {
@@ -130,7 +133,7 @@ export function useCommandIntent(
     // Next frame: the palette is gone and its focus handover has finished.
     const frame = requestAnimationFrame(() => {
       if (settleRequest) settle(seq)
-      latest.current()
+      latest.current(request)
     })
     return () => cancelAnimationFrame(frame)
   }, [request, settle, intent, enabled, settleRequest])
@@ -176,8 +179,9 @@ function isForeignModalOpen() {
 
 /**
  * The global event search: owns whether the palette is open, its keys
- * (⌘K / Ctrl+K toggles; "/" opens outside a text field and with nothing else
- * open), and what happens to a result that is opened.
+ * (⌘K / Ctrl+K toggles; ⌘⇧, goes to the space settings; "/" opens outside a
+ * text field and with nothing else open), and what happens to a result that
+ * is opened.
  */
 export function SearchProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -223,6 +227,23 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         setIsOpen((value) => !value)
         return
       }
+      // Shift turns `key` into "<" on many layouts: match the physical key.
+      if (
+        event.code === "Comma" &&
+        event.shiftKey &&
+        !event.altKey &&
+        (IS_MAC
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey)
+      ) {
+        event.preventDefault()
+        if (event.repeat) return
+        if (isForeignModalOpen()) return
+        restoreFocus.current = false
+        setIsOpen(false)
+        void router.navigate({ to: "/settings/space" })
+        return
+      }
       if (
         event.key === "/" &&
         !event.defaultPrevented &&
@@ -239,7 +260,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [open])
+  }, [open, router])
 
   // Closing by hand returns to the button; opening a result does not, because
   // focus is about to move to the event's quick card.
@@ -348,6 +369,17 @@ export function SearchProvider({ children }: { children: ReactNode }) {
                 )
               ),
           })
+          return
+        }
+        case "template": {
+          seq.current += 1
+          setIntentRequest({
+            seq: seq.current,
+            intent: "new-event-from-template",
+            templateId: action.templateId,
+            at: Date.now(),
+          })
+          if (!onCalendar) void router.navigate({ to: "/calendar", search: {} })
           return
         }
         case "intent": {
