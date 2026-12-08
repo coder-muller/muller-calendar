@@ -467,6 +467,12 @@ function useFreshRecents(
     if (answered) return undefined
     const prefix = queryKeys.events(spaceId)
     return queryClient.getQueryCache().subscribe((cacheEvent) => {
+      // Only a change to the cached data counts: observers coming and going
+      // notify too, and bumping on those re-renders into the next one.
+      if (cacheEvent.type === "observerResultsUpdated") return
+      if (cacheEvent.type === "observerAdded") return
+      if (cacheEvent.type === "observerRemoved") return
+      if (cacheEvent.type === "observerOptionsUpdated") return
       const key = cacheEvent.query.queryKey
       if (prefix.every((part, index) => key[index] === part)) bump()
     })
@@ -545,6 +551,10 @@ export function SearchPalette({
   const [limit, setLimit] = useState(SEARCH_DEFAULT_LIMIT)
   // `null`: the default row (the checked option in a page, else the first).
   const [active, setActive] = useState<number | null>(null)
+  const paneMotion = useMemo<PaneMotion>(
+    () => ({ dir, reduced }),
+    [dir, reduced]
+  )
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
@@ -1028,7 +1038,7 @@ export function SearchPalette({
   const pane = (
     <m.div
       key={pageKey}
-      custom={{ dir, reduced }}
+      custom={paneMotion}
       initial="enter"
       animate="center"
       exit="exit"
@@ -1163,11 +1173,7 @@ export function SearchPalette({
       )}
       onMouseDown={(event) => event.preventDefault()}
     >
-      <AnimatePresence
-        mode="popLayout"
-        initial={false}
-        custom={{ dir, reduced }}
-      >
+      <AnimatePresence mode="popLayout" initial={false} custom={paneMotion}>
         {pane}
       </AnimatePresence>
     </div>
