@@ -8,7 +8,6 @@ import {
   type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
-import { useNavigate } from "@tanstack/react-router"
 import { AnimatePresence, m } from "motion/react"
 
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
@@ -98,6 +97,7 @@ export function TemplateSuggest({
   applied,
   preselect,
   onApply,
+  onCreate,
 }: {
   inputRef: Input
   /** A template is in use: the list stays shut. */
@@ -105,9 +105,10 @@ export function TemplateSuggest({
   /** A template to apply once the list is known (⌘K's "Novo evento de modelo"). */
   preselect?: string
   onApply: (template: Template) => void
+  /** "Criar modelo": the sheet closes by its own rules, then Modelos opens. */
+  onCreate: () => void
 }) {
   const listId = useId()
-  const navigate = useNavigate()
   const small = useIsMobile()
   const coarse = useCoarsePointer()
   const phone = small || coarse
@@ -160,7 +161,7 @@ export function TemplateSuggest({
   const choose = (item: SuggestItem | undefined) => {
     if (!item) return
     if (item.kind === "create") {
-      void navigate({ to: "/settings/templates" })
+      onCreate()
       return
     }
     onApply(item.template)
@@ -194,7 +195,8 @@ export function TemplateSuggest({
           } else setDismissedFor(title)
           return
         case "Tab":
-          if (event.shiftKey || !engaged || !items[active]) return
+          if (event.shiftKey || !engaged) return
+          if (items[active]?.kind !== "template") return
           event.preventDefault()
           choose(items[active])
           return
