@@ -97,18 +97,39 @@ async function lockSpace(tx: Executor, organizationId: string) {
     .for("update")
 }
 
+/** What an audit entry needs to know about a calendar: its name and its reach. */
+export type TemplateCalendar = {
+  id: string
+  name: string
+  color: string
+  visibility: string
+  ownerId: string | null
+}
+
+/** The calendars (nulls skipped, duplicates dropped) an entry is scoped to. */
+export function templateAuditCalendars(
+  ...rows: (TemplateCalendar | null | undefined)[]
+): TemplateCalendar[] {
+  const byId = new Map<string, TemplateCalendar>()
+  for (const calendar of rows) {
+    if (calendar) byId.set(calendar.id, calendar)
+  }
+  return [...byId.values()]
+}
+
 /** The calendar a template points to, or 400 unless it is shared and regular. */
 async function requireTemplateCalendar(
   tx: Executor,
   organizationId: string,
   calendarId: string
-): Promise<AuditRef> {
+): Promise<TemplateCalendar> {
   const [calendar] = await tx
     .select({
       id: calendars.id,
       name: calendars.name,
       color: calendars.color,
       visibility: calendars.visibility,
+      ownerId: calendars.ownerId,
       kind: calendars.kind,
     })
     .from(calendars)
@@ -125,7 +146,7 @@ async function requireTemplateCalendar(
       "A template needs a shared calendar of the space"
     )
   }
-  return calendarRef(calendar)
+  return calendar
 }
 
 /**
@@ -199,6 +220,8 @@ function recordTemplateAudit(
     action: Extract<AuditAction, `template.${string}`>
     organizationId: string
     template: { id: string; name: string }
+    /** Every calendar the entry names: they decide who may read it. */
+    calendars: TemplateCalendar[]
     changes?: AuditChange[]
     snapshot: Parameters<typeof recordAudit>[1]["snapshot"]
   }
@@ -208,6 +231,7 @@ function recordTemplateAudit(
     actor: actorOf(c),
     action: input.action,
     target: { id: input.template.id, label: input.template.name },
+    calendars: input.calendars,
     details: input.changes ? { changes: input.changes } : {},
     snapshot: input.snapshot,
   })
@@ -239,9 +263,9 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         throw new ApiError(409, "TEMPLATE_LIMIT", "Template limit reached")
       }
       await requireFreeName(tx, organizationId, body.name)
-      if (body.calendarId) {
-        await requireTemplateCalendar(tx, organizationId, body.calendarId)
-      }
+      const calendar = body.calendarId
+        ? await requireTemplateCalendar(tx, organizationId, body.calendarId)
+        : null
 
       const [created] = await orCalendarGone(
         tx
@@ -263,6 +287,7 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         action: "template.create",
         organizationId,
         template: created,
+        calendars: templateAuditCalendars(calendar),
         snapshot: { after: snapshotOf(auditable(created)) },
       })
       return created
@@ -280,17 +305,28 @@ export const templatesRoutes = new Hono<SpaceEnv>()
 
     const row = await getDb().transaction(async (tx) => {
       await lockSpace(tx, organizationId)
-      const [before] = await tx
-        .select(templateColumns)
+      const [current] = await tx
+        .select({
+          ...templateColumns,
+          calendar: {
+            id: calendars.id,
+            name: calendars.name,
+            color: calendars.color,
+            visibility: calendars.visibility,
+            ownerId: calendars.ownerId,
+          },
+        })
         .from(eventTemplates)
+        .leftJoin(calendars, eq(calendars.id, eventTemplates.calendarId))
         .where(
           and(
             eq(eventTemplates.id, templateId),
             eq(eventTemplates.organizationId, organizationId)
           )
         )
-        .for("update")
-      if (!before) throw new ApiError(404, "NOT_FOUND", "Template not found")
+        .for("update", { of: eventTemplates })
+      if (!current) throw new ApiError(404, "NOT_FOUND", "Template not found")
+      const { calendar: previousCalendar, ...before } = current
 
       if (body.name !== undefined && body.name !== before.name) {
         await requireFreeName(tx, organizationId, body.name, before.id)
@@ -299,9 +335,10 @@ export const templatesRoutes = new Hono<SpaceEnv>()
       // keep pointing at one that was fine when it was saved.
       const calendarChanged =
         body.calendarId !== undefined && body.calendarId !== before.calendarId
-      if (calendarChanged && body.calendarId) {
-        await requireTemplateCalendar(tx, organizationId, body.calendarId)
-      }
+      const nextCalendar =
+        calendarChanged && body.calendarId
+          ? await requireTemplateCalendar(tx, organizationId, body.calendarId)
+          : null
 
       const [updated] = await orCalendarGone(
         tx
@@ -333,25 +370,13 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         changes.push({ field: "description" })
       }
       if (updated.calendarId !== before.calendarId) {
-        const ids = [before.calendarId, updated.calendarId].filter(
-          (id): id is string => id !== null
-        )
-        const rows = await Promise.all(
-          ids.map(async (id) => {
-            const [found] = await tx
-              .select({
-                id: calendars.id,
-                name: calendars.name,
-                color: calendars.color,
-              })
-              .from(calendars)
-              .where(eq(calendars.id, id))
-            return found
-          })
-        )
+        // Both ends were already loaded, so no lookup is needed here.
         const refs = new Map<string, AuditRef>()
-        for (const found of rows) {
-          if (found) refs.set(found.id, calendarRef(found))
+        for (const found of templateAuditCalendars(
+          previousCalendar,
+          nextCalendar
+        )) {
+          refs.set(found.id, calendarRef(found))
         }
         const refOf = (id: string | null): AuditRef | null =>
           id === null ? null : (refs.get(id) ?? { id, name: "" })
@@ -366,6 +391,8 @@ export const templatesRoutes = new Hono<SpaceEnv>()
           action: "template.update",
           organizationId,
           template: updated,
+          // Both ends of a move: the entry names the old and the new calendar.
+          calendars: templateAuditCalendars(previousCalendar, nextCalendar),
           changes,
           snapshot: snapshotDelta(auditable(before), auditable(updated)),
         })
@@ -392,10 +419,23 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         )
         .returning(templateColumns)
       if (!removed) throw new ApiError(404, "NOT_FOUND", "Template not found")
+      const [removedCalendar] = removed.calendarId
+        ? await tx
+            .select({
+              id: calendars.id,
+              name: calendars.name,
+              color: calendars.color,
+              visibility: calendars.visibility,
+              ownerId: calendars.ownerId,
+            })
+            .from(calendars)
+            .where(eq(calendars.id, removed.calendarId))
+        : []
       await recordTemplateAudit(tx, c, {
         action: "template.delete",
         organizationId,
         template: removed,
+        calendars: templateAuditCalendars(removedCalendar),
         snapshot: { before: snapshotOf(auditable(removed)) },
       })
     })
