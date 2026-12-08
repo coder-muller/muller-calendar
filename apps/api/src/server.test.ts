@@ -536,8 +536,9 @@ describe("server with a dangling symlink in the build", () => {
   })
 })
 
+const page = (name: string) => `<!doctype html><title>${name}</title>`
+
 describe("server with baked pages", () => {
-  const page = (name: string) => `<!doctype html><title>${name}</title>`
   const MANIFEST = [
     { path: "/", file: "index.html", index: true },
     { path: "/sign-in", file: "sign-in.html", index: true },
@@ -555,16 +556,20 @@ describe("server with baked pages", () => {
     await writeFile(join(dist, "index.html"), page("base"))
     await writeFile(join(dist, "robots.txt"), "User-agent: *\nAllow: /\n")
     await writeFile(join(dist, "sitemap.xml"), "<urlset></urlset>")
-    for (const [file, title] of [
-      ["index.html", "home"],
-      ["sign-in.html", "sign-in"],
-      ["calendar.html", "calendar"],
-      ["invite-new.html", "invite-new"],
-      ["invite-_id.html", "invite-id"],
-      ["404.html", "not-found"],
-    ] as const) {
-      await writeFile(join(dist, "_pages", file), page(title))
-    }
+    await Promise.all(
+      (
+        [
+          ["index.html", "home"],
+          ["sign-in.html", "sign-in"],
+          ["calendar.html", "calendar"],
+          ["invite-new.html", "invite-new"],
+          ["invite-_id.html", "invite-id"],
+          ["404.html", "not-found"],
+        ] as const
+      ).map(([file, title]) =>
+        writeFile(join(dist, "_pages", file), page(title))
+      )
+    )
     await writeFile(
       join(dist, "_pages", "manifest.json"),
       JSON.stringify(MANIFEST)
@@ -600,13 +605,17 @@ describe("server with baked pages", () => {
     }
   )
 
-  test("a public page carrying noindex would drop it from search", async () => {
-    for (const path of ["/", "/sign-in", "/sign-in/"]) {
+  test.each(["/", "/sign-in", "/sign-in/"])(
+    "public page %s carrying noindex would drop it from search",
+    async (path) => {
       const res = await baked.request(path)
       expect(res.status).toBe(200)
       expect(res.headers.get("x-robots-tag")).toBeNull()
       expect(res.headers.get("cache-control")).toBe("no-cache")
     }
+  )
+
+  test("a page answered with another page's head would show the wrong title", async () => {
     expect(await (await baked.request("/sign-in")).text()).toBe(page("sign-in"))
   })
 
@@ -659,11 +668,14 @@ describe("server with baked pages", () => {
     await mkdir(dist, { recursive: true })
     await writeFile(join(dist, "index.html"), page("base"))
     const old = createServer({ webDist: dist })
-    for (const path of ["/", "/anything/at/all"]) {
-      const res = await old.request(path)
+    const responses = await Promise.all(
+      ["/", "/anything/at/all"].map(async (path) => old.request(path))
+    )
+    const bodies = await Promise.all(responses.map((res) => res.text()))
+    for (const [i, res] of responses.entries()) {
       expect(res.status).toBe(200)
       expect(res.headers.get("x-robots-tag")).toBeNull()
-      expect(await res.text()).toBe(page("base"))
+      expect(bodies[i]).toBe(page("base"))
     }
   })
 })
