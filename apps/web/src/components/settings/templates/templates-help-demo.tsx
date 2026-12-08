@@ -14,7 +14,9 @@ import {
 function useDemo(active: boolean, reduced: boolean) {
   const [scene, setScene] = useState(() => sceneAt(reduced ? 3 : 0))
   const clock = useRef<Clock | null>(null)
-  const paused = useRef(false)
+  // Hover and focus pause on their own: leaving one must not undo the other.
+  const hovered = useRef(false)
+  const focused = useRef(false)
 
   const patch = useCallback(
     (change: Partial<Scene>) =>
@@ -25,7 +27,7 @@ function useDemo(active: boolean, reduced: boolean) {
     (from: number, delay: number) => {
       clock.current?.stop()
       const next = new Clock()
-      if (paused.current) next.pause()
+      if (hovered.current || focused.current) next.pause()
       clock.current = next
       void play(next, setScene, patch, from, delay)
     },
@@ -44,15 +46,15 @@ function useDemo(active: boolean, reduced: boolean) {
 
   const go = useCallback(
     (step: number) => {
-      paused.current = false
       if (reduced) setScene(sceneAt(step))
       else start(step, 0)
     },
     [reduced, start]
   )
-  const pause = useCallback((value: boolean) => {
-    paused.current = value
-    if (value) clock.current?.pause()
+  const pause = useCallback((source: "hover" | "focus", value: boolean) => {
+    if (source === "hover") hovered.current = value
+    else focused.current = value
+    if (hovered.current || focused.current) clock.current?.pause()
     else clock.current?.resume()
   }, [])
 
@@ -163,10 +165,10 @@ export function TemplatesHelpDemo({ active }: { active: boolean }) {
   return (
     <div
       className="mx-auto flex w-full max-w-85 flex-col gap-1.5"
-      onPointerEnter={() => pause(true)}
-      onPointerLeave={() => pause(false)}
-      onFocus={() => pause(true)}
-      onBlur={() => pause(false)}
+      onPointerEnter={() => pause("hover", true)}
+      onPointerLeave={() => pause("hover", false)}
+      onFocus={() => pause("focus", true)}
+      onBlur={() => pause("focus", false)}
     >
       <div aria-hidden className="flex flex-col gap-1.5">
         <div className="h-44.5 overflow-hidden rounded-xl border bg-card">
