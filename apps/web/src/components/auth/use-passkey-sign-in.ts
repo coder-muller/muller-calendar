@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useFinishSignInOrReload } from "@/components/auth/use-finish-sign-in"
-import { whenIdle } from "@/lib/idle"
 import { authClient } from "@/lib/auth/lazy-client"
 import {
   passkeyErrorKind,
@@ -15,6 +14,13 @@ import {
 
 export const PASSKEY_SIGN_IN_ERROR =
   "Não foi possível entrar com o passkey. Tente de novo ou use a senha."
+
+/**
+ * True while the button's (modal) ceremony runs, from the click on. The
+ * autofill waits on the runtime too, so without this it could start after the
+ * click and take the modal ceremony's place.
+ */
+let modalCeremony = false
 
 export type PasskeyOutcome = "signed-in" | "cancelled" | "failed"
 
@@ -37,12 +43,16 @@ export function usePasskeySignIn() {
   }, [])
 
   const signIn = useCallback(async (): Promise<PasskeyOutcome> => {
-    // A pending autofill ceremony must not also finish while this one runs.
-    cancelPasskeyCeremony()
+    modalCeremony = true
     setPending(true)
     let outcome: PasskeyOutcome = "failed"
 
     try {
+      // The runtime is what can hold an autofill ceremony: it must be here
+      // before there is anything to cancel.
+      await loadPasskeyRuntime()
+      // A pending autofill ceremony must not also finish while this one runs.
+      cancelPasskeyCeremony()
       const { error } = await authClient.signIn.passkey()
       outcome = error
         ? passkeyErrorKind(error) === "cancelled"
@@ -52,6 +62,8 @@ export function usePasskeySignIn() {
     } catch (error) {
       outcome = passkeyErrorKind(error) === "cancelled" ? "cancelled" : "failed"
     }
+
+    modalCeremony = false
 
     // Outside the try: a failed navigation is not a failed sign-in. The
     // spinner stays until the destination has loaded.
@@ -79,16 +91,20 @@ export function usePasskeyAutofill() {
   useEffect(() => {
     if (!supportsPasskeys()) return undefined
     let active = true
-    let armed = false
+    // The page paints without the WebAuthn runtime: it starts loading now,
+    // beside the support check, and the wait for a pick begins as it lands.
+    const runtime = loadPasskeyRuntime()
+    // Awaited inside `arm`; this keeps a failed load from going unhandled.
+    runtime.catch(() => undefined)
 
     async function arm() {
-      if (armed) return
-      armed = true
       if (!(await supportsConditionalPasskeys()) || !active) return
 
       try {
-        await loadPasskeyRuntime()
-        if (!active) return
+        await runtime
+        // The button's ceremony has begun meanwhile: it owns the prompt, and
+        // `rearm()` brings this wait back once it is over.
+        if (!active || modalCeremony) return
         const { error } = await authClient.signIn.passkey({ autoFill: true })
         if (!active || error) return
       } catch {
@@ -98,21 +114,10 @@ export function usePasskeyAutofill() {
       await finish()
     }
 
-    // The page paints without the auth client: the wait for a pick starts
-    // once it is idle, or at the first touch of the page, whichever is first.
-    const cancelIdle = whenIdle(() => void arm())
-    const onIntent = () => {
-      cancelIdle()
-      void arm()
-    }
-    document.addEventListener("focusin", onIntent, { once: true })
-    document.addEventListener("pointerdown", onIntent, { once: true })
+    void arm()
 
     return () => {
       active = false
-      cancelIdle()
-      document.removeEventListener("focusin", onIntent)
-      document.removeEventListener("pointerdown", onIntent)
       cancelPasskeyCeremony()
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `round` restarts the wait after another ceremony took its place

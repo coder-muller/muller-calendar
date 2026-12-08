@@ -19,7 +19,8 @@ import { SignInFlow } from "@/components/auth/sign-in-flow"
 import { SignUpFlow } from "@/components/auth/sign-up-flow"
 import { preloadAuthClient } from "@/lib/auth/lazy-client"
 import { preloadCredentialResolvers } from "@/lib/auth/lazy-resolver"
-import { whenIdle } from "@/lib/idle"
+import { loadPasskeyRuntime } from "@/lib/auth/passkey-runtime"
+import { supportsPasskeys } from "@/lib/auth/passkey-support"
 import {
   AnimatedHeight,
   StepTransition,
@@ -61,30 +62,23 @@ function useEntering(routeId: string | undefined) {
 }
 
 /**
- * The pages paint without zod and the auth client: a submit needs them, so
- * they load once the page is idle, or at the first touch (a focus, a tap or
- * a key), whichever comes first.
+ * The pages paint without zod, the auth client and the WebAuthn runtime. An
+ * effect runs right after that paint, so this starts all of their loads
+ * together, at once: a submit or a passkey pick then finds them already on
+ * their way (or here), as it did when they were part of the page.
  */
-function usePreloadAuthCode() {
-  useEffect(() => {
-    const preload = () => {
-      preloadCredentialResolvers()
-      preloadAuthClient()
-    }
-    const cancelIdle = whenIdle(preload)
-    const events = ["focusin", "pointerdown", "keydown"] as const
-    const onIntent = () => {
-      cancelIdle()
-      preload()
-      for (const name of events) document.removeEventListener(name, onIntent)
-    }
-    for (const name of events) document.addEventListener(name, onIntent)
+function usePreloadAuthCode(routeId: string | undefined) {
+  // The first route only: the loads are cached, and moving between auth
+  // routes must not start them again.
+  const [onSignIn] = useState(routeId === "/_auth/sign-in")
 
-    return () => {
-      cancelIdle()
-      for (const name of events) document.removeEventListener(name, onIntent)
+  useEffect(() => {
+    preloadCredentialResolvers()
+    preloadAuthClient()
+    if (onSignIn && supportsPasskeys()) {
+      void loadPasskeyRuntime().catch(() => undefined)
     }
-  }, [])
+  }, [onSignIn])
 }
 
 /** The mark stays still; the mail illustration crossfades in over it. */
@@ -127,7 +121,7 @@ export function AuthLayout() {
   })
   const [mark, setMark] = useState<AuthMarkKind>("logo")
   const entering = useEntering(routeId)
-  usePreloadAuthCode()
+  usePreloadAuthCode(routeId)
   const Flow = routeId ? FLOWS[routeId] : undefined
 
   return (

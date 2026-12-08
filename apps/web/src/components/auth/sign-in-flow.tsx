@@ -31,7 +31,7 @@ import type {
   emailStepSchema,
   signInPasswordSchema,
 } from "@/lib/auth/credential-schemas"
-import { lazyResolver } from "@/lib/auth/lazy-resolver"
+import { lazyResolver, useLazySubmit } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 import { supportsPasskeys } from "@/lib/auth/passkey-support"
 import { siteName } from "@/lib/site"
@@ -145,13 +145,11 @@ function EmailStep({
     if (outcome !== "signed-in") rearmAutofill()
   }
 
+  const submit = useLazySubmit(form, ({ email: value }) => onContinue(value))
+
   return (
     <div className="flex flex-col gap-4">
-      <form
-        onSubmit={form.handleSubmit(({ email: value }) => onContinue(value))}
-        noValidate
-        className="flex flex-col gap-3"
-      >
+      <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <FieldGroup className="gap-3">
           <TextField
             id="sign-in-email"
@@ -161,7 +159,7 @@ function EmailStep({
             placeholder="nome@exemplo.com"
             autoComplete="username webauthn"
             inputMode="email"
-            error={errors.email}
+            error={errors.email ?? errors.root}
             {...form.register("email")}
           />
         </FieldGroup>
@@ -298,12 +296,10 @@ function PasswordStep({
     setSendingCode(false)
   }
 
+  const submit = useLazySubmit(form, onSubmit)
+
   return (
-    <form
-      onSubmit={form.handleSubmit(onSubmit)}
-      noValidate
-      className="flex flex-col gap-4"
-    >
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {/* Lets a password manager pair the password with this email. */}
       <input
         type="email"

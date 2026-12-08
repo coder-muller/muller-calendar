@@ -11,7 +11,7 @@ import { TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { authClient } from "@/lib/auth/lazy-client"
 import type { emailStepSchema } from "@/lib/auth/credential-schemas"
-import { lazyResolver } from "@/lib/auth/lazy-resolver"
+import { lazyResolver, useLazySubmit } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 const authRoute = getRouteApi("/_auth")
@@ -56,6 +56,8 @@ export function ForgotPasswordFlow() {
     form.setFocus("email")
   }
 
+  const submit = useLazySubmit(form, onSubmit)
+
   return (
     <AuthStage
       stepKey="forgot-password"
@@ -63,11 +65,7 @@ export function ForgotPasswordFlow() {
       description="Informe seu e-mail e enviaremos um código para criar uma nova."
     >
       <div className="flex flex-col gap-4">
-        <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          noValidate
-          className="flex flex-col gap-3"
-        >
+        <form onSubmit={submit} noValidate className="flex flex-col gap-3">
           <FieldGroup className="gap-2">
             <TextField
               id="forgot-email"

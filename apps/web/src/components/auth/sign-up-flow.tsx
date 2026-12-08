@@ -18,7 +18,7 @@ import {
 } from "@/components/auth/verify-code-step"
 import { authClient } from "@/lib/auth/lazy-client"
 import type { signUpSchema } from "@/lib/auth/credential-schemas"
-import { lazyResolver } from "@/lib/auth/lazy-resolver"
+import { lazyResolver, useLazySubmit } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type Step = "form" | "verify"
@@ -122,13 +122,11 @@ function SignUpFields({
     form.setFocus("email")
   }
 
+  const submit = useLazySubmit(form, onSubmit)
+
   return (
     <div className="flex flex-col gap-4">
-      <form
-        onSubmit={form.handleSubmit(onSubmit)}
-        noValidate
-        className="flex flex-col gap-4"
-      >
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <FieldGroup className="gap-3">
           <TextField
             id="sign-up-name"

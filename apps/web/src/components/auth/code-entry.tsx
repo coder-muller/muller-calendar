@@ -11,7 +11,7 @@ import { ResendCodeButton } from "@/components/auth/resend-code-button"
 import type { ResendOutcome } from "@/components/auth/run-resend"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import type { codeSchema } from "@/lib/auth/credential-schemas"
-import { lazyResolver } from "@/lib/auth/lazy-resolver"
+import { lazyResolver, useLazySubmit } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type CodeError = { code?: string; status?: number }
@@ -123,9 +123,11 @@ export function CodeEntry({
     return outcome
   }
 
+  const submitCode = useLazySubmit(form, onSubmit)
+
   return (
     <form
-      onSubmit={form.handleSubmit(onSubmit)}
+      onSubmit={submitCode}
       noValidate
       className="flex flex-col items-center gap-4"
     >
@@ -150,7 +152,7 @@ export function CodeEntry({
                 setNotice(null)
                 if (errors.code || errors.root) form.clearErrors()
               }}
-              onComplete={() => void form.handleSubmit(onSubmit)()}
+              onComplete={() => void submitCode()}
             />
           )}
         />

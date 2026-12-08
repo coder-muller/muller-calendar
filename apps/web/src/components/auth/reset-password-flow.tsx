@@ -19,7 +19,7 @@ import { TextField } from "@/components/auth/text-field"
 import { useFocusFirstField } from "@/components/auth/use-focus-first-field"
 import { authClient } from "@/lib/auth/lazy-client"
 import type { newPasswordStepSchema } from "@/lib/auth/credential-schemas"
-import { lazyResolver } from "@/lib/auth/lazy-resolver"
+import { lazyResolver, useLazySubmit } from "@/lib/auth/lazy-resolver"
 import { authErrorMessage, NETWORK_ERROR } from "@/lib/auth/error-messages"
 
 type Step = "code" | "password" | "done"
@@ -186,12 +186,10 @@ function PasswordStep({
     form.setFocus("password")
   }
 
+  const submit = useLazySubmit(form, onSubmit)
+
   return (
-    <form
-      onSubmit={form.handleSubmit(onSubmit)}
-      noValidate
-      className="flex flex-col gap-4"
-    >
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {/* Lets a password manager save the new password for this email. */}
       <input
         type="email"
