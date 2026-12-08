@@ -94,7 +94,8 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   and run (fresh context): cold load (cache disabled), warm load (cache primed,
   then reloaded), then on the warm page: Ctrl+K search for "reunião", event
   peek x3, next week x10, switch to month, next month x5. Reports median and p90
-  of: time to first event block (`[data-event-id]`), FCP, LCP, JS transferred and
+  of: time to first event (a week block `[data-event-id]` or a month card
+  `[data-event-key]`), FCP, LCP, JS transferred and
   decoded, requests, JS requests, long tasks, JS heap, plus console errors, page
   errors, failed requests and 4xx/5xx. Options: `--runs`, `--profiles`,
   `--only cold,warm,interact`, `--headed`, `--settle <ms>`. Wall-clock numbers:
@@ -125,7 +126,7 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   JS request started" with "last critical JS received". Also the main-thread
   time up to the first event (`Performance.getMetrics`: script, layout, style
   recalc, all tasks) and the DOM size after load (all nodes, nodes in `<main>`,
-  `[data-event-id]` blocks).
+  `[data-event-id]` blocks and `[data-event-key]` month cards).
 - **`--profile-cpu`**: records ONE cold load at cpu4x (no network throttle) with
   the V8 sampling profiler (100 us) until the first event is visible, writes
   `perf-results/cpu-<label>.cpuprofile` (load it in DevTools > Performance or

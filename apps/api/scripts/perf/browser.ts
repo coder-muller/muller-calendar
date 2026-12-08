@@ -171,7 +171,8 @@ const INIT_SCRIPT = `
     }).observe({ type: 'longtask', buffered: true });
   } catch {}
   const visible = () => {
-    for (const el of document.querySelectorAll('[data-event-id]')) {
+    // Week blocks carry data-event-id; month cards only data-event-key.
+    for (const el of document.querySelectorAll('[data-event-id], [data-event-key]')) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return true;
     }
@@ -409,7 +410,8 @@ function readDom(page: Page) {
     mainDomNodes: (
       document.querySelector("main") ?? document.body
     ).querySelectorAll("*").length,
-    eventBlocks: document.querySelectorAll("[data-event-id]").length,
+    eventBlocks: document.querySelectorAll("[data-event-id], [data-event-key]")
+      .length,
   }))
 }
 
