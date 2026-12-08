@@ -43,11 +43,13 @@ import {
   type Field,
 } from "./field-input"
 import {
+  droppedLines,
   edit,
+  finalize,
+  listKey,
   plainState,
   rangesOf,
   templateState,
-  unfilled,
   type EditorState,
   type Side,
   type Template,
@@ -163,7 +165,7 @@ function Form({
   const [calendarId, setCalendarId] = useState(fallback?.id ?? "")
   const [applied, setApplied] = useState<Template | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [error, setError] = useState<{ side: "title" | "form"; text: string }>()
+  const [error, setError] = useState<string>()
   const blank = useRef<{ state: EditorState; calendarId: string } | null>(null)
 
   const titleRef = useRef<HTMLInputElement>(null)
@@ -174,6 +176,8 @@ function Form({
   const titleRanges = rangesOf(state, "title")
   const descriptionRanges = rangesOf(state, "description")
   const calendar = data.calendars.find((item) => item.id === calendarId)
+  // Lines of the description that stay out of the saved event.
+  const dropped = droppedLines(state)
 
   const focusFirstSpot = useCallback(() => {
     selectNext.current = true
@@ -248,6 +252,15 @@ function Form({
     return result.selection
   }
 
+  // Enter and Backspace in a list of the description (see `listKey`).
+  const onListKey = (key: "Enter" | "Backspace", from: number, to: number) => {
+    const result = listKey(state, key, from, to)
+    if (!result) return null
+    setState(result.state)
+    setError(undefined)
+    return result.selection
+  }
+
   // Tab out of the last spot of the title into the description's spots (and
   // Shift+Tab back); past the very last spot it is the normal Tab.
   const fromTitle = (direction: 1 | -1) => {
@@ -268,19 +281,11 @@ function Form({
   }
 
   function submit() {
-    const title = state.text.title.trim()
+    // Spots left empty are fine: their lines stay out of the event.
+    const { title, description } = finalize(state, applied?.name)
     if (!title) {
-      setError({ side: "title", text: "Dê um título ao evento." })
+      setError("Dê um título ao evento.")
       titleRef.current?.focus()
-      return
-    }
-    const missing = unfilled(state)
-    if (missing.length > 0) {
-      setError({
-        side: "form",
-        text: `Falta preencher: ${missing.join(", ")}`,
-      })
-      focusFirstSpot()
       return
     }
     const target = data.calendars.find((item) => item.id === calendarId)
@@ -288,6 +293,7 @@ function Form({
     onCreate({
       id: `new-${slot.id}`,
       title,
+      description,
       calendar: target,
       day: slot.day,
       from: slot.from,
@@ -337,7 +343,7 @@ function Form({
               id={EVENT_TITLE_ID}
               placeholder="Adicionar título"
               maxLength={200}
-              invalid={error?.side === "title"}
+              invalid={Boolean(error)}
               describedBy={`${EVENT_TITLE_ID}-error`}
               text={state.text.title}
               ranges={titleRanges}
@@ -354,10 +360,8 @@ function Form({
               role="alert"
               className="text-xs text-destructive empty:hidden"
             >
-              {error?.side === "title" ? (
-                <span className="inline-block animate-message-in">
-                  {error.text}
-                </span>
+              {error ? (
+                <span className="inline-block animate-message-in">{error}</span>
               ) : null}
             </p>
             {TitleAddon ? <TitleAddon api={api} /> : null}
@@ -409,18 +413,18 @@ function Form({
             maxLength={2000}
             text={state.text.description}
             ranges={descriptionRanges}
+            dim={dropped}
             onEdit={onEdit("description")}
             onEdge={fromDescription}
+            onListKey={onListKey}
           />
         </FormRow>
 
-        <p role="alert" className="pl-8 text-xs text-destructive empty:hidden">
-          {error?.side === "form" ? (
-            <span className="inline-block animate-message-in">
-              {error.text}
-            </span>
-          ) : null}
-        </p>
+        {dropped.size > 0 ? (
+          <p className="-mt-2 pl-8 text-xs text-muted-foreground">
+            Linhas com campos vazios ficam fora do evento.
+          </p>
+        ) : null}
       </div>
 
       <footer className="flex shrink-0 items-center gap-2 border-t bg-card px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:px-6 sm:pb-3">

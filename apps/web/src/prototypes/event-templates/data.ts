@@ -15,6 +15,8 @@ export type ProtoEvent = {
   /** Minutes since midnight. */
   from: number
   to: number
+  /** What the event saved (empty lines already left out); read-only peek. */
+  description?: string
 }
 
 export type ProtoData = {
@@ -93,8 +95,16 @@ function office() {
       "Audiência",
       hearings.id,
       "Audiência — {Cliente}",
-      "Processo nº {Nº do processo}\nVara: {Vara}\nLevar procuração e documentos de {Cliente}.",
+      "Processo nº {Nº do processo}\nVara: {Vara}\nLevar procuração e documentos de {Cliente}.\nPartes:\n- {Parte}",
       42
+    ),
+    t(
+      "t8",
+      "Reunião de equipe",
+      internal.id,
+      "Reunião de equipe — {Projeto}",
+      "Pauta: {Pauta}\nMembros:\n• {Membro}\nAções:\n1. {Ação}",
+      44
     ),
     t(
       "t2",
@@ -181,6 +191,14 @@ function worst(): ProtoData {
   ]
   const writable = calendars.filter((item) => item.access === "write")
   const templates: Template[] = [
+    t(
+      "w-lists",
+      "Três listas com nomes longos",
+      "w2",
+      "Ata — {Representante legal da contratante}",
+      "Participantes presentes na reunião:\n• {Participante com nome bastante comprido}\nDecisões tomadas:\n1. {Decisão aprovada pelo comitê gestor}\nPendências:\n- {Pendência com responsável e prazo}",
+      100
+    ),
     t(
       "w-name",
       "Modelo com um nome absurdamente longo para ver como a faixa, a lista e a pílula se comportam quando ninguém colabora com o design",

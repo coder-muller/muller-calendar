@@ -10,7 +10,7 @@ import {
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { adjacentRange, type Range } from "./model"
+import { adjacentRange, enterRange, markSpans, type Range } from "./model"
 
 /**
  * A title input and a description textarea that paint highlighted "spots"
@@ -31,6 +31,18 @@ type Control = {
   onEdge?: (direction: 1 | -1) => boolean
   /** Sees the key first; `preventDefault()` keeps the field from using it. */
   onKeyDown?: (event: KeyboardEvent<Field>) => void
+  /** Lines (by start offset in `text`) painted faint: they will not be saved. */
+  dim?: ReadonlySet<number>
+  /**
+   * Enter or Backspace about to act on a selection (from the `beforeinput`
+   * event, so phone keyboards count too). Returns the new selection after it
+   * changed the text itself, or `null` to let the key do its normal thing.
+   */
+  onListKey?: (
+    key: "Enter" | "Backspace",
+    from: number,
+    to: number
+  ) => [number, number] | null
 }
 
 export type Field = HTMLInputElement | HTMLTextAreaElement
@@ -39,7 +51,8 @@ export type Field = HTMLInputElement | HTMLTextAreaElement
 export function selectRange(element: Field | null, range: Range) {
   if (!element) return
   element.focus({ preventScroll: false })
-  element.setSelectionRange(range.start, range.end)
+  const [start, end] = enterRange(range)
+  element.setSelectionRange(start, end)
 }
 
 function isCoarse() {
@@ -47,7 +60,7 @@ function isCoarse() {
 }
 
 function useFieldControl(
-  { text, ranges, onEdit, onEdge, onKeyDown: onKeyFirst }: Control,
+  { text, ranges, onEdit, onEdge, onKeyDown: onKeyFirst, onListKey }: Control,
   axis: "x" | "y"
 ) {
   const fieldRef = useRef<Field | null>(null)
@@ -74,6 +87,39 @@ function useFieldControl(
     }
     sync()
   })
+
+  // Enter and Backspace inside a list spot (see `listKey` in model.ts).
+  const latestListKey = useRef(onListKey)
+  useLayoutEffect(() => {
+    latestListKey.current = onListKey
+  })
+  useEffect(() => {
+    const field = fieldRef.current
+    if (!field) return undefined
+    const onBeforeInput = (event: Event) => {
+      if (!(event instanceof InputEvent)) return
+      const handler = latestListKey.current
+      if (!handler || event.isComposing) return
+      const key =
+        event.inputType === "insertLineBreak" ||
+        event.inputType === "insertParagraph"
+          ? "Enter"
+          : event.inputType === "deleteContentBackward"
+            ? "Backspace"
+            : null
+      if (!key) return
+      const selection = handler(
+        key,
+        field.selectionStart ?? 0,
+        field.selectionEnd ?? 0
+      )
+      if (!selection) return
+      event.preventDefault()
+      pending.current = selection
+    }
+    field.addEventListener("beforeinput", onBeforeInput)
+    return () => field.removeEventListener("beforeinput", onBeforeInput)
+  }, [])
 
   // A caret move scrolls the field without always firing `scroll`.
   useEffect(() => {
@@ -109,7 +155,8 @@ function useFieldControl(
     )
     if (range) {
       event.preventDefault()
-      field.setSelectionRange(range.start, range.end)
+      const [start, end] = enterRange(range)
+      field.setSelectionRange(start, end)
     } else if (ranges.length > 0 && onEdge?.(direction)) {
       event.preventDefault()
     }
@@ -140,32 +187,76 @@ function useFieldControl(
   }
 }
 
-/** The text cut at the spots, each one a `<mark>`. */
-function Mirror({ text, ranges }: { text: string; ranges: readonly Range[] }) {
-  const parts: React.ReactNode[] = []
+/** Where each line starts in the text they were split from. */
+function lineStarts(lines: readonly string[]) {
+  const starts: number[] = []
   let at = 0
-  ranges.forEach((range, index) => {
-    if (range.start > at) parts.push(text.slice(at, range.start))
-    parts.push(
-      // Spots are positional: their order is their identity, and a stable
-      // element is what lets the background fade instead of restarting.
-      <mark
-        // oxlint-disable-next-line react/no-array-index-key
-        key={index}
-        data-filled={range.filled || undefined}
-        className="proto-mark"
-      >
-        {text.slice(range.start, range.end)}
-      </mark>
-    )
-    at = range.end
-  })
-  parts.push(text.slice(at))
-  // A zero-width space keeps a trailing newline (or an empty last line) tall.
+  for (const line of lines) {
+    starts.push(at)
+    at += line.length + 1
+  }
+  return starts
+}
+
+/**
+ * The text cut into lines (each a span that can fade) and at the spots, each
+ * one a `<mark>`; a list's items are one mark each, its markers plain.
+ */
+function Mirror({
+  text,
+  ranges,
+  dim,
+}: {
+  text: string
+  ranges: readonly Range[]
+  dim?: ReadonlySet<number>
+}) {
+  const marks = markSpans(ranges)
+  const lines = text.split("\n")
+  const starts = lineStarts(lines)
   return (
     <>
-      {parts}
-      {"​"}
+      {lines.map((line, index) => {
+        const start = starts[index] ?? 0
+        const end = start + line.length
+        const parts: React.ReactNode[] = []
+        let at = start
+        for (const mark of marks) {
+          const from = Math.max(mark.start, start)
+          const to = Math.min(mark.end, end)
+          if (to <= from) continue
+          if (from > at) parts.push(text.slice(at, from))
+          parts.push(
+            // Marks are positional: their order is their identity, and a
+            // stable element is what lets the background fade.
+            <mark
+              // oxlint-disable-next-line react/no-array-index-key
+              key={parts.length}
+              data-filled={mark.filled || undefined}
+              className="proto-mark"
+            >
+              {text.slice(from, to)}
+            </mark>
+          )
+          at = to
+        }
+        parts.push(text.slice(at, end))
+        if (index < lines.length - 1) parts.push("\n")
+        return (
+          <span
+            // oxlint-disable-next-line react/no-array-index-key
+            key={index}
+            className={cn(
+              "transition-opacity duration-[120ms] ease-out",
+              dim?.has(start) && "opacity-40"
+            )}
+          >
+            {parts}
+          </span>
+        )
+      })}
+      {/* A zero-width space keeps a trailing newline (or an empty last line) tall. */}
+      {"\u200b"}
     </>
   )
 }
@@ -284,7 +375,7 @@ export function FieldTextarea({
           )}
         >
           <div ref={innerRef}>
-            <Mirror text={text} ranges={control.ranges} />
+            <Mirror text={text} ranges={control.ranges} dim={control.dim} />
           </div>
         </div>
       ) : null}

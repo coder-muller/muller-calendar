@@ -1,7 +1,19 @@
-import { useState } from "react"
+import { useState, type ComponentType, type ReactNode } from "react"
 
+import {
+  Drawer,
+  DrawerContent,
+  DrawerTitle,
+} from "@workspace/ui/components/drawer"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+} from "@workspace/ui/components/popover"
+import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
+import { CalendarDot } from "@/components/calendar/calendar-dot"
 import { calendarColorStyle } from "@/lib/calendar/colors"
 import { pad } from "@/lib/calendar/dates"
 
@@ -33,17 +45,20 @@ function top(minutes: number) {
 function EventBlock({
   event,
   className,
+  onOpen,
 }: {
   event: ProtoEvent
   className?: string
+  onOpen: (anchor: HTMLElement) => void
 }) {
   const color = calendarColorStyle(event.calendar.color)
   const minutes = event.to - event.from
   return (
-    <div
-      title={`${event.title} — ${event.calendar.name}`}
+    <button
+      type="button"
+      onClick={(click) => onOpen(click.currentTarget)}
       className={cn(
-        "pointer-events-auto absolute inset-x-0.5 z-10 flex flex-col overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-xs leading-tight",
+        "pointer-events-auto absolute inset-x-0.5 z-10 flex cursor-pointer flex-col overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-xs leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
         color.soft,
         color.accent,
         className
@@ -55,6 +70,35 @@ function EventBlock({
         <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
           {clock(event.from)} – {clock(event.to)}
         </span>
+      ) : null}
+    </button>
+  )
+}
+
+/** The saved event, read-only: what the description turned out to be. */
+function PeekBody({
+  event,
+  Heading,
+}: {
+  event: ProtoEvent
+  Heading: ComponentType<{ className?: string; children: ReactNode }>
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <CalendarDot color={event.calendar.color} />
+        <span className="truncate">{event.calendar.name}</span>
+      </div>
+      <Heading className="font-display text-base leading-snug font-medium [overflow-wrap:anywhere]">
+        {event.title}
+      </Heading>
+      <p className="font-mono text-xs text-muted-foreground tabular-nums">
+        {WEEKDAYS[event.day]}, {clock(event.from)} – {clock(event.to)}
+      </p>
+      {event.description ? (
+        <p className="max-h-72 overflow-y-auto text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-line">
+          {event.description}
+        </p>
       ) : null}
     </div>
   )
@@ -69,6 +113,13 @@ export function Week({ data, ...variant }: { data: ProtoData } & SheetSlots) {
   const [created, setCreated] = useState<ProtoEvent[]>([])
   const [slot, setSlot] = useState<Slot | null>(null)
   const [opened, setOpened] = useState(0)
+  const mobile = useIsMobile()
+  // The peeked event stays set while the popover animates out.
+  const [peek, setPeek] = useState<{
+    event: ProtoEvent
+    anchor: HTMLElement
+  } | null>(null)
+  const [peekOpen, setPeekOpen] = useState(false)
   const events = [...data.events, ...created]
 
   function open(day: number, from: number) {
@@ -160,6 +211,10 @@ export function Week({ data, ...variant }: { data: ProtoData } & SheetSlots) {
                   <EventBlock
                     key={event.id}
                     event={event}
+                    onOpen={(anchor) => {
+                      setPeek({ event, anchor })
+                      setPeekOpen(true)
+                    }}
                     className={
                       event.id.startsWith("new-")
                         ? "animate-quiet-fade"
@@ -175,6 +230,32 @@ export function Week({ data, ...variant }: { data: ProtoData } & SheetSlots) {
       <p className="text-center text-xs text-muted-foreground">
         Clique em um horário para criar um evento
       </p>
+
+      {mobile ? (
+        <Drawer open={peekOpen} onOpenChange={setPeekOpen} showSwipeHandle>
+          <DrawerContent finalFocus={false}>
+            <div className="px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]">
+              {peek ? (
+                <PeekBody event={peek.event} Heading={DrawerTitle} />
+              ) : null}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : (
+        <Popover open={peekOpen} onOpenChange={setPeekOpen}>
+          <PopoverContent
+            anchor={peek?.anchor}
+            side="right"
+            align="start"
+            collisionPadding={12}
+            className="w-80 gap-0"
+          >
+            {peek ? (
+              <PeekBody event={peek.event} Heading={PopoverTitle} />
+            ) : null}
+          </PopoverContent>
+        </Popover>
+      )}
 
       <EventSheet
         data={data}

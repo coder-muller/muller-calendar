@@ -45,13 +45,20 @@ import {
 } from "@/components/sheet-styles"
 import type { Calendar } from "@/lib/calendar/types"
 
-import { fieldNames, parseTemplate, type Template } from "../model"
+import {
+  fieldNames,
+  parseTemplate,
+  render,
+  type Range,
+  type Rendered,
+  type Template,
+} from "../model"
 import {
   AuthoringField,
   markerProblem,
   type AuthoringHandle,
 } from "./authoring-field"
-import { ChipText, FieldChip, TemplatePreview } from "./parts"
+import { ChipText, FieldChip, Marked } from "./parts"
 
 const MAX_NAME = 80
 const MAX_TITLE = 200
@@ -267,6 +274,71 @@ function FieldsSummary({ names }: { names: string[] }) {
   )
 }
 
+/** The rendered description split into lines, each with its own spots. */
+function previewLines(body: Rendered) {
+  const lines: { text: string; ranges: Range[] }[] = []
+  let start = 0
+  for (const text of body.text.split("\n")) {
+    const ranges: Range[] = []
+    for (const range of body.ranges) {
+      if (range.start < start || range.start > start + text.length) continue
+      ranges.push({
+        name: range.name,
+        filled: range.filled,
+        list: range.list,
+        start: range.start - start,
+        end: range.end - start,
+      })
+    }
+    lines.push({ text, ranges })
+    start += text.length + 1
+  }
+  return lines
+}
+
+/**
+ * How the new event opens, nothing filled in: a list spot is its first item,
+ * highlighted, with a hint that Enter makes the next one.
+ */
+function ListPreview({
+  title,
+  description,
+}: {
+  title: string
+  description: string
+}) {
+  const titleText = render(parseTemplate(title), {})
+  const body = render(parseTemplate(description, { lists: true }), {})
+  const lines = previewLines(body)
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border bg-muted/30 px-4 py-3.5">
+      <p
+        className={cn(
+          "font-display text-lg leading-snug font-medium tracking-tight [overflow-wrap:anywhere]",
+          titleText.text === "" && "text-muted-foreground/60"
+        )}
+      >
+        {titleText.text === "" ? "Sem título" : <Marked rendered={titleText} />}
+      </p>
+      {body.text !== "" ? (
+        <div className="text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground">
+          {lines.map((line, index) => (
+            // oxlint-disable-next-line react/no-array-index-key
+            <div key={index} className="min-h-6">
+              <Marked rendered={line} />
+              {line.ranges.some((range) => range.list) ? (
+                <span className="ml-2 text-xs whitespace-nowrap text-muted-foreground/70">
+                  Enter cria outro item
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function PreviewBlock({
   title,
   description,
@@ -277,7 +349,7 @@ function PreviewBlock({
   return (
     <div className="flex flex-col gap-1.5">
       <Label>Prévia</Label>
-      <TemplatePreview title={title} description={description} />
+      <ListPreview title={title} description={description} />
       <p className="px-0.5 text-xs text-muted-foreground">
         Assim o evento abre; cada campo marcado espera ser preenchido.
       </p>

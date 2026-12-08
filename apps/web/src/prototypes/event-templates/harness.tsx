@@ -75,7 +75,7 @@ function initialVariant() {
     new URLSearchParams(location.search).get("v") ?? "",
     10
   )
-  return n >= 1 && n <= VARIANTS.length ? n - 1 : 0
+  return n >= 1 && n <= VARIANTS.length ? n - 1 : 1
 }
 
 function setParams(values: Record<string, string>) {
