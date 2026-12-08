@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { api, unwrap } from "@/lib/api"
+import { api, isApiError, unwrap } from "@/lib/api"
 import { spaceRequest } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -73,7 +73,10 @@ export function useUpdateTemplate() {
   })
 }
 
-/** Optimistic: the template leaves the list at once and returns on failure. */
+/**
+ * Optimistic: the template leaves the list at once and returns on failure.
+ * A 404 means it is already gone, which is what was asked: no rollback.
+ */
 export function useDeleteTemplate() {
   const queryClient = useQueryClient()
   const spaceId = useActiveSpaceId()
@@ -81,13 +84,19 @@ export function useDeleteTemplate() {
 
   return useMutation({
     scope: { id: `templates:${spaceId}` },
-    mutationFn: (input: { id: string }) =>
-      unwrap(
-        api.api.spaces.templates[":templateId"].$delete(
-          { param: { templateId: input.id } },
-          spaceRequest(spaceId)
+    mutationFn: async (input: { id: string }) => {
+      try {
+        return await unwrap(
+          api.api.spaces.templates[":templateId"].$delete(
+            { param: { templateId: input.id } },
+            spaceRequest(spaceId)
+          )
         )
-      ),
+      } catch (error) {
+        if (isApiError(error) && error.code === "NOT_FOUND") return null
+        throw error
+      }
+    },
     onMutate: async ({ id }) => {
       await queryClient.cancelQueries({ queryKey: key })
       const list = queryClient.getQueryData<Template[]>(key)
