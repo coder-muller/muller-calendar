@@ -5,6 +5,7 @@
  *       [--runs 5] [--profiles normal,cpu4x,net,net-cpu4x]
  *       [--only cold,warm,interact] [--profile-cpu]
  *       [--h2] [--waterfall] [--headed] [--executable <path to chrome>]
+ *       [--guest] [--path <url path>] [--settle <ms>]
  *
  * Starts the API from --root with WEB_DIST=<root>/apps/web/dist (the built web
  * app) against calendar_perf, and logs in as owner@perf.local by adding the
@@ -25,8 +26,17 @@
  * Writes perf-results/browser-<label>.json and prints a median / p90 table.
  * Run it when the machine is quiet: every number is wall-clock.
  *
+ * --guest measures a logged-out page (try `--guest --path /` or `--path
+ * /sign-in`): no session cookie, so the page stays a guest page instead of
+ * redirecting to /calendar. There is no first event to wait for, so the page
+ * is "ready" at load + an LCP entry (then --settle ms more) and the
+ * "before first event" numbers are taken against LCP instead (labelled
+ * "before LCP"); calendar-only rows (first event, events requests, event
+ * blocks) are left out. `interact` is skipped. --waterfall prints the
+ * requests that started up to LCP + settle. --profile-cpu stops at LCP.
+ *
  * --profile-cpu instead records ONE cold load (cpu4x, no network throttle) with
- * the V8 sampling profiler until the first event is visible, writes
+ * the V8 sampling profiler until the first event is visible (LCP with --guest), writes
  * perf-results/cpu-<label>.cpuprofile (open it in DevTools) and prints the top
  * 25 self-time functions plus the DOM size. Function names are mapped through
  * the bundle's .map files when they exist next to the built assets (build with
@@ -63,9 +73,13 @@ const PORT = Number(option("port", "3200"))
 const LABEL = option("label", "baseline")!
 const RUNS = Number(option("runs", "5"))
 const PROFILES = option("profiles", "normal,cpu4x")!.split(",")
+/** --guest: logged-out page, ready at LCP instead of the first event. */
+const GUEST = flag("guest")
 const ONLY = new Set(option("only", "cold,warm,interact")!.split(","))
+if (GUEST && ONLY.delete("interact"))
+  console.log("note: --guest skips `interact` (it needs the calendar)")
 const EXECUTABLE = option("executable")
-const PATH = option("path", "/calendar?date=2026-12-07")!
+const PATH = option("path", GUEST ? "/" : "/calendar?date=2026-12-07")!
 const SETTLE_MS = Number(option("settle", "1500"))
 const TIMEOUT = 45_000
 const PROFILE_CPU = flag("profile-cpu")
@@ -303,9 +317,13 @@ function netMetrics(
   const critical = list.filter((r) => r.start < firstEvent)
   if (WATERFALL) {
     console.log(
-      `\nfirst event at ${firstEvent.toFixed(0)} ms; requests (start-end, KB):`
+      GUEST
+        ? `\nLCP at ${firstEvent.toFixed(0)} ms; requests up to LCP + ${SETTLE_MS} ms (start-end, KB):`
+        : `\nfirst event at ${firstEvent.toFixed(0)} ms; requests (start-end, KB):`
     )
-    for (const r of list)
+    for (const r of GUEST
+      ? list.filter((x) => x.start <= firstEvent + SETTLE_MS)
+      : list)
       console.log(
         `${r.start.toFixed(0).padStart(6)}-${r.end.toFixed(0).padEnd(6)} ${(r.encoded / 1024).toFixed(1).padStart(6)} ${r.type.padEnd(8)} ${new URL(r.url).pathname.replace("/assets/", "")}`
       )
@@ -372,6 +390,18 @@ type LoadMetrics = NetMetrics & {
   eventBlocks: number
 }
 
+/** Ready: the first event is visible (guest: loaded and an LCP entry exists). */
+function waitReady(page: Page) {
+  return page.waitForFunction(
+    (guest) =>
+      guest
+        ? document.readyState === "complete" && window.perfMarks.lcp !== null
+        : window.perfMarks.firstEvent !== null,
+    GUEST,
+    { timeout: TIMEOUT }
+  )
+}
+
 /** DOM size, read in the page: whole document, <main>, and week event blocks. */
 function readDom(page: Page) {
   return page.evaluate(() => ({
@@ -389,14 +419,9 @@ async function readLoad(
   c: Collector,
   net: NetTracker
 ): Promise<LoadMetrics> {
-  await page.waitForFunction(
-    () => window.perfMarks.firstEvent !== null,
-    undefined,
-    {
-      timeout: TIMEOUT,
-    }
-  )
-  // Main-thread time spent so far (cumulative seconds), taken at the first event.
+  await waitReady(page)
+  // Main-thread time spent so far (cumulative seconds), taken at the first event
+  // (guest: once loaded with an LCP entry).
   const atEvent = (await cdp.send("Performance.getMetrics")).metrics
   const at = (name: string) =>
     (atEvent.find((m) => m.name === name)?.value ?? NaN) * 1000
@@ -423,7 +448,8 @@ async function readLoad(
   const metrics = (await cdp.send("Performance.getMetrics")).metrics
   const heap = metrics.find((m) => m.name === "JSHeapUsedSize")?.value ?? NaN
   const lt = data.perf.longTasks
-  const firstEvent = data.perf.firstEvent ?? NaN
+  // Guest pages have no events: everything "before first event" uses LCP.
+  const firstEvent = (GUEST ? data.perf.lcp : data.perf.firstEvent) ?? NaN
   return {
     ...netMetrics(net, data.timeOrigin, firstEvent),
     ...dom,
@@ -694,7 +720,7 @@ function parseProfile(name: string): Profile {
 async function newPage(
   browser: Browser,
   profile: Profile,
-  cookieValue: string,
+  cookieValue: string | null,
   opts: { cacheDisabled: boolean }
 ) {
   const context: BrowserContext = await browser.newContext({
@@ -705,16 +731,17 @@ async function newPage(
     reducedMotion: "no-preference",
     ignoreHTTPSErrors: H2,
   })
-  await context.addCookies([
-    {
-      name: "better-auth.session_token",
-      value: cookieValue,
-      domain: "localhost",
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-    },
-  ])
+  if (cookieValue !== null)
+    await context.addCookies([
+      {
+        name: "better-auth.session_token",
+        value: cookieValue,
+        domain: "localhost",
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+      },
+    ])
   await context.addInitScript(INIT_SCRIPT)
   const page = await context.newPage()
   page.setDefaultTimeout(TIMEOUT)
@@ -757,7 +784,7 @@ type RunResult = {
 async function runOnce(
   browser: Browser,
   profile: Profile,
-  cookieValue: string,
+  cookieValue: string | null,
   base: string
 ): Promise<RunResult> {
   const result: RunResult = {
@@ -797,7 +824,7 @@ async function runOnce(
     try {
       // Prime the HTTP cache, then load again from a blank page.
       await page.goto(`${base}${PATH}`, { waitUntil: "commit" })
-      await page.waitForFunction(() => window.perfMarks.firstEvent !== null)
+      await waitReady(page)
       await sleep(SETTLE_MS)
       await page.goto("about:blank")
       c.requests = 0
@@ -884,7 +911,7 @@ async function runOnce(
 // Report
 // ---------------------------------------------------------------------------
 
-const LOAD_KEYS: [keyof LoadMetrics, string, number][] = [
+const ALL_LOAD_KEYS: [keyof LoadMetrics, string, number][] = [
   ["firstEventMs", "first event visible (ms)", 0],
   ["fcpMs", "FCP (ms)", 0],
   ["lcpMs", "LCP (ms)", 0],
@@ -916,6 +943,28 @@ const LOAD_KEYS: [keyof LoadMetrics, string, number][] = [
   ["mainDomNodes", "DOM nodes in <main>", 0],
   ["eventBlocks", "event blocks", 0],
 ]
+
+/** Calendar-only rows a guest page cannot have. */
+const CALENDAR_ONLY = new Set<keyof LoadMetrics>([
+  "firstEventMs",
+  "eventsStartMs",
+  "eventsDoneMs",
+  "eventsRequests",
+  "eventBlocks",
+])
+/** Rows against the first event become rows against LCP for guests. */
+const toLcpLabel = (label: string) =>
+  label
+    .replace("before 1st event", "before LCP")
+    .replace("by 1st event", "by LCP")
+    .replace("before first event", "before LCP")
+const LOAD_KEYS: [keyof LoadMetrics, string, number][] = GUEST
+  ? ALL_LOAD_KEYS.filter(([k]) => !CALENDAR_ONLY.has(k)).map(([k, l, d]) => [
+      k,
+      toLcpLabel(l),
+      d,
+    ])
+  : ALL_LOAD_KEYS
 
 // ---------------------------------------------------------------------------
 // CPU profile of one cold load
@@ -1013,7 +1062,11 @@ function originalPosition(map: SourceMap, line: number, column: number) {
 }
 
 /** Records one cold load at cpu4x until the first event is visible. */
-async function profileCpu(browser: Browser, cookieValue: string, base: string) {
+async function profileCpu(
+  browser: Browser,
+  cookieValue: string | null,
+  base: string
+) {
   const profile = parseProfile("cpu4x")
   const { context, page, cdp, c, net } = await newPage(
     browser,
@@ -1026,21 +1079,20 @@ async function profileCpu(browser: Browser, cookieValue: string, base: string) {
     await cdp.send("Profiler.setSamplingInterval", { interval: 100 })
     await cdp.send("Profiler.start")
     await page.goto(`${base}${PATH}`, { waitUntil: "commit" })
-    await page.waitForFunction(
-      () => window.perfMarks.firstEvent !== null,
-      undefined,
-      { timeout: TIMEOUT }
-    )
+    await waitReady(page)
     const { profile: recorded } = await cdp.send("Profiler.stop")
     const cpu: CpuProfile = {
       nodes: recorded.nodes,
       samples: recorded.samples ?? [],
       timeDeltas: recorded.timeDeltas ?? [],
     }
-    const marks = await page.evaluate(() => ({
-      firstEvent: window.perfMarks.firstEvent,
-      timeOrigin: performance.timeOrigin,
-    }))
+    const marks = await page.evaluate(
+      (guest) => ({
+        firstEvent: guest ? window.perfMarks.lcp : window.perfMarks.firstEvent,
+        timeOrigin: performance.timeOrigin,
+      }),
+      GUEST
+    )
     const dom = await readDom(page)
     const netStats = netMetrics(net, marks.timeOrigin, marks.firstEvent ?? NaN)
     return { cpu, marks, dom, netStats, requests: c.requests }
@@ -1107,7 +1159,7 @@ function reportCpuProfile(
   const sorted = [...rows.values()].toSorted((a, b) => b.us - a.us)
   const pct = (us: number) => ((us / totalUs) * 100).toFixed(1).padStart(5)
   console.log(
-    `\nCPU profile: ${(totalUs / 1000).toFixed(0)} ms busy (+ ${(idleUs / 1000).toFixed(0)} ms idle), first event at ${formatNumber(firstEvent ?? NaN)} ms, sourcemaps ${[...maps.values()].some(Boolean) ? "found" : "not found"}`
+    `\nCPU profile: ${(totalUs / 1000).toFixed(0)} ms busy (+ ${(idleUs / 1000).toFixed(0)} ms idle), ${GUEST ? "LCP" : "first event"} at ${formatNumber(firstEvent ?? NaN)} ms, sourcemaps ${[...maps.values()].some(Boolean) ? "found" : "not found"}`
   )
   console.log(
     "\nTop 25 self-time functions (cpu4x)\n      ms      %  function  @ location"
@@ -1132,7 +1184,7 @@ function reportCpuProfile(
 
 async function runProfileCpu(
   browser: Browser,
-  cookieValue: string,
+  cookieValue: string | null,
   base: string
 ) {
   console.log("  profiling one cold load at cpu4x...")
@@ -1146,7 +1198,7 @@ async function runProfileCpu(
   writeFileSync(file, JSON.stringify(cpu))
   reportCpuProfile(cpu, join(ROOT, "apps/web/dist/assets"), marks.firstEvent)
   console.log(
-    `\nDOM after load: ${dom.domNodes} nodes total, ${dom.mainDomNodes} in <main>, ${dom.eventBlocks} event blocks (${requests} requests, critical JS ${formatNumber(netStats.criticalJsKB)} KB in ${netStats.criticalJsRequests} requests)`
+    `\nDOM after load: ${dom.domNodes} nodes total, ${dom.mainDomNodes} in <main>${GUEST ? "" : `, ${dom.eventBlocks} event blocks`} (${requests} requests, critical JS ${formatNumber(netStats.criticalJsKB)} KB in ${netStats.criticalJsRequests} requests)`
   )
   console.log(`\nWrote ${file}`)
 }
@@ -1155,9 +1207,11 @@ async function main() {
   console.log(
     `Browser perf "${LABEL}" from ${ROOT} on :${PORT}, ${RUNS} runs, profiles ${PROFILES.join(",")}`
   )
-  const sessions = await createSessions(["owner"])
+  // A guest has no session: the page must not redirect to /calendar.
+  const sessions = GUEST ? null : await createSessions(["owner"])
   const api = await startApi({ root: ROOT, port: PORT, serveWeb: true })
-  const cookieValue = sessions.users.owner.cookie.split("=").slice(1).join("=")
+  const cookieValue =
+    sessions?.users.owner.cookie.split("=").slice(1).join("=") ?? null
   // Cookies ignore ports, so the one set for "localhost" serves the https
   // origin too (better-auth's cookie has no __Secure- prefix: the API's own
   // BETTER_AUTH_URL stays http).
@@ -1176,6 +1230,7 @@ async function main() {
     date: new Date().toISOString(),
     runs: RUNS,
     path: PATH,
+    guest: GUEST,
     browserVersion: browser.version(),
     profiles,
   }
@@ -1187,7 +1242,7 @@ async function main() {
       await browser.close()
       await h2?.stop()
       await api.stop()
-      await sessions.cleanup()
+      await sessions?.cleanup()
     }
     return
   }
@@ -1297,7 +1352,7 @@ async function main() {
     await browser.close()
     await h2?.stop()
     await api.stop()
-    await sessions.cleanup()
+    await sessions?.cleanup()
   }
 
   mkdirSync(RESULTS_DIR, { recursive: true })

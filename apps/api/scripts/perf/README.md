@@ -139,6 +139,17 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   first forced layout of the page is attributed to it (that is real layout work,
   not probe overhead).
 
+- **`--guest`** measures a logged-out page (`--guest --path /`, `--guest --path
+  /sign-in`; the default path becomes `/`). No session cookie is added, so the
+  page does not redirect to `/calendar`. There is no first event, so a page is
+  ready when it has loaded and has an LCP entry (then `--settle` ms more), and
+  the "before first event" numbers (critical JS, requests started before, long
+  tasks before, main-thread time by) are taken against LCP and labelled
+  "before LCP" / "by LCP". Calendar-only rows (first event visible, events
+  request timings, event blocks) are omitted. `interact` is skipped with a
+  note. `--waterfall` prints the requests that started up to LCP + settle and
+  `--profile-cpu` stops at LCP.
+
 ## End-to-end regression suite (`perf:e2e`)
 
 Playwright (headless Chromium) flows that check UI, UX and data of a checkout
