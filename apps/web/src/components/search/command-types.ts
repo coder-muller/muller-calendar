@@ -7,6 +7,7 @@ import type { CalendarView } from "@/lib/calendar/dates"
  */
 export type CommandIntent =
   | "new-event"
+  | "new-event-from-template"
   | "new-calendar"
   | "export"
   | "toggle-sidebar"
@@ -23,7 +24,7 @@ type SettingsPath =
   | "/settings/invitations"
 
 /** A sub-list the palette drills into. */
-export type CommandPage = "theme" | "space" | "sign-out"
+export type CommandPage = "theme" | "space" | "sign-out" | "template"
 
 /** What running a command does; the provider carries it out. */
 export type CommandAction =
@@ -36,4 +37,6 @@ export type CommandAction =
   | { type: "page"; page: CommandPage }
   | { type: "theme"; theme: "light" | "dark" | "system" }
   | { type: "space"; spaceId: string }
+  /** Opens the new-event sheet with this template applied. */
+  | { type: "template"; templateId: string }
   | { type: "sign-out" }

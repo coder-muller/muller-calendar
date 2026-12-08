@@ -88,6 +88,8 @@ import { eventsLookupQueryOptions, useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { useMySpaces } from "@/lib/spaces/queries"
+import { useTemplates } from "@/lib/templates/queries"
+import { sortTemplates } from "@/lib/templates/suggest"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
 
 /** The drawer curve (`--ease-drawer`), for Motion. */
@@ -121,6 +123,8 @@ type Option = {
   checked: boolean
   icon?: Icon
   space?: { name: string; logo: string | null }
+  /** A template's calendar: its dot before the name, its name after. */
+  calendar?: Calendar | undefined
   action: CommandAction
 }
 
@@ -147,6 +151,11 @@ const PAGE_META: Record<
     label: "Buscar espaço",
   },
   "sign-out": { chip: "Sair", placeholder: "", label: "Sair da conta" },
+  template: {
+    chip: "Modelo",
+    placeholder: "Buscar modelo",
+    label: "Buscar modelo",
+  },
 }
 
 const ROOT_PLACEHOLDER = "Pesquisar eventos e comandos"
@@ -370,6 +379,8 @@ function CommandRow({
     const OptionIcon = row.icon
     lead = row.space ? (
       <SpaceLogo name={row.space.name} logo={row.space.logo} size="xs" />
+    ) : row.calendar ? (
+      <CalendarDot color={row.calendar.color} className="size-1.5" />
     ) : OptionIcon ? (
       <OptionIcon
         aria-hidden
@@ -378,7 +389,8 @@ function CommandRow({
       />
     ) : null
     label = row.label
-    if (row.checked) {
+    if (row.calendar) trail = <Trail>{row.calendar.name}</Trail>
+    else if (row.checked) {
       trail = (
         <IconCheck
           aria-label="Atual"
@@ -520,6 +532,7 @@ export function SearchPalette({
   const spaceId = useActiveSpaceId()
   const calendars = useCalendars()
   const spaces = useMySpaces()
+  const templates = useTemplates()
   const commands = useCommands()
   const { theme } = useTheme()
   const reduced = useReducedMotion() ?? false
@@ -637,6 +650,35 @@ export function SearchPalette({
         action: { type: "space", spaceId: space.id },
       }))
     }
+    if (page === "template") {
+      const found = sortTemplates(templates.data ?? []).flatMap(
+        (template, order) => {
+          const calendar = byId.get(template.calendarId ?? "")
+          const match = trimmed
+            ? matchCommand(
+                trimmed,
+                template.name,
+                calendar ? [calendar.name] : []
+              )
+            : EVERY
+          return match ? [{ template, calendar, match, order }] : []
+        }
+      )
+      const scored = trimmed
+        ? found.toSorted(
+            (a, b) => b.match.score - a.match.score || a.order - b.order
+          )
+        : found
+      return scored.map(({ template, calendar, match }): Row => ({
+        kind: "option",
+        key: `template-${template.id}`,
+        label: template.name,
+        ranges: match.ranges,
+        checked: false,
+        calendar,
+        action: { type: "template", templateId: template.id },
+      }))
+    }
     if (page === "sign-out") {
       return [
         {
@@ -719,7 +761,18 @@ export function SearchPalette({
       ...events,
       ...trail.flatMap((block) => block.rows),
     ]
-  }, [page, trimmed, theme, spaces.data, spaceId, commands, hits, canShowAll])
+  }, [
+    page,
+    trimmed,
+    theme,
+    spaces.data,
+    spaceId,
+    templates.data,
+    byId,
+    commands,
+    hits,
+    canShowAll,
+  ])
 
   const defaultIndex = useMemo(() => {
     if (trimmed !== "") return 0
@@ -860,7 +913,9 @@ export function SearchPalette({
       search.settled &&
       calendars.isSuccess &&
       rows.length === 0
-    : rows.length === 0 && (page !== "space" || spaces.isSuccess)
+    : rows.length === 0 &&
+      (page !== "space" || spaces.isSuccess) &&
+      (page !== "template" || templates.isSuccess)
   const slow = useHeldFor(inRoot && trimmed !== "" && search.loading, SLOW_MS)
   const showTail =
     inRoot &&
@@ -1074,7 +1129,9 @@ export function SearchPalette({
               ? `Nada para “${trimmed}”`
               : page === "space"
                 ? "Nenhum espaço"
-                : "Nenhum tema"}
+                : page === "template"
+                  ? "Nenhum modelo"
+                  : "Nenhum tema"}
           </p>
         )}
         {failed && (

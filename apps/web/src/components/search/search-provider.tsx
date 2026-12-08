@@ -52,6 +52,8 @@ export type RevealRequest = {
 export type IntentRequest = {
   seq: number
   intent: CommandIntent
+  /** For "new-event-from-template": the template to apply. */
+  templateId?: string
   /** When it was made: one nobody picked up for a while is dropped. */
   at: number
 }
@@ -106,7 +108,7 @@ export function useRevealRequest(): RevealControls | null {
  */
 export function useCommandIntent(
   intent: CommandIntent,
-  handler: () => void,
+  handler: (request: IntentRequest) => void,
   enabled = true,
   settleRequest = true
 ) {
@@ -130,7 +132,7 @@ export function useCommandIntent(
     // Next frame: the palette is gone and its focus handover has finished.
     const frame = requestAnimationFrame(() => {
       if (settleRequest) settle(seq)
-      latest.current()
+      latest.current(request)
     })
     return () => cancelAnimationFrame(frame)
   }, [request, settle, intent, enabled, settleRequest])
@@ -350,6 +352,17 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           })
           return
         }
+        case "template": {
+          seq.current += 1
+          setIntentRequest({
+            seq: seq.current,
+            intent: "new-event-from-template",
+            templateId: action.templateId,
+            at: Date.now(),
+          })
+          if (!onCalendar) void router.navigate({ to: "/calendar", search: {} })
+          return
+        }
         case "intent": {
           seq.current += 1
           setIntentRequest({
@@ -359,6 +372,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           })
           switch (action.intent) {
             case "new-event":
+            case "new-event-from-template":
             case "new-calendar":
             case "export":
             case "toggle-sidebar":
