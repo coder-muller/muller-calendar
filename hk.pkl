@@ -5,7 +5,8 @@ amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.
 
 local const formatGlobs = List(
   "**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs",
-  "**/*.mts", "**/*.cts", "**/*.json", "**/*.jsonc", "**/*.css", "**/*.md"
+  "**/*.mts", "**/*.cts", "**/*.json", "**/*.jsonc", "**/*.css", "**/*.md",
+  "**/*.yml", "**/*.yaml", "**/*.html"
 )
 
 local const lintGlobs = List(
@@ -13,7 +14,7 @@ local const lintGlobs = List(
   "**/*.mts", "**/*.cts"
 )
 
-local const ignored = List("**/node_modules/**", "**/dist/**", "**/.turbo/**", "**/coverage/**", "bun.lock", "**/routeTree.gen.ts")
+local const ignored = List("**/node_modules/**", "**/dist/**", "**/.turbo/**", "**/coverage/**", "bun.lock", "**/*.gen.ts")
 
 hooks {
   ["pre-commit"] {
