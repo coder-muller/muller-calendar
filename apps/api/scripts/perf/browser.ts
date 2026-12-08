@@ -31,9 +31,10 @@
  * redirecting to /calendar. There is no first event to wait for, so the page
  * is "ready" at load + an LCP entry (then --settle ms more) and the
  * "before first event" numbers are taken against LCP instead (labelled
- * "before LCP"); calendar-only rows (first event, events requests, event
- * blocks) are left out. `interact` is skipped. --waterfall prints the
- * requests that started up to LCP + settle. --profile-cpu stops at LCP.
+ * "before LCP"; the main-thread totals are sampled when ready, "by ready");
+ * calendar-only rows (first event, events requests, event blocks) are left
+ * out. `interact` is skipped. --waterfall prints the requests that started up
+ * to LCP + settle. --profile-cpu stops when the page is ready.
  *
  * --profile-cpu instead records ONE cold load (cpu4x, no network throttle) with
  * the V8 sampling profiler until the first event is visible (LCP with --guest), writes
@@ -171,8 +172,11 @@ const INIT_SCRIPT = `
     }).observe({ type: 'longtask', buffered: true });
   } catch {}
   const visible = () => {
-    // Week blocks carry data-event-id; month cards only data-event-key.
-    for (const el of document.querySelectorAll('[data-event-id], [data-event-key]')) {
+    // Week blocks carry data-event-id. The month grid has none, so there its
+    // cards (data-event-key) count; the week's all-day chips also carry
+    // data-event-key, so they never do.
+    const blocks = document.querySelector('[data-event-id]') ? '[data-event-id]' : '[data-event-key]';
+    for (const el of document.querySelectorAll(blocks)) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return true;
     }
@@ -410,8 +414,11 @@ function readDom(page: Page) {
     mainDomNodes: (
       document.querySelector("main") ?? document.body
     ).querySelectorAll("*").length,
-    eventBlocks: document.querySelectorAll("[data-event-id], [data-event-key]")
-      .length,
+    eventBlocks: document.querySelectorAll(
+      document.querySelector("[data-event-id]")
+        ? "[data-event-id]"
+        : "[data-event-key]"
+    ).length,
   }))
 }
 
@@ -954,11 +961,15 @@ const CALENDAR_ONLY = new Set<keyof LoadMetrics>([
   "eventsRequests",
   "eventBlocks",
 ])
-/** Rows against the first event become rows against LCP for guests. */
+/**
+ * For guests, rows against the first event become rows against LCP, except
+ * the main-thread totals: those are sampled when the page is ready (loaded
+ * with an LCP entry), which can be later than LCP itself.
+ */
 const toLcpLabel = (label: string) =>
   label
     .replace("before 1st event", "before LCP")
-    .replace("by 1st event", "by LCP")
+    .replace("by 1st event", "by ready (load + LCP)")
     .replace("before first event", "before LCP")
 const LOAD_KEYS: [keyof LoadMetrics, string, number][] = GUEST
   ? ALL_LOAD_KEYS.filter(([k]) => !CALENDAR_ONLY.has(k)).map(([k, l, d]) => [

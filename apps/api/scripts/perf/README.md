@@ -94,8 +94,8 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   and run (fresh context): cold load (cache disabled), warm load (cache primed,
   then reloaded), then on the warm page: Ctrl+K search for "reunião", event
   peek x3, next week x10, switch to month, next month x5. Reports median and p90
-  of: time to first event (a week block `[data-event-id]` or a month card
-  `[data-event-key]`), FCP, LCP, JS transferred and
+  of: time to first event (a week block `[data-event-id]`, or a month card
+  `[data-event-key]` when the page has no week blocks), FCP, LCP, JS transferred and
   decoded, requests, JS requests, long tasks, JS heap, plus console errors, page
   errors, failed requests and 4xx/5xx. Options: `--runs`, `--profiles`,
   `--only cold,warm,interact`, `--headed`, `--settle <ms>`. Wall-clock numbers:
@@ -145,11 +145,12 @@ bun run perf:browser --label after-prof --profile-cpu           # CPU profile of
   page does not redirect to `/calendar`. There is no first event, so a page is
   ready when it has loaded and has an LCP entry (then `--settle` ms more), and
   the "before first event" numbers (critical JS, requests started before, long
-  tasks before, main-thread time by) are taken against LCP and labelled
-  "before LCP" / "by LCP". Calendar-only rows (first event visible, events
+  tasks before) are taken against LCP and labelled "before LCP"; the
+  main-thread totals are sampled when the page is ready (load + an LCP entry,
+  possibly later than LCP) and labelled "by ready". Calendar-only rows (first event visible, events
   request timings, event blocks) are omitted. `interact` is skipped with a
   note. `--waterfall` prints the requests that started up to LCP + settle and
-  `--profile-cpu` stops at LCP.
+  `--profile-cpu` stops when the page is ready.
 
 ## End-to-end regression suite (`perf:e2e`)
 
