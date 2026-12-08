@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { flushSync } from "react-dom"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconPlus, IconTrash } from "@tabler/icons-react"
@@ -104,11 +111,15 @@ type Output = z.output<typeof schema>
 
 function Label({
   htmlFor,
+  id,
   children,
   help,
   aside,
 }: {
+  /** The control it names. Without one the text is not a `<label>`. */
   htmlFor?: string
+  /** Names a group through `aria-labelledby` (for text without a control). */
+  id?: string
   children: ReactNode
   /** A small control right after the label text. */
   help?: ReactNode
@@ -117,12 +128,18 @@ function Label({
   return (
     <div className="flex min-h-7 items-center justify-between gap-2 px-0.5">
       <div className="flex min-w-0 items-center gap-1">
-        <label
-          htmlFor={htmlFor}
-          className="text-xs font-medium text-muted-foreground"
-        >
-          {children}
-        </label>
+        {htmlFor ? (
+          <label
+            htmlFor={htmlFor}
+            className="text-xs font-medium text-muted-foreground"
+          >
+            {children}
+          </label>
+        ) : (
+          <span id={id} className="text-xs font-medium text-muted-foreground">
+            {children}
+          </span>
+        )}
         {help}
       </div>
       {aside}
@@ -159,11 +176,18 @@ function CalendarSelect({
   id,
   calendars,
   value,
+  loading,
+  invalid,
+  describedBy,
   onChange,
 }: {
   id: string
   calendars: readonly CalendarOption[]
   value: string
+  /** Calendars still arriving: a calendar not found yet shows no label. */
+  loading: boolean
+  invalid: boolean
+  describedBy: string | undefined
   onChange: (id: string) => void
 }) {
   return (
@@ -176,6 +200,8 @@ function CalendarSelect({
       <SelectTrigger
         id={id}
         aria-label="Calendário"
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={describedBy}
         className="h-11 w-full rounded-lg px-3 text-sm *:data-[slot=select-value]:gap-2"
         {...SWIPE_IGNORE}
       >
@@ -183,6 +209,7 @@ function CalendarSelect({
           {(current: string | null) => {
             const calendar = calendars.find((item) => item.id === current)
             if (!calendar) {
+              if (loading && current !== NONE) return null
               return (
                 <span className="truncate text-muted-foreground">
                   Nenhum (usa o calendário padrão)
@@ -238,12 +265,18 @@ function FieldsSummary({ names }: { names: readonly string[] }) {
       { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
     )
   }
+  const labelId = useId()
   const hidden = names.length - CHIPS_SHOWN
   const collapsed = hidden > 0 && !expanded
   const shown = collapsed ? names.slice(0, CHIPS_SHOWN) : names
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label>Campos</Label>
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+      role="group"
+      aria-labelledby={labelId}
+      className="flex flex-col gap-1.5"
+    >
+      <Label id={labelId}>Campos</Label>
       {names.length === 0 ? (
         <p className="px-0.5 text-sm text-muted-foreground">
           Nenhum ainda. Escreva um nome entre chaves, como {"{Cliente}"}, no
@@ -251,7 +284,7 @@ function FieldsSummary({ names }: { names: readonly string[] }) {
         </p>
       ) : (
         <div ref={box} className="overflow-hidden">
-          <ul className="flex flex-wrap gap-1.5" aria-label="Campos do modelo">
+          <ul className="flex flex-wrap gap-1.5">
             {shown.map((name) => (
               <li key={name} className="max-w-full min-w-0 text-sm">
                 <FieldChip className="px-2 py-0.5">{name}</FieldChip>
@@ -283,9 +316,15 @@ function PreviewBlock({
   title: string
   description: string
 }) {
+  const labelId = useId()
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label>Prévia</Label>
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+      role="group"
+      aria-labelledby={labelId}
+      className="flex flex-col gap-1.5"
+    >
+      <Label id={labelId}>Prévia</Label>
       <TemplatePreview title={title} description={description} />
     </div>
   )
@@ -305,8 +344,15 @@ export function TemplatePeek({
   calendar: CalendarOption | undefined
   onClose: () => void
 }) {
-  const [summary] = useState<TemplateSummary>(() => summarize(template))
-  const names = templateFieldNames(template.title, template.description)
+  // Only the text matters, not the usage counters.
+  const { title, description } = template
+  const summary = useMemo<TemplateSummary>(
+    () => summarize({ title, description }),
+    [title, description]
+  )
+  const titleLabel = useId()
+  const descriptionLabel = useId()
+  const names = templateFieldNames(title, description)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-col gap-1 px-5 pt-5 pr-16 pb-4">
@@ -321,15 +367,25 @@ export function TemplatePeek({
         ) : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto border-t px-5 pt-5 pb-6">
-        <div className="flex flex-col gap-1.5">
-          <Label>Título do evento</Label>
+        <div
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+          role="group"
+          aria-labelledby={titleLabel}
+          className="flex flex-col gap-1.5"
+        >
+          <Label id={titleLabel}>Título do evento</Label>
           <p className="px-0.5 text-sm leading-6 [overflow-wrap:anywhere]">
             <ChipText statics={summary.statics} fields={summary.fields} />
           </p>
         </div>
         {template.description ? (
-          <div className="flex flex-col gap-1.5">
-            <Label>Descrição</Label>
+          <div
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+            role="group"
+            aria-labelledby={descriptionLabel}
+            className="flex flex-col gap-1.5"
+          >
+            <Label id={descriptionLabel}>Descrição</Label>
             <p className="px-0.5 text-sm leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground">
               {template.description}
             </p>
@@ -359,16 +415,21 @@ export function TemplatePeek({
 export function TemplateEditor({
   template,
   calendars,
+  calendarsLoading,
   canDelete,
   onDirtyChange,
+  onUnmount,
   onClose,
   onRequestClose,
   onDelete,
 }: {
   template: Template | null
   calendars: readonly CalendarOption[]
+  calendarsLoading: boolean
   canDelete: boolean
   onDirtyChange: (dirty: boolean) => void
+  /** The editor left the screen, with whether it held unsaved edits. */
+  onUnmount: (wasDirty: boolean) => void
   /** Leave without asking: it was saved. */
   onClose: () => void
   /** Leave if nothing is lost, else ask first. */
@@ -377,6 +438,7 @@ export function TemplateEditor({
 }) {
   const uid = useId()
   const calendarId = `${uid}-calendar`
+  const calendarHelp = `${calendarId}-help`
   const titleId = `${uid}-title`
   const descriptionId = `${uid}-description`
   const titleHelp = `${titleId}-help`
@@ -389,29 +451,57 @@ export function TemplateEditor({
   const descriptionField = useRef<AuthoringHandle>(null)
   const [confirming, setConfirming] = useState(false)
 
+  const savedName = template?.name ?? ""
+  const savedCalendar = template?.calendarId ?? NONE
+  const savedTitle = template?.title ?? ""
+  const savedDescription = template?.description ?? ""
   const form = useForm<Input, unknown, Output>({
     resolver: zodResolver(schema),
     defaultValues: {
-      name: template?.name ?? "",
-      calendarId: template?.calendarId ?? NONE,
-      title: template?.title ?? "",
-      description: template?.description ?? "",
+      name: savedName,
+      calendarId: savedCalendar,
+      title: savedTitle,
+      description: savedDescription,
     },
   })
   const { control, register, handleSubmit, setError, setFocus } = form
-  const { errors, isDirty, isSubmitting } = form.formState
+  const { errors, isDirty, isSubmitting, dirtyFields } = form.formState
+  const dirtyNow = useRef(false)
+
+  // A remote edit refetches the template: untouched fields follow it, and a
+  // form with edits keeps them (they win over the newer values).
+  useEffect(() => {
+    if (dirtyNow.current) return
+    form.reset({
+      name: savedName,
+      calendarId: savedCalendar,
+      title: savedTitle,
+      description: savedDescription,
+    })
+  }, [form, savedName, savedCalendar, savedTitle, savedDescription])
   const [title, description] = useWatch({
     control,
     name: ["title", "description"],
   })
 
   useEffect(() => {
+    dirtyNow.current = isDirty
     onDirtyChange(isDirty)
   }, [isDirty, onDirtyChange])
 
+  // Gone (closed, or the permission to edit was revoked): nothing left to lose.
+  useEffect(
+    () => () => {
+      onUnmount(dirtyNow.current)
+    },
+    [onUnmount]
+  )
+
   // A calendar the viewer cannot see still belongs to the template.
   const options =
-    template?.calendarId && !calendars.some((c) => c.id === template.calendarId)
+    !calendarsLoading &&
+    template?.calendarId &&
+    !calendars.some((c) => c.id === template.calendarId)
       ? [
           ...calendars,
           {
@@ -447,7 +537,13 @@ export function TemplateEditor({
     try {
       if (template) {
         if (isDirty) {
-          await update.mutateAsync({ id: template.id, ...input })
+          // Only what changed, so a remote edit of another field is kept.
+          const patch: Partial<typeof input> = {}
+          if (dirtyFields.name) patch.name = input.name
+          if (dirtyFields.title) patch.title = input.title
+          if (dirtyFields.description) patch.description = input.description
+          if (dirtyFields.calendarId) patch.calendarId = input.calendarId
+          await update.mutateAsync({ id: template.id, ...patch })
           toast("Alterações salvas")
         }
       } else {
@@ -466,7 +562,9 @@ export function TemplateEditor({
         isApiError(error) &&
         error.code === "TEMPLATE_CALENDAR_INVALID"
       ) {
-        toast.error("Esse calendário não pode ser usado em modelos.")
+        setError("calendarId", {
+          message: "Esse calendário não está mais disponível.",
+        })
       } else {
         toast.error(
           apiErrorMessage(
@@ -538,10 +636,18 @@ export function TemplateEditor({
                   id={calendarId}
                   calendars={options}
                   value={field.value}
+                  loading={calendarsLoading}
+                  invalid={Boolean(errors.calendarId)}
+                  describedBy={errors.calendarId ? calendarHelp : undefined}
                   onChange={field.onChange}
                 />
               )}
             />
+            {errors.calendarId?.message ? (
+              <ErrorLine id={calendarHelp}>
+                {errors.calendarId.message}
+              </ErrorLine>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-1.5">

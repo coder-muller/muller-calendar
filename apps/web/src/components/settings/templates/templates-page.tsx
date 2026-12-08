@@ -65,16 +65,22 @@ export function TemplatesPage() {
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
   const dirtyRef = useRef(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
+  // Edits the editor held when it left the screen.
+  const lostEditsRef = useRef(false)
   // The panel keeps showing its template while it closes, so the content does
   // not vanish mid-exit; `open` drives the container.
   const [target, setTarget] = useState<Target | null>(null)
   const [open, setOpen] = useState(false)
   const [discardOpen, setDiscardOpen] = useState(false)
+  // The template being edited that someone else deleted.
+  const [goneId, setGoneId] = useState<string | null>(null)
 
   const data = templatesQuery.data
   const me = current.data?.me
   const failed =
-    (templatesQuery.isError && !data) || (current.isError && !current.data)
+    (templatesQuery.isError && !data) ||
+    (current.isError && !current.data) ||
+    (calendarsQuery.isError && !calendarsQuery.data)
 
   const calendars = calendarsQuery.data
   const colors = useMemo(
@@ -105,6 +111,8 @@ export function TemplatesPage() {
     // Opens at once when the code is there; else right after it arrives.
     whenTemplatePartsReady(() => {
       dirtyRef.current = false
+      lostEditsRef.current = false
+      setGoneId(null)
       setTarget(next)
       setOpen(true)
     })
@@ -127,16 +135,48 @@ export function TemplatesPage() {
     dirtyRef.current = dirty
   }, [])
 
+  // The editor leaves: no edits left to ask about. If it left because the
+  // permission to edit was revoked, `lostEditsRef` tells the effect below.
+  const editorGone = useCallback((wasDirty: boolean) => {
+    dirtyRef.current = false
+    lostEditsRef.current = wasDirty
+  }, [])
+  useEffect(() => {
+    if (canUpdate || !lostEditsRef.current) return
+    lostEditsRef.current = false
+    toast("Seu acesso a modelos mudou.")
+  }, [canUpdate])
+
   const found =
     target?.kind === "edit"
       ? data?.find((item) => item.id === target.id)
       : undefined
   // Someone else may delete the template while its panel is open: the panel
-  // keeps the last view and closes, so its exit still plays.
-  const [lastFound, setLastFound] = useState<Template | null>(null)
-  if (found && found !== lastFound) setLastFound(found)
-  const editing = target?.kind === "edit" ? (found ?? lastFound) : null
-  if (open && data && target?.kind === "edit" && !found) setOpen(false)
+  // keeps the last view of that same template and closes, so its exit still
+  // plays. Keyed by id, a vanished target never shows another template.
+  const [lastFound, setLastFound] = useState<{
+    id: string
+    template: Template
+  } | null>(null)
+  if (found && found !== lastFound?.template) {
+    setLastFound({ id: found.id, template: found })
+  }
+  const editing =
+    target?.kind === "edit"
+      ? (found ?? (lastFound?.id === target.id ? lastFound.template : null))
+      : null
+  const vanished = open && !!data && target?.kind === "edit" && !found
+  // Our own delete closes the panel first, so `open` is already false then.
+  if (vanished) {
+    setOpen(false)
+    setDiscardOpen(false)
+    setGoneId(target.id)
+  }
+  useEffect(() => {
+    if (!goneId) return
+    dirtyRef.current = false
+    toast("Este modelo foi excluído por outra pessoa.")
+  }, [goneId])
 
   async function deleteTemplate(template: Template) {
     closeNow()
@@ -202,6 +242,7 @@ export function TemplatesPage() {
               onClick={() => {
                 void templatesQuery.refetch()
                 void current.refetch()
+                void calendarsQuery.refetch()
               }}
             >
               Tentar de novo
@@ -262,8 +303,10 @@ export function TemplatesPage() {
                 key={target.kind === "edit" ? target.id : "new"}
                 template={editing}
                 calendars={options}
+                calendarsLoading={calendarsQuery.isPending}
                 canDelete={canDelete}
                 onDirtyChange={setDirty}
+                onUnmount={editorGone}
                 onClose={closeNow}
                 onRequestClose={requestClose}
                 onDelete={(template) => void deleteTemplate(template)}
