@@ -269,7 +269,18 @@ function locate(parsed: Parsed, text: string): Span[] | null {
   if (!text.startsWith(first) || !text.endsWith(last)) return null
   const limit = text.length - last.length
 
+  // A (spot, position) that led nowhere leads nowhere again: remember it, so
+  // a broken separator costs O(spots × separators), not every combination.
+  const failed = new Set<number>()
   function from(index: number, position: number): Span[] | null {
+    const memo = index * (text.length + 1) + position
+    if (failed.has(memo)) return null
+    const result = tryFrom(index, position)
+    if (!result) failed.add(memo)
+    return result
+  }
+
+  function tryFrom(index: number, position: number): Span[] | null {
     const name = fields[index] ?? ""
     if (index === fields.length - 1) {
       const span = { name, start: position, end: limit }

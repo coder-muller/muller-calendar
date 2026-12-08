@@ -257,6 +257,18 @@ describe("lists", () => {
   })
 })
 
+describe("locating many spots", () => {
+  test("thirty spots with a broken separator are given up on at once, not retried for every combination", () => {
+    const names = Array.from({ length: 30 }, (_, index) => `{S${index}}`)
+    const state = tpl(names.join(";"), "")
+    // Twenty-five separators where twenty-nine are needed.
+    const text = Array.from({ length: 26 }, (_, index) => `v${index}`).join(";")
+    const result = edit(state, "title", text, 3)
+    expect(result.state.attached.title).toBe(false)
+    expect(result.state.text.title).toBe(text)
+  })
+})
+
 describe("Tab between spots", () => {
   test("Tab goes to the next spot and Shift+Tab to the previous one", () => {
     const ranges = rangesOf(tpl("", "{A} {B} {C}"), "description")
