@@ -76,6 +76,10 @@ function precompress(): Plugin {
 // can show events.
 const CALENDAR_ROOT =
   /\/src\/(routes\/_authed(\._shell(\.calendar)?)?\.tsx|lib\/calendar\/prefetch\.ts)/
+// The month grid is its own chunk (run only when the month is shown), but a
+// calendar that opens on the month must not discover it level by level after
+// the entry runs: calendar.html preloads it with the calendar's chunks.
+const MONTH_VIEW = /\/src\/components\/calendar\/views\/month\/month-view\.tsx$/
 // The entry's and the guests' screens (landing, sign-in, sign-up, password
 // reset, invitation): the calendar's chunk is kept out of their own static
 // imports. A signed-out visit to /calendar still downloads it (calendar.html
@@ -196,7 +200,9 @@ function calendarHtml(): Plugin {
       )
       const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
       const roots = chunks.filter((chunk) =>
-        chunk.moduleIds.some((id) => CALENDAR_ROOT.test(id))
+        chunk.moduleIds.some(
+          (id) => CALENDAR_ROOT.test(id) || MONTH_VIEW.test(id)
+        )
       )
       const visit = (file: string, into: Set<string>) => {
         if (into.has(file)) return
