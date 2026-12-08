@@ -14,8 +14,14 @@ export const router = createRouter({
 
 // The server bakes each page's title into its HTML; this keeps the tab title
 // right on client-side navigation.
+// A known path whose route threw notFound() (e.g. /admin for a non-admin)
+// shows the not-found screen, so it gets the not-found title too.
 router.subscribe("onResolved", ({ toLocation }) => {
-  document.title = matchPage(toLocation.pathname)?.title ?? NOT_FOUND_TITLE
+  const notFound = router.state.matches.some(
+    (match) => match.status === "notFound"
+  )
+  const page = notFound ? undefined : matchPage(toLocation.pathname)
+  document.title = page?.title ?? NOT_FOUND_TITLE
 })
 
 // Pages that load no events (settings, onboarding, sign-in...) are ready once

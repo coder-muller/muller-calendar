@@ -75,10 +75,10 @@ export const PAGES: readonly Page[] = [
   { path: "/calendar", title: titled("Calendário"), index: false },
   { path: "/app", title: titled("Calendário"), index: false },
   { path: "/onboarding", title: titled("Primeiros passos"), index: false },
-  { path: "/admin", title: titled("Admin"), index: false },
+  { path: "/admin", title: titled("Administração"), index: false },
   { path: "/invite/$id", title: titled("Convite"), index: false },
   { path: "/settings", title: titled("Configurações"), index: false },
-  { path: "/settings/space", title: titled("Espaço"), index: false },
+  { path: "/settings/space", title: titled("Geral"), index: false },
   { path: "/settings/members", title: titled("Membros"), index: false },
   // The old roles screen redirects to the members list.
   { path: "/settings/roles", title: titled("Membros"), index: false },

@@ -30,6 +30,7 @@ const COMPRESSIBLE = new Set([
   ".json",
   ".webmanifest",
   ".txt",
+  ".xml",
 ])
 const MIN_SIZE = 1024
 
