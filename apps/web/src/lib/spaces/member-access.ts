@@ -95,7 +95,7 @@ const GROUP_LAYOUT: readonly {
 }[] = [
   { id: "space", label: "Espaço", resources: ["organization", "audit"] },
   { id: "people", label: "Pessoas", resources: ["invitation", "member"] },
-  { id: "calendars", label: "Calendários", resources: ["calendar"] },
+  { id: "calendars", label: "Calendários", resources: ["calendar", "template"] },
   { id: "events", label: "Eventos de outras pessoas", resources: ["event"] },
 ]
 
