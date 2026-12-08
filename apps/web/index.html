@@ -22,17 +22,36 @@
       content="#101010"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Base tags for dev and the fallback. The build bakes a per-page copy of this head (title, description, canonical, robots, share tags) into dist/_pages, see vite.config.ts. -->
     <title>Müller Calendar</title>
     <meta
       name="description"
-      content="Agenda compartilhada para equipes: calendários por espaço, acesso por papel e o histórico de cada evento."
+      content="Agenda compartilhada para equipes: calendários por espaço, acesso por membro e o histórico de cada evento."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Müller Calendar" />
+    <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content="Müller Calendar" />
     <meta
       property="og:description"
-      content="Agenda compartilhada para equipes: calendários por espaço, acesso por papel e o histórico de cada evento."
+      content="Agenda compartilhada para equipes: calendários por espaço, acesso por membro e o histórico de cada evento."
     />
+    <meta property="og:image" content="https://calendar.muller.sh/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Müller Calendar: uma agenda compartilhada para equipes"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Müller Calendar" />
+    <meta
+      name="twitter:description"
+      content="Agenda compartilhada para equipes: calendários por espaço, acesso por membro e o histórico de cada evento."
+    />
+    <meta name="twitter:image" content="https://calendar.muller.sh/og.png" />
   </head>
   <body>
     <div id="root"></div>

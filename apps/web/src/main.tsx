@@ -6,7 +6,11 @@ import { RouterProvider } from "@tanstack/react-router"
 import "@workspace/ui/globals.css"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { warmPrefetch } from "@/lib/calendar/load-prefetch"
+import { watchChunkLoadErrors } from "@/lib/chunk-reload"
 import { router } from "@/router"
+
+// Before anything lazy loads: a deploy may have removed this tab's chunks.
+watchChunkLoadErrors()
 
 warmPrefetch(window.location.pathname)
 

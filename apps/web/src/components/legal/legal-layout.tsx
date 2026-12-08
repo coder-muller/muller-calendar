@@ -6,14 +6,11 @@
  * a plain navigation.
  */
 import { getRouteApi, useLocation } from "@tanstack/react-router"
-import { useEffect } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { LEGAL_DOCUMENTS } from "@/lib/legal/documents"
 import type { LegalSlug } from "@/lib/legal/types"
 import { LEGAL_CONTACT_EMAIL } from "@/lib/legal/contact"
-import { siteName } from "@/lib/site"
 
 import { LegalDocumentView } from "./legal-document"
 import { LegalInline } from "./legal-inline"
@@ -21,40 +18,11 @@ import { LegalTopBar, PAGE_GUTTER } from "./legal-top-bar"
 
 const route = getRouteApi("/_legal")
 
-/** Title and description of the page, restored when the layout unmounts. */
-function useDocumentMeta(slug: LegalSlug) {
-  useEffect(() => {
-    const doc = LEGAL_DOCUMENTS[slug]
-    const previousTitle = document.title
-    document.title = `${doc.title} · ${siteName}`
-
-    let meta = document.head.querySelector<HTMLMetaElement>(
-      'meta[name="description"]'
-    )
-    const created = !meta
-    if (!meta) {
-      meta = document.createElement("meta")
-      meta.name = "description"
-      document.head.append(meta)
-    }
-    const previousDescription = meta.content
-    meta.content = doc.description.replace(/\*\*|\[([^\]]+)\]\([^)]*\)/g, "$1")
-
-    return () => {
-      document.title = previousTitle
-      if (created) meta.remove()
-      else meta.content = previousDescription
-    }
-  }, [slug])
-}
-
 export function LegalLayout() {
   // Only the path picks the document: a hash change must not re-render it.
   const pathname = useLocation({ select: (location) => location.pathname })
   const slug: LegalSlug = pathname.startsWith("/privacy") ? "privacy" : "terms"
   const { getSession } = route.useRouteContext()
-
-  useDocumentMeta(slug)
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-background text-foreground">
