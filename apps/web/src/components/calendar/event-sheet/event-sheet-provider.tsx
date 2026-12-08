@@ -25,10 +25,7 @@ import {
 import { Spinner } from "@workspace/ui/components/spinner"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
-import {
-  EventPeek,
-  type PeekState,
-} from "@/components/calendar/event-peek/event-peek"
+import type { PeekState } from "@/components/calendar/event-peek/event-peek"
 import {
   defaultCalendarId,
   writableCalendars,
@@ -42,6 +39,7 @@ import {
   LazyDeleteConfirm,
   LazyEventDetails,
   LazyEventForm,
+  LazyEventPeek,
   LazyHistoryCard,
   preloadEventSheet,
 } from "@/components/calendar/event-sheet/lazy-parts"
@@ -516,14 +514,18 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
         </ColorContext.Provider>
       </LiveContext.Provider>
 
-      <EventPeek
-        peek={peek}
-        handoffRef={handoffRef}
-        onClose={() => closePeek(false)}
-        onClosed={() => setPeek((current) => (current?.open ? current : null))}
-        onEdit={openEvent}
-        onDelete={requestDelete}
-      />
+      <Suspense fallback={null}>
+        <LazyEventPeek
+          peek={peek}
+          handoffRef={handoffRef}
+          onClose={() => closePeek(false)}
+          onClosed={() =>
+            setPeek((current) => (current?.open ? current : null))
+          }
+          onEdit={openEvent}
+          onDelete={requestDelete}
+        />
+      </Suspense>
 
       <Suspense fallback={null}>
         <LazyDeleteConfirm

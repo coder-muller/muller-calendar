@@ -5,9 +5,9 @@ import { cn } from "@workspace/ui/lib/utils"
 import { ActivityTimeline } from "@/components/calendar/event-sheet/activity-timeline"
 import {
   FrameBack,
-  FrameClose,
   HeaderWash,
 } from "@/components/calendar/event-sheet/event-sheet-frame"
+import { FrameClose } from "@/components/calendar/event-sheet/frame-controls"
 import {
   HistoryError,
   TimelineSkeleton,

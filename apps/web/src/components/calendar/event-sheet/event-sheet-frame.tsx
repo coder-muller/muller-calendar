@@ -1,35 +1,23 @@
 import {
-  createContext,
-  useContext,
+  Suspense,
   useState,
   type ComponentProps,
   type ReactNode,
   type Ref,
 } from "react"
-import { IconArrowLeft, IconX } from "@tabler/icons-react"
+import { IconArrowLeft } from "@tabler/icons-react"
 import { CALENDAR_COLORS, type CalendarColor } from "api/calendar-shared"
 
 import { Button } from "@workspace/ui/components/button"
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerTitle,
-} from "@workspace/ui/components/drawer"
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-} from "@workspace/ui/components/sheet"
+import { Sheet, SheetContent } from "@workspace/ui/components/sheet"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 
 import {
   DesktopDeck,
-  PhoneDeck,
   type Deck,
 } from "@/components/calendar/event-sheet/event-sheet-deck"
+import { LazyPhoneFrame } from "@/components/calendar/event-sheet/lazy-parts"
 import { CALENDAR_COLOR_STYLES } from "@/lib/calendar/colors"
 
 type FrameProps = {
@@ -73,18 +61,6 @@ const DESKTOP_SHEET = cn(
   "data-[side=right]:data-ending-style:translate-x-[calc((100%+1rem)*var(--motion-scale,1))] data-[side=right]:data-starting-style:translate-x-[calc((100%+1rem)*var(--motion-scale,1))]"
 )
 
-const PHONE_DRAWER = cn(
-  // Nearly the whole screen, under the status bar and its notch.
-  "[--drawer-content-height:calc(100dvh-env(safe-area-inset-top,0px)-0.75rem)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-env(safe-area-inset-top,0px)-0.75rem)]",
-  "bg-card data-[swipe-direction=down]:rounded-t-2xl",
-  // A drawer opened over the sheet (the templates list) only dims it: no
-  // stack scale, peek, shrink or fade of the sheet behind.
-  "[--peek:0px] [--stack-step:0] data-nested-drawer-open:brightness-100 data-[swipe-axis=y]:data-nested-drawer-open:h-(--drawer-content-height) [&>[data-slot=drawer-content]]:opacity-100!"
-)
-
-/** The phone/desk decision taken when the sheet opened (see the frame). */
-const MobileContext = createContext(false)
-
 /**
  * The container of the event form: a floating sheet on a desk, a bottom
  * drawer (swipe down to dismiss) on a phone. The decision is taken when the
@@ -123,86 +99,36 @@ export function EventSheetFrame({
 
   if (mobile) {
     return (
-      <MobileContext.Provider value>
-        <Drawer
+      <Suspense fallback={null}>
+        <LazyPhoneFrame
           open={open}
           onOpenChange={handleOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          showSwipeHandle
+          initialFocus={initialFocus}
+          deck={deck}
         >
-          <DrawerContent initialFocus={initialFocus} className={PHONE_DRAWER}>
-            <div
-              data-event-sheet
-              className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-            >
-              <PhoneDeck deck={deck}>{children}</PhoneDeck>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      </MobileContext.Provider>
+          {children}
+        </LazyPhoneFrame>
+      </Suspense>
     )
   }
 
   return (
-    <MobileContext.Provider value={false}>
-      <Sheet
-        open={open}
-        onOpenChange={handleOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-      >
-        <style>{LIGHT_VEIL}</style>
-        <SheetContent
-          showCloseButton={false}
-          initialFocus={initialFocus}
-          data-event-sheet
-          className={DESKTOP_SHEET}
-        >
-          <DesktopDeck deck={deck}>{children}</DesktopDeck>
-        </SheetContent>
-      </Sheet>
-    </MobileContext.Provider>
-  )
-}
-
-/** The accessible name of the open panel; a quiet label, not a headline. */
-export function FrameTitle({
-  className,
-  children,
-}: {
-  className?: string
-  children: ReactNode
-}) {
-  const mobile = useContext(MobileContext)
-  const Title = mobile ? DrawerTitle : SheetTitle
-  return (
-    <Title className={cn("font-sans text-sm font-medium", className)}>
-      {children}
-    </Title>
-  )
-}
-
-/** Round close button, pinned top-right by the caller's layout. */
-export function FrameClose({ className }: { className?: string }) {
-  const mobile = useContext(MobileContext)
-  const Close = mobile ? DrawerClose : SheetClose
-
-  return (
-    <Close
-      render={
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Fechar"
-          className={cn(
-            "size-9 rounded-full text-muted-foreground hover:text-foreground pointer-coarse:size-11",
-            className
-          )}
-        />
-      }
+    <Sheet
+      open={open}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <IconX aria-hidden />
-    </Close>
+      <style>{LIGHT_VEIL}</style>
+      <SheetContent
+        showCloseButton={false}
+        initialFocus={initialFocus}
+        data-event-sheet
+        className={DESKTOP_SHEET}
+      >
+        <DesktopDeck deck={deck}>{children}</DesktopDeck>
+      </SheetContent>
+    </Sheet>
   )
 }
 

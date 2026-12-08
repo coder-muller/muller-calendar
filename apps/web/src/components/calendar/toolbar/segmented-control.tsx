@@ -19,6 +19,8 @@ export type SegmentOption<Value extends string> = {
   /** Why it is disabled (shown as a tooltip). */
   hint?: string
   shortcut?: string
+  /** A pointer or the focus reached it, or it is being pressed: load what it opens. */
+  onIntent?: () => void
   /**
    * Only there while it is the chosen one (a custom period next to Dia /
    * Semana / Mês). It must be the last option; it grows in from nothing as
@@ -322,7 +324,14 @@ export function SegmentedControl<Value extends string>({
       />
       {base.map((option) => {
         const label = (
-          <label className={cn(SEGMENT_LABEL, itemClassName)}>
+          // The label only listens: the radio inside is the interactive part.
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+          <label
+            className={cn(SEGMENT_LABEL, itemClassName)}
+            onPointerEnter={option.onIntent}
+            onPointerDown={option.onIntent}
+            onFocus={option.onIntent}
+          >
             <input
               type="radio"
               name={name}

@@ -28,6 +28,8 @@ import {
   type CalendarView,
 } from "@/lib/calendar/dates"
 
+import { preloadMonthView } from "@/components/calendar/views/lazy-month"
+
 import { DateTile } from "./date-tile"
 import { PeriodNav } from "./period-nav"
 import { SegmentedControl, type SegmentOption } from "./segmented-control"
@@ -62,7 +64,11 @@ function viewOption(
 const VIEW_OPTIONS = [
   viewOption("day", "Dia", "Dia", "D"),
   viewOption("week", "Semana", "Sem", "S"),
-  viewOption("month", "Mês", "Mês", "M"),
+  {
+    ...viewOption("month", "Mês", "Mês", "M"),
+    // The month's code is loaded apart: start it before the click lands.
+    onIntent: preloadMonthView,
+  },
 ] as const
 
 /** On a phone the week is three days; the shortcut is still S / W. */

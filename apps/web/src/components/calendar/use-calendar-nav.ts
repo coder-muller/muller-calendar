@@ -2,6 +2,10 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
 import { parseCalendarSearch } from "@/lib/calendar/search"
+import {
+  isMonthGridView,
+  preloadMonthView,
+} from "@/components/calendar/views/lazy-month"
 import { useCompactWeek } from "@/components/calendar/use-compact-week"
 
 import {
@@ -136,6 +140,9 @@ export function useCalendarNav(): CalendarNav {
 
   const commit = useCallback(
     (nextView: CalendarView, nextDate: Date, nextCount?: number) => {
+      // Every way into the month (the switch, `M`, the palette, a day of the
+      // mini month's range) starts its code here, before the URL changes.
+      if (isMonthGridView(nextView)) preloadMonthView()
       const writtenCount = isRangeView(nextView) ? nextCount : undefined
       void navigate({
         to: "/calendar",

@@ -30,8 +30,8 @@ import type { EventDraft } from "@/components/calendar/event-sheet/event-draft"
 import {
   FrameClose,
   FrameTitle,
-  HeaderWash,
-} from "@/components/calendar/event-sheet/event-sheet-frame"
+} from "@/components/calendar/event-sheet/frame-controls"
+import { HeaderWash } from "@/components/calendar/event-sheet/event-sheet-frame"
 import {
   KbdHint,
   SUBMIT_SHORTCUT,

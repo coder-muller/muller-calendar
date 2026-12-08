@@ -12,7 +12,7 @@ import { router } from "@/router"
 // Before anything lazy loads: a deploy may have removed this tab's chunks.
 watchChunkLoadErrors()
 
-warmPrefetch(window.location.pathname)
+warmPrefetch(window.location.pathname, window.location.search)
 
 // Fetch the matched routes' code while the session check runs (a failure is
 // reported by the normal navigation, which retries).

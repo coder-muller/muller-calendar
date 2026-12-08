@@ -11,8 +11,8 @@ import { DeleteAction } from "@/components/calendar/event-sheet/delete-action"
 import {
   FrameClose,
   FrameTitle,
-  HeaderWash,
-} from "@/components/calendar/event-sheet/event-sheet-frame"
+} from "@/components/calendar/event-sheet/frame-controls"
+import { HeaderWash } from "@/components/calendar/event-sheet/event-sheet-frame"
 import { describeWhen } from "@/components/calendar/event-sheet/format"
 import { HistoryRow } from "@/components/calendar/event-sheet/history-row"
 import { JoinButton } from "@/components/calendar/event-sheet/join-button"

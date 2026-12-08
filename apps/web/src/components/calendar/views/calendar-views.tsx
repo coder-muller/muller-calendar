@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import { useReducedMotion } from "motion/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   parseDateKey,
@@ -18,8 +18,10 @@ import { useCompactWeek } from "@/components/calendar/use-compact-week"
 import { eventsQueryOptions, useVisibleEvents } from "@/lib/calendar/queries"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+import { preloadEventPopups } from "@/components/calendar/event-sheet/lazy-parts"
+import { whenIdle } from "@/lib/idle"
 
-import { MonthView } from "./month/month-view"
+import { isMonthGridView, LazyMonthView, preloadMonthView } from "./lazy-month"
 import { SwipePager } from "./swipe-pager"
 import { TimeGridView } from "./time-grid/time-grid-view"
 
@@ -33,6 +35,18 @@ const ENTRANCE_CLASS: Record<Entrance, string> = {
   fade: "animate-quiet-fade",
   next: "animate-slide-in-next",
   prev: "animate-slide-in-prev",
+}
+
+/** Any event block, in any view (the peek card anchors to the same mark). */
+const EVENT_SELECTOR = "[data-event-peek-anchor]"
+
+function preloadOnEvent(event: { target: EventTarget }) {
+  if (
+    event.target instanceof Element &&
+    event.target.closest(EVENT_SELECTOR) !== null
+  ) {
+    preloadEventPopups()
+  }
 }
 
 /**
@@ -82,6 +96,15 @@ export function CalendarViews({
   )
 
   const events = useVisibleEvents(range)
+
+  // The month's code loads once the first screen is ready and the browser is
+  // idle, and at once when it is the view on screen (a link, Back): its
+  // instance would otherwise wait for the first screen before it showed.
+  const monthGrid = isMonthGridView(view)
+  useEffect(() => whenIdle(preloadMonthView), [])
+  useEffect(() => {
+    if (monthGrid) preloadMonthView()
+  }, [monthGrid])
 
   // Warm the previous and next periods, so a tap on ‹ › or a swipe finds them.
   useEffect(() => {
@@ -141,21 +164,30 @@ export function CalendarViews({
       >
         <div
           key={contentKey}
+          // The peek card and the scope dialog load when a pointer reaches an
+          // event (hover, touch, press: a press may start a drag).
+          onPointerOver={preloadOnEvent}
+          onPointerDown={preloadOnEvent}
+          onFocus={preloadOnEvent}
           aria-busy={events.isFetching}
           className={cn(
             "flex min-h-0 flex-1 flex-col",
             ENTRANCE_CLASS[shown.entrance]
           )}
         >
-          {view === "month" || view === "weeks" ? (
-            <MonthView
-              days={days}
-              dimOutsideMonth={view === "month"}
-              anchor={day}
-              events={events.data}
-              loading={loading}
-              onOpenDay={onOpenDay}
-            />
+          {monthGrid ? (
+            // Preloaded long before a click in practice; nothing to draw
+            // until it arrives (the content's own fade covers the wait).
+            <Suspense fallback={null}>
+              <LazyMonthView
+                days={days}
+                dimOutsideMonth={view === "month"}
+                anchor={day}
+                events={events.data}
+                loading={loading}
+                onOpenDay={onOpenDay}
+              />
+            </Suspense>
           ) : (
             <TimeGridView
               days={days}
