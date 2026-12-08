@@ -25,7 +25,7 @@ const TITLE = "Como funcionam os modelos"
 // 4% scale, 160ms in and 100ms out. Nothing staggers inside.
 const POPOVER_CLASS = cn(
   "max-h-[min(40rem,var(--available-height))] w-90 max-w-[calc(100vw-1.5rem)] gap-0 overflow-y-auto overscroll-contain rounded-xl p-0 shadow-lg",
-  "data-open:animate-none data-closed:animate-none",
+  "origin-(--transform-origin) data-open:animate-none data-closed:animate-none",
   "transition-[opacity,scale] duration-160 ease-out-strong",
   "data-starting-style:scale-[0.96] data-starting-style:opacity-0",
   "data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-ending-style:duration-100",
@@ -80,12 +80,12 @@ const TIPS: { token: ReactNode; text: ReactNode }[] = [
 
 function Tips() {
   return (
-    <ul className="flex flex-col py-1">
+    <ul className="flex flex-col divide-y border-t">
       {TIPS.map((tip, index) => (
         // Fixed content, never reordered.
         // oxlint-disable-next-line react/no-array-index-key
-        <li key={index} className="grid grid-cols-[4rem_1fr] gap-2.5 py-2">
-          <span className="flex min-h-5 items-center">{tip.token}</span>
+        <li key={index} className="grid grid-cols-[4rem_1fr] gap-3 py-2.5">
+          <span className="flex min-h-5 items-start pt-px">{tip.token}</span>
           <p className="text-[13px] leading-5 text-pretty text-muted-foreground">
             {tip.text}
           </p>
@@ -105,7 +105,7 @@ function HelpCard({
   onClose: () => void
 }) {
   return (
-    <div className="flex flex-col gap-3 px-4 pt-3.5 pb-3">
+    <div className="flex flex-col gap-3 px-4 pt-3.5 pb-2">
       <div className="flex min-h-7 items-center justify-between gap-2">
         {title}
         <Button
