@@ -9,14 +9,27 @@ export const PLAIN_SUGGESTIONS = 3
 /** The shortest plain title that suggests anything. */
 const PLAIN_MIN = 2
 
+// One collator, reused: `localeCompare` with a locale builds a new one per call.
+const NAMES = new Intl.Collator("pt-BR")
+
+// A list is sorted once per fetch, not once per keystroke of the title.
+const sorted = new WeakMap<readonly Template[], readonly Template[]>()
+
 /** Most used first, then most recently used, then by name. */
-export function sortTemplates(templates: readonly Template[]): Template[] {
-  return templates.toSorted(
-    (a, b) =>
-      b.useCount - a.useCount ||
-      (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? "") ||
-      a.name.localeCompare(b.name, "pt-BR")
-  )
+export function sortTemplates(
+  templates: readonly Template[]
+): readonly Template[] {
+  let result = sorted.get(templates)
+  if (!result) {
+    result = templates.toSorted(
+      (a, b) =>
+        b.useCount - a.useCount ||
+        (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? "") ||
+        NAMES.compare(a.name, b.name)
+    )
+    sorted.set(templates, result)
+  }
+  return result
 }
 
 export type TitleQuery =
