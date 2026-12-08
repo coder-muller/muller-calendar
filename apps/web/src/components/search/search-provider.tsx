@@ -20,6 +20,7 @@ import {
   isOverlayOpen,
   isTyping,
 } from "@/components/calendar/use-calendar-shortcuts"
+import { IS_MAC } from "@/components/search/modifier"
 import { rememberRecent, toRecent } from "@/components/search/recent-events"
 import type {
   CommandAction,
@@ -178,7 +179,7 @@ function isForeignModalOpen() {
 
 /**
  * The global event search: owns whether the palette is open, its keys
- * (⌘K / Ctrl+K toggles; "/" opens outside a text field and with nothing else
+ * (⌘K / Ctrl+K toggles; Shift+⌘+, goes to the space settings; "/" opens outside a text field and with nothing else
  * open), and what happens to a result that is opened.
  */
 export function SearchProvider({ children }: { children: ReactNode }) {
@@ -225,6 +226,23 @@ export function SearchProvider({ children }: { children: ReactNode }) {
         setIsOpen((value) => !value)
         return
       }
+      // Shift turns `key` into "<" on many layouts: match the physical key.
+      if (
+        event.code === "Comma" &&
+        event.shiftKey &&
+        !event.altKey &&
+        (IS_MAC
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey)
+      ) {
+        event.preventDefault()
+        if (event.repeat) return
+        if (isForeignModalOpen()) return
+        restoreFocus.current = false
+        setIsOpen(false)
+        void router.navigate({ to: "/settings/space" })
+        return
+      }
       if (
         event.key === "/" &&
         !event.defaultPrevented &&
@@ -241,7 +259,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [open])
+  }, [open, router])
 
   // Closing by hand returns to the button; opening a result does not, because
   // focus is about to move to the event's quick card.

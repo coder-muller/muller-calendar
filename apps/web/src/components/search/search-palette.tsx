@@ -366,8 +366,16 @@ function CommandRow({
       />
     )
     label = command.label
-    if (command.scope) trail = <Trail>{command.scope}</Trail>
-    else if (command.shortcut && !phone) {
+    if (command.scope) {
+      trail = (
+        <Trail>
+          {command.scope}
+          {command.shortcut && !phone ? (
+            <span className="text-muted-foreground/70">{command.shortcut}</span>
+          ) : null}
+        </Trail>
+      )
+    } else if (command.shortcut && !phone) {
       trail = <Trail>{command.shortcut}</Trail>
     } else if (command.action.type === "page") {
       trail = (

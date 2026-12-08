@@ -236,6 +236,7 @@ const DEFS: readonly Def[] = [
     icon: IconSettings,
     group: "settings",
     action: nav("/settings/space"),
+    shortcut: IS_MAC ? "⌘⇧," : "Ctrl+Shift+,",
     scope: SPACE,
   },
   {
