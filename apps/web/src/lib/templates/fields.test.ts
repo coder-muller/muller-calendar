@@ -232,7 +232,9 @@ describe("lists", () => {
   test("Backspace inside a spot's text is left to the field", () => {
     const state = fill(tpl("Reunião {Cliente}", ""), "title", 0, "Ana").state
     const start = rangesOf(state, "title")[0]!.start
-    expect(listKey(state, "Backspace", start + 2, start + 2, "title")).toBeNull()
+    expect(
+      listKey(state, "Backspace", start + 2, start + 2, "title")
+    ).toBeNull()
   })
 
   test("pasted lines become items with the template's marker", () => {
