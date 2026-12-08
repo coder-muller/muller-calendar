@@ -17,6 +17,7 @@ export type CommandIntent =
 type SettingsPath =
   | "/settings/space"
   | "/settings/members"
+  | "/settings/templates"
   | "/settings/audit"
   | "/settings/account"
   | "/settings/invitations"
