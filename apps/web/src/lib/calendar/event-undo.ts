@@ -11,7 +11,9 @@ export type EventUndo = {
 }
 
 /** `undefined` leaves the event alone, `null` removes it. */
-export type Transform = (event: CalendarEvent) => CalendarEvent | null | undefined
+export type Transform = (
+  event: CalendarEvent
+) => CalendarEvent | null | undefined
 
 /** What an event goes back to in one window on rollback; `undefined` = its own copy. */
 export type RestoreFor = (

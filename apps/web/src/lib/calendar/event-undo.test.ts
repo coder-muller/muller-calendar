@@ -48,7 +48,10 @@ describe("optimistic edit across windows with different copies", () => {
       (event) => ({ ...event, ...at(12) })
     )
     const rolled = undo.changed.map(({ key, previous }) =>
-      restoreChanged(writes.find((write) => write.key === key)?.events, previous)
+      restoreChanged(
+        writes.find((write) => write.key === key)?.events,
+        previous
+      )
     )
     expect(rolled[0]?.[0]?.start).toEqual(at(10).start)
     expect(rolled[1]?.[0]?.start).toEqual(at(11).start)
