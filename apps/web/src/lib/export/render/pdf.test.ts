@@ -208,6 +208,7 @@ describe("renderPdf", () => {
     }
   })
 
+  // 66 full renders: ~4s on a laptop, over bun's 5s default on CI runners.
   test("a band is never left alone at the bottom of a table page", async () => {
     for (const grouping of ["day", "calendar"] as const) {
       for (let rows = 8; rows <= 40; rows++) {
@@ -228,7 +229,7 @@ describe("renderPdf", () => {
         }
       }
     }
-  })
+  }, 30_000)
 
   test("a title with only unsupported glyphs falls back to the placeholder", async () => {
     // The 9pt title cell is drawn for an emoji-only title, as for an empty one.
