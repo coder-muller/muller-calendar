@@ -63,7 +63,7 @@ export function NotFound() {
   )
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center px-[max(1.5rem,env(safe-area-inset-left))] py-[max(3rem,env(safe-area-inset-top))] text-center">
+    <main className="flex min-h-svh flex-col items-center justify-center pt-[max(3rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(3rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center">
       <div
         aria-hidden
         className={cn(
