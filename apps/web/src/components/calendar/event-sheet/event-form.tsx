@@ -237,7 +237,8 @@ export function EventForm({
     },
   })
   const { control, register, setValue, handleSubmit } = form
-  const { errors, isDirty, isSubmitting, isSubmitted } = form.formState
+  const { errors, isDirty, dirtyFields, isSubmitting, isSubmitted } =
+    form.formState
 
   const [start, end, allDay, calendarId, links, recurrence] = useWatch({
     control,
@@ -256,6 +257,8 @@ export function EventForm({
     description: string
     calendarId: string
   } | null>(null)
+  // What the form held right after the template went in (see `reportDirty`).
+  const applyBaseline = useRef<typeof before.current>(null)
   useEffect(() => {
     finalRef.current = () => (applied ? tf.finalize(applied.name) : null)
   })
@@ -280,11 +283,20 @@ export function EventForm({
         `Calendário do modelo indisponível — usando ${kept?.name ?? "outro calendário"}`
       )
     }
+    // Applying alone is not a change worth confirming a discard for.
+    const now = form.getValues()
+    applyBaseline.current = {
+      title: now.title,
+      description: now.description,
+      calendarId: now.calendarId,
+    }
+    reportDirty()
   }
 
   function undoTemplate() {
     const saved = before.current
     before.current = null
+    applyBaseline.current = null
     tf.reset()
     setApplied(null)
     setCalendarNote(null)
@@ -297,9 +309,38 @@ export function EventForm({
     tf.title.fieldRef.current?.focus()
   }
 
+  // Dirty, except while all that changed is what a template put in.
+  const report = () => {
+    const base = applyBaseline.current
+    let dirty = form.formState.isDirty
+    if (dirty && base) {
+      const now = form.getValues()
+      const same =
+        now.title === base.title &&
+        now.description === base.description &&
+        now.calendarId === base.calendarId
+      const onlyTemplate = Object.keys(form.formState.dirtyFields).every(
+        (key) =>
+          key === "title" || key === "description" || key === "calendarId"
+      )
+      if (same && onlyTemplate) dirty = false
+    }
+    onDirtyChange(dirty)
+  }
+  const reportRef = useRef(report)
   useEffect(() => {
-    onDirtyChange(isDirty)
-  }, [isDirty, onDirtyChange])
+    reportRef.current = report
+  })
+  function reportDirty() {
+    reportRef.current()
+  }
+  useEffect(() => {
+    reportRef.current()
+  }, [isDirty, dirtyFields])
+  useEffect(() => {
+    const subscription = form.watch(() => reportRef.current())
+    return () => subscription.unsubscribe()
+  }, [form])
 
   useEffect(() => {
     if (isCreate) onDraftChange({ start, end, allDay, calendarId })
