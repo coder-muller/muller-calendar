@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useNavigate } from "@tanstack/react-router"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { IconAlignLeft } from "@tabler/icons-react"
 import {
@@ -40,11 +41,12 @@ import { JoinButton } from "@/components/calendar/event-sheet/join-button"
 import { FormRow } from "@/components/calendar/event-sheet/form-row"
 import { LinksSection } from "@/components/calendar/event-sheet/links-section"
 import { RepeatField } from "@/components/calendar/event-sheet/repeat-field"
-import {
-  TemplateFieldInput,
-  TemplateFieldTextarea,
-} from "@/components/calendar/event-sheet/template-field-input"
 import { useTemplateFields } from "@/components/calendar/event-sheet/template-field-state"
+import {
+  DroppedLinesNote,
+  TemplateDescriptionField,
+  TemplateTitleField,
+} from "@/components/calendar/event-sheet/template-fields"
 import {
   AppliedTemplate,
   TemplateSuggest,
@@ -200,6 +202,7 @@ export function EventForm({
   const create = useCreateEvent()
   const update = useUpdateEvent()
   const askScope = useAskScope()
+  const navigate = useNavigate()
   const isCreate = mode === "create"
 
   // Editing keeps what it started from: an old series that already repeats
@@ -292,6 +295,21 @@ export function EventForm({
     reportDirty()
   }
 
+  // "Criar modelo": leave through the sheet's own close path (a real draft
+  // asks before it is lost and stays here), then open Modelos. A "/query"
+  // typed only to find a template is not a draft.
+  function createTemplate() {
+    const draft = Object.keys(form.formState.dirtyFields).some(
+      (key) => key !== "title" || !form.getValues("title").startsWith("/")
+    )
+    if (draft && form.formState.isDirty) {
+      onRequestClose()
+      return
+    }
+    onClose()
+    void navigate({ to: "/settings/templates" })
+  }
+
   function undoTemplate() {
     const saved = before.current
     before.current = null
@@ -305,7 +323,7 @@ export function EventForm({
       setValue("description", saved.description, options)
       setValue("calendarId", saved.calendarId, options)
     }
-    tf.title.fieldRef.current?.focus()
+    tf.titleRef.current?.focus()
   }
 
   // Dirty, except while all that changed is what a template put in.
@@ -464,7 +482,8 @@ export function EventForm({
             <label htmlFor={EVENT_TITLE_ID} className="sr-only">
               Título
             </label>
-            <TemplateFieldInput
+            <TemplateTitleField
+              store={tf.store}
               id={EVENT_TITLE_ID}
               placeholder="Adicionar título"
               autoComplete="off"
@@ -475,7 +494,6 @@ export function EventForm({
                 titleError ? `${EVENT_TITLE_ID}-error` : undefined
               }
               {...titleProps}
-              {...tf.title}
             />
             <p
               id={`${EVENT_TITLE_ID}-error`}
@@ -491,10 +509,11 @@ export function EventForm({
             {isCreate ? (
               <>
                 <TemplateSuggest
-                  inputRef={tf.title.fieldRef}
+                  inputRef={tf.titleRef}
                   applied={applied}
                   preselect={initial.templateId}
                   onApply={applyTemplate}
+                  onCreate={createTemplate}
                 />
                 {applied ? (
                   <AppliedTemplate template={applied} onUndo={undoTemplate} />
@@ -561,22 +580,18 @@ export function EventForm({
         </div>
 
         <FormRow icon={<IconAlignLeft aria-hidden className="size-5" />}>
-          <TemplateFieldTextarea
+          <TemplateDescriptionField
+            store={tf.store}
             aria-label="Descrição"
             placeholder="Adicionar descrição"
             maxLength={EVENT_DESCRIPTION_MAX}
             {...register("description")}
-            {...tf.description}
             {...SWIPE_IGNORE}
           />
           <DescriptionCount control={control} />
         </FormRow>
 
-        {tf.hasDroppedLines ? (
-          <p className="-mt-2 animate-quiet-fade pl-8 text-xs text-muted-foreground">
-            Linhas com campos vazios ficam fora do evento.
-          </p>
-        ) : null}
+        <DroppedLinesNote store={tf.store} />
 
         <LinksSection
           links={links}
