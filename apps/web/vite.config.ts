@@ -81,12 +81,12 @@ const CALENDAR_ROOT =
 // the entry runs: calendar.html preloads it with the calendar's chunks.
 const MONTH_VIEW = /\/src\/components\/calendar\/views\/month\/month-view\.tsx$/
 // The entry's and the guests' screens (landing, sign-in, sign-up, password
-// reset, invitation): the calendar's chunk is kept out of their own static
-// imports. A signed-out visit to /calendar still downloads it (calendar.html
+// reset, invitation, legal pages): the calendar's chunk is kept out of their
+// own static imports. A signed-out visit to /calendar still downloads it (calendar.html
 // preloads it) before the redirect to sign-in; the other guest pages do not.
 const ENTRY_ROOT = /\/src\/main\.tsx/
 const GUEST_ROOT =
-  /\/src\/routes\/(index|_auth|_auth\.[\w-]+|invite\.\$id)\.tsx/
+  /\/src\/routes\/(index|_auth|_auth\.[\w-]+|_legal|_legal\.[\w-]+|invite\.\$id)\.tsx/
 
 // Groups the modules only the calendar's first screen needs (its static import
 // closure, minus what the entry and the guest screens already load) into one
@@ -132,12 +132,12 @@ function calendarChunk() {
       // client) must not import the calendar's chunk either: a module they
       // share with the calendar stays out of it (calendar.html still
       // preloads it, as one of the calendar chunk's static imports).
-      const reachedByGuest = ancestors(ctx, id, true).some((module) =>
-        GUEST_ROOT.test(module)
-      )
+      // Walked last, and only when it decides the answer: it is the costly one.
+      const reachedByGuest = () =>
+        ancestors(ctx, id, true).some((module) => GUEST_ROOT.test(module))
       return reachedBy(CALENDAR_ROOT) &&
         !reachedBy(ENTRY_ROOT) &&
-        !reachedByGuest
+        !reachedByGuest()
         ? "calendar"
         : null
     },
