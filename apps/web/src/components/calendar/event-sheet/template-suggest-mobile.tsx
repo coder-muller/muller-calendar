@@ -16,6 +16,7 @@ import {
 } from "@workspace/ui/components/drawer"
 
 import { TemplateDot } from "@/components/calendar/event-sheet/template-dot"
+import { useCoarsePointer } from "@/components/calendar/event-sheet/use-coarse-pointer"
 import { matchCommand } from "@/components/search/command-match"
 import { matchTemplates } from "@/lib/templates/suggest"
 import type { Calendar } from "@/lib/calendar/types"
@@ -36,6 +37,8 @@ export function MobileTemplates({
   onApply: (template: Template) => void
 }) {
   const [open, setOpen] = useState(false)
+  // A finger opens the list to look at it: the keyboard waits for a tap on search.
+  const coarse = useCoarsePointer()
   // Already in usage order; cmdk keeps it while the search is empty.
   const rows = matchTemplates(templates, calendars, "")
 
@@ -54,7 +57,8 @@ export function MobileTemplates({
       <Drawer open={open} onOpenChange={setOpen} showSwipeHandle>
         <DrawerContent
           finalFocus={false}
-          className="[--drawer-content-height:min(26rem,70dvh)] data-[swipe-axis=y]:[--drawer-content-max-height:70dvh]"
+          initialFocus={coarse ? false : undefined}
+          className="duration-250 [--drawer-content-height:min(26rem,70dvh)] data-[swipe-axis=y]:[--drawer-content-max-height:70dvh]"
         >
           <DrawerTitle className="sr-only">Modelos</DrawerTitle>
           <Command
