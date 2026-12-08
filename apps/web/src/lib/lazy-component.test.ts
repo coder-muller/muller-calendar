@@ -107,3 +107,65 @@ describe("lazyComponent", () => {
     expect(html(part, { open: true })).toContain("hello")
   })
 })
+
+describe("lazyComponent load() and isLoaded()", () => {
+  test("load() resolves once the code is in memory", async () => {
+    const part = lazyComponent(() => Promise.resolve(Hello))
+    expect(part.isLoaded()).toBe(false)
+    await part.load()
+    expect(part.isLoaded()).toBe(true)
+  })
+
+  test("load() rejects when the code cannot load, and a later load() retries", async () => {
+    let attempts = 0
+    const part = lazyComponent<Props>(() => {
+      attempts += 1
+      return attempts === 1
+        ? Promise.reject(new Error("chunk 404"))
+        : Promise.resolve(Hello)
+    })
+    let failed = false
+    await part.load().catch(() => (failed = true))
+    expect(failed).toBe(true)
+    expect(part.isLoaded()).toBe(false)
+    await part.load()
+    expect(part.isLoaded()).toBe(true)
+  })
+})
+
+type SurfaceProps = { open: boolean }
+const Surface: ComponentType<SurfaceProps> = ({ open }) =>
+  createElement("p", null, open ? "open" : "closed")
+
+const surface = () =>
+  lazyComponent<SurfaceProps>(() => Promise.resolve(Surface), {
+    deferOpen: {
+      isOpen: (props) => props.open,
+      closed: (props) => ({ ...props, open: false }),
+    },
+  })
+
+const render = (part: ReturnType<typeof surface>, open: boolean) =>
+  renderToString(createElement(part.Component, { open })).replaceAll(
+    /<!--.*?-->/g,
+    ""
+  )
+
+describe("lazyComponent with deferOpen", () => {
+  test("asked open before the code is here, it draws nothing (never mounts open)", () => {
+    const part = surface()
+    expect(render(part, true)).toBe("")
+  })
+
+  test("asked open the render the code is here, it mounts closed first", async () => {
+    const part = surface()
+    await part.load()
+    expect(render(part, true)).toContain("closed")
+  })
+
+  test("mounted closed once loaded, without waiting to be opened", async () => {
+    const part = surface()
+    await part.load()
+    expect(render(part, false)).toContain("closed")
+  })
+})

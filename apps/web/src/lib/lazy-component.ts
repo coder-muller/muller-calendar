@@ -2,7 +2,9 @@ import {
   Component as ReactComponent,
   createElement,
   lazy,
+  useEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentType,
   type LazyExoticComponent,
@@ -39,6 +41,21 @@ class LoadBoundary extends ReactComponent<
 }
 
 /**
+ * For a surface that is always mounted, closed, in the bundled version (so its
+ * first open runs its entrance transition). `isOpen` tells whether the props
+ * ask for it open, `closed` returns the same props asking for it closed. With
+ * it, an instance asked open before its code is here loads the code, mounts
+ * the real component closed and opens it on the next frame, instead of
+ * mounting it already open (which would skip the entrance).
+ */
+export type DeferOpen<P> = {
+  deferOpen?: {
+    isOpen: (props: P) => boolean
+    closed: (props: P) => P
+  }
+}
+
+/**
  * A component whose code loads on demand, for what only opens on a click or a
  * key (a sheet, a palette, a dialog). Unlike a bare `React.lazy`, once
  * `preload()` has finished it renders at once, with no Suspense round trip,
@@ -60,8 +77,10 @@ class LoadBoundary extends ReactComponent<
  * focus, the shortcut's key), so the code is there by the time it is used.
  */
 export function lazyComponent<P extends object>(
-  load: () => Promise<ComponentType<P>>
+  load: () => Promise<ComponentType<P>>,
+  options: DeferOpen<P> = {}
 ) {
+  const deferOpen = options.deferOpen
   let loaded: ComponentType<P> | null = null
   let pending: Promise<ComponentType<P>> | null = null
   // Someone asked for it (`preload()`): render it even before the first screen.
@@ -132,30 +151,71 @@ export function lazyComponent<P extends object>(
   function Component(props: P) {
     const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
     const ready = (snapshot & 1) === 1
+    // `deferOpen` only: whether the instance has been shown at least one frame
+    // closed since it was mounted (after that, `open` goes straight through).
+    const [released, setReleased] = useState(false)
+    const wantsOpen = deferOpen?.isOpen(props) ?? false
+    // Asked open, or the first screen is done: fetch it (nothing is drawn
+    // meanwhile, so it is never mounted open).
+    const mustLoad = loaded === null && (wantsOpen || ready || wanted)
+    const mounted = loaded !== null
+    useEffect(() => {
+      if (deferOpen === undefined || released) return undefined
+      if (mustLoad) {
+        fetchComponent().catch(() => undefined)
+        return undefined
+      }
+      if (!mounted) return undefined
+      if (!wantsOpen) {
+        setReleased(true)
+        return undefined
+      }
+      // Mounted closed in this commit: open on the next frame.
+      const frame = requestAnimationFrame(() => setReleased(true))
+      return () => cancelAnimationFrame(frame)
+    }, [released, mustLoad, mounted, wantsOpen])
     // Chosen once per mounted instance: a swap later would remount it.
     const chosen = useRef<ComponentType<P> | null>(null)
     if (chosen.current !== null && failed.has(chosen.current)) {
       chosen.current = null
     }
     if (chosen.current === null) {
-      const requested = (props as { open?: unknown }).open === true
-      if (loaded === null && !ready && !requested && !wanted) return null
+      if (deferOpen !== undefined) {
+        // Never suspends: nothing is drawn until the code is here (a mount
+        // in `open` would skip the entrance).
+        if (loaded === null) return null
+      } else {
+        const requested = (props as { open?: unknown }).open === true
+        if (loaded === null && !ready && !requested && !wanted) return null
+      }
       chosen.current = loaded ?? Lazy
     }
-    const part = createElement(chosen.current, props)
+    const shown =
+      deferOpen !== undefined && !released && wantsOpen
+        ? deferOpen.closed(props)
+        : props
+    const part = createElement(chosen.current, shown)
     return createElement(LoadBoundary, { key: generation }, part)
+  }
+
+  /** Starts loading; on intent it also lets the instances show themselves. */
+  function startLoading(): Promise<ComponentType<P>> {
+    if (!wanted || (loaded === null && pending === null)) {
+      wanted = true
+      bump()
+    }
+    return fetchComponent()
   }
 
   return {
     Component,
-    /** Starts loading; on intent it also lets the instances show themselves. */
     preload: (): void => {
-      if (!wanted || (loaded === null && pending === null)) {
-        wanted = true
-        bump()
-      }
-      fetchComponent().catch(() => undefined)
+      startLoading().catch(() => undefined)
     },
+    /** Like `preload()`, for who must know: rejects when the code cannot load. */
+    load: (): Promise<void> => startLoading().then(() => undefined),
+    /** Whether the code is in memory (the next render is synchronous). */
+    isLoaded: (): boolean => loaded !== null,
     /** For tests: what `Component` re-renders on. */
     store: { subscribe, getSnapshot },
   }

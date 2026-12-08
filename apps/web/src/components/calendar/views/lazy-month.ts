@@ -15,6 +15,10 @@ const month = lazyComponent(() =>
 
 export const LazyMonthView = month.Component
 export const preloadMonthView = month.preload
+/** Resolves once the code is in memory; rejects when it cannot load. */
+export const loadMonthView = month.load
+/** Whether the month's code is in memory (its next render is synchronous). */
+export const isMonthViewLoaded = month.isLoaded
 
 /** Whether a view is drawn by the month grid. */
 export function isMonthGridView(view: string) {

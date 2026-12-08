@@ -27,10 +27,20 @@ const deleteConfirm = lazyComponent(() =>
   )
 )
 
-const peek = lazyComponent(() =>
-  import("@/components/calendar/event-peek/event-peek").then(
-    (module) => module.EventPeek
-  )
+// Always mounted, closed, in the bundled version: a card asked for before its
+// code is here is mounted closed and opened a frame later (`deferOpen`), so
+// its first open still animates.
+const peek = lazyComponent(
+  () =>
+    import("@/components/calendar/event-peek/event-peek").then(
+      (module) => module.EventPeek
+    ),
+  {
+    deferOpen: {
+      isOpen: (props) => props.peek?.open === true,
+      closed: (props) => ({ ...props, peek: null }),
+    },
+  }
 )
 // The question asked after a drag, a delete or a save of a recurring event.
 const scope = lazyComponent(() =>
@@ -39,10 +49,17 @@ const scope = lazyComponent(() =>
   )
 )
 // Phones only: the drawer brings Base UI's whole swipe machinery.
-const phoneFrame = lazyComponent(() =>
-  import("@/components/calendar/event-sheet/phone-frame").then(
-    (module) => module.PhoneFrame
-  )
+const phoneFrame = lazyComponent(
+  () =>
+    import("@/components/calendar/event-sheet/phone-frame").then(
+      (module) => module.PhoneFrame
+    ),
+  {
+    deferOpen: {
+      isOpen: (props) => props.open,
+      closed: (props) => ({ ...props, open: false }),
+    },
+  }
 )
 
 export const LazyEventForm = form.Component
@@ -52,6 +69,12 @@ export const LazyDeleteConfirm = deleteConfirm.Component
 export const LazyEventPeek = peek.Component
 export const LazyScopePopup = scope.Component
 export const LazyPhoneFrame = phoneFrame.Component
+
+/**
+ * Loads the scope question's code; rejects when it cannot (the question then
+ * must be answered as cancelled, not left waiting).
+ */
+export const loadScopePopup = scope.load
 
 export function preloadEventSheet() {
   form.preload()

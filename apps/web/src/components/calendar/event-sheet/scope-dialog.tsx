@@ -11,7 +11,10 @@ import {
 
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 
-import { LazyScopePopup } from "@/components/calendar/event-sheet/lazy-parts"
+import {
+  LazyScopePopup,
+  loadScopePopup,
+} from "@/components/calendar/event-sheet/lazy-parts"
 import type {
   ScopeAction,
   ScopeQuestion,
@@ -80,8 +83,17 @@ export function ScopeDialogProvider({ children }: { children: ReactNode }) {
           drawer: latest.current,
         })
         setOpen(true)
+        // The dialog mounts open the moment its code is here (as the bundled
+        // one did). If the code cannot be fetched (a stale chunk after a
+        // deploy) the question is answered as cancelled, not left waiting.
+        const key = counter.current
+        loadScopePopup().catch(() => {
+          if (resolver.current !== done) return
+          resolve(null)
+          setState((current) => (current?.key === key ? null : current))
+        })
       }),
-    []
+    [resolve]
   )
 
   // Nothing is left waiting forever when the page goes away.
