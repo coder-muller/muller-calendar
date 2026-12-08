@@ -47,13 +47,22 @@ export function TemplateFieldInput({
   onKeyDown,
   onClick,
   onScroll,
+  onCompositionStart,
+  onCompositionEnd,
   ...props
 }: ControlProps<HTMLInputElement>) {
   const { setRef, mirrorRef, active, handlers } =
     useTemplateFieldControl<HTMLInputElement>(
       { value, ranges, onEdit, onEdge, onListKey, fieldRef, ref },
       "x",
-      { onChange, onKeyDown, onClick, onScroll }
+      {
+        onChange,
+        onKeyDown,
+        onClick,
+        onScroll,
+        onCompositionStart,
+        onCompositionEnd,
+      }
     )
   return (
     <div className="relative">
@@ -99,6 +108,8 @@ export function TemplateFieldTextarea({
   onKeyDown,
   onClick,
   onScroll,
+  onCompositionStart,
+  onCompositionEnd,
   ...props
 }: Omit<ComponentProps<"textarea">, "ref" | "value" | "defaultValue"> &
   TemplateFieldControl & {
@@ -110,7 +121,14 @@ export function TemplateFieldTextarea({
     useTemplateFieldControl<HTMLTextAreaElement>(
       { value, ranges, onEdit, onEdge, onListKey, fieldRef, ref },
       "y",
-      { onChange, onKeyDown, onClick, onScroll }
+      {
+        onChange,
+        onKeyDown,
+        onClick,
+        onScroll,
+        onCompositionStart,
+        onCompositionEnd,
+      }
     )
   return (
     <div className="relative">

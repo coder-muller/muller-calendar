@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   type ChangeEvent,
+  type CompositionEvent,
   type KeyboardEvent,
   type MouseEvent,
   type Ref,
@@ -46,8 +47,8 @@ export type TemplateFieldControl = {
   onEdge?: (direction: 1 | -1) => boolean
   /**
    * Enter or Backspace about to act on a selection (read from `beforeinput`,
-   * so phone keyboards count too). Returns the new selection after it changed
-   * the text itself, or `null` to let the key do its normal thing.
+   * so phone keyboards count too). Returns the new selection after it handled
+   * the key itself, or `null` to let the key do its normal thing.
    */
   onListKey?: (
     key: "Enter" | "Backspace",
@@ -81,6 +82,8 @@ type NativeHandlers<E extends TemplateFieldElement> = {
   onKeyDown?: (event: KeyboardEvent<E>) => void
   onClick?: (event: MouseEvent<E>) => void
   onScroll?: (event: UIEvent<E>) => void
+  onCompositionStart?: (event: CompositionEvent<E>) => void
+  onCompositionEnd?: (event: CompositionEvent<E>) => void
 }
 
 /**
@@ -105,6 +108,7 @@ export function useTemplateFieldControl<E extends TemplateFieldElement>(
   const elementRef = useRef<E | null>(null)
   const mirrorRef = useRef<HTMLDivElement>(null)
   const pending = useRef<FieldSelection | null>(null)
+  const composing = useRef(false)
   const active = ranges.length > 0
   const template = value !== undefined
 
@@ -133,7 +137,7 @@ export function useTemplateFieldControl<E extends TemplateFieldElement>(
   // said, then the mirror's scroll.
   useLayoutEffect(() => {
     const element = elementRef.current
-    if (!element) return
+    if (!element || composing.current) return
     if (value !== undefined && element.value !== value) element.value = value
     const selection = pending.current
     if (selection) {
@@ -162,7 +166,9 @@ export function useTemplateFieldControl<E extends TemplateFieldElement>(
         event.inputType === "insertLineBreak" ||
         event.inputType === "insertParagraph"
           ? "Enter"
-          : event.inputType === "deleteContentBackward"
+          : event.inputType === "deleteContentBackward" ||
+              event.inputType === "deleteWordBackward" ||
+              event.inputType === "deleteSoftLineBackward"
             ? "Backspace"
             : null
       if (!key) return
@@ -189,16 +195,35 @@ export function useTemplateFieldControl<E extends TemplateFieldElement>(
     return () => document.removeEventListener("selectionchange", onSelection)
   }, [active, syncScroll])
 
+  const edited = (element: E) => {
+    if (!template || !onEdit) return
+    const selection = onEdit(
+      element.value,
+      element.selectionStart ?? element.value.length
+    )
+    if (selection) pending.current = selection
+  }
+
+  // While an accent or IME composition is open (´ + a, ~ + a, ç) the field
+  // owns its text: rewriting the value or the caret would cancel it. Only the
+  // native handler hears it; the engine reads the result once, at the end.
   const onChange = (event: ChangeEvent<E>) => {
-    if (template && onEdit) {
-      const element = event.currentTarget
-      const selection = onEdit(
-        element.value,
-        element.selectionStart ?? element.value.length
-      )
-      if (selection) pending.current = selection
+    const inputEvent = event.nativeEvent as Partial<InputEvent>
+    if (!composing.current && !inputEvent.isComposing) {
+      edited(event.currentTarget)
     }
     native.onChange?.(event)
+  }
+
+  const onCompositionStart = (event: CompositionEvent<E>) => {
+    composing.current = true
+    native.onCompositionStart?.(event)
+  }
+
+  const onCompositionEnd = (event: CompositionEvent<E>) => {
+    composing.current = false
+    edited(event.currentTarget)
+    native.onCompositionEnd?.(event)
   }
 
   const onKeyDown = (event: KeyboardEvent<E>) => {
@@ -251,6 +276,13 @@ export function useTemplateFieldControl<E extends TemplateFieldElement>(
     setRef,
     mirrorRef,
     active,
-    handlers: { onChange, onKeyDown, onClick, onScroll },
+    handlers: {
+      onChange,
+      onKeyDown,
+      onClick,
+      onScroll,
+      onCompositionStart,
+      onCompositionEnd,
+    },
   }
 }
