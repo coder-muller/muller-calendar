@@ -42,6 +42,7 @@ import {
   whenTemplatePartsReady,
 } from "./lazy-template-parts"
 import { TEMPLATE_NAME_ID } from "./parts"
+import { TemplatesHelpButton } from "./templates-help-button"
 import { TemplatesSection } from "./templates-section"
 
 type Target = { kind: "new" } | { kind: "edit"; id: string }
@@ -164,6 +165,7 @@ export function TemplatesPage() {
       <PageContainer>
         <PageHeader
           title="Modelos"
+          titleAside={<TemplatesHelpButton />}
           description="Modelos deixam eventos que se repetem prontos em poucos toques: calendário, título e descrição, com campos para preencher."
           actions={
             canCreate ? (

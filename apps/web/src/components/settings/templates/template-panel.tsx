@@ -52,6 +52,7 @@ import {
   summarize,
   type TemplateSummary,
 } from "./parts"
+import { TemplatesHelpButton } from "./templates-help-button"
 
 export { SidePanelShell as TemplateShell } from "@/components/settings/side-panel-shell"
 
@@ -106,20 +107,26 @@ type Output = z.output<typeof schema>
 function Label({
   htmlFor,
   children,
+  help,
   aside,
 }: {
   htmlFor?: string
   children: ReactNode
+  /** A small control right after the label text. */
+  help?: ReactNode
   aside?: ReactNode
 }) {
   return (
     <div className="flex min-h-7 items-center justify-between gap-2 px-0.5">
-      <label
-        htmlFor={htmlFor}
-        className="text-xs font-medium text-muted-foreground"
-      >
-        {children}
-      </label>
+      <div className="flex min-w-0 items-center gap-1">
+        <label
+          htmlFor={htmlFor}
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {children}
+        </label>
+        {help}
+      </div>
       {aside}
     </div>
   )
@@ -497,6 +504,7 @@ export function TemplateEditor({
           <div className="flex flex-col gap-1.5">
             <Label
               htmlFor={titleId}
+              help={<TemplatesHelpButton small />}
               aside={
                 <InsertButton onClick={() => titleField.current?.insert()} />
               }
