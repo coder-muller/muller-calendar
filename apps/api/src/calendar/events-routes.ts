@@ -1240,7 +1240,6 @@ export const eventsRoutes = new Hono<SpaceEnv>()
     assertWritable(calendar)
     assertCanCreateIn(calendar, viewer)
 
-    let templateUsed = false
     const row = await getDb().transaction(async (tx) => {
       const [created] = await tx
         .insert(events)
@@ -1272,9 +1271,11 @@ export const eventsRoutes = new Hono<SpaceEnv>()
         snapshot: { after: dataSnapshotOf(created) },
       })
       // A template of another space (or none) is ignored: it never fails
-      // the event. Not audited.
+      // the event. Not audited, and not published: a use only reorders the
+      // list, so the other members' lists catch up on their next refetch
+      // instead of every use refetching it for the whole space.
       if (body.templateId) {
-        const used = await tx
+        await tx
           .update(eventTemplates)
           .set({
             useCount: sql`${eventTemplates.useCount} + 1`,
@@ -1286,17 +1287,11 @@ export const eventsRoutes = new Hono<SpaceEnv>()
               eq(eventTemplates.organizationId, organizationId)
             )
           )
-          .returning({ id: eventTemplates.id })
-        templateUsed = used.length > 0
       }
       return created
     })
 
     void publishFromRequest(c, organizationId, ["events"], audienceOf(calendar))
-    // The templates list is ordered by use, for the whole space.
-    if (templateUsed) {
-      void publishFromRequest(c, organizationId, ["templates"], "space")
-    }
 
     return c.json({
       event: toDto(

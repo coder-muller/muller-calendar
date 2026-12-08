@@ -31,6 +31,7 @@ import {
 } from "@/lib/calendar/types"
 import { queryKeys } from "@/lib/query-keys"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
+import type { Template } from "@/lib/templates/types"
 import { toast } from "@/lib/toast"
 
 export function useCreateCalendar() {
@@ -352,15 +353,26 @@ export function useCreateEvent() {
           )
         ).event
       ),
-    onSettled: (_event, _error, input) => {
-      // A template's use count orders the list.
-      if (input.templateId) {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.templates(spaceId),
-        })
-      }
-      return cache.settle()
+    onSuccess: (_event, input) => {
+      // A use only reorders the templates (most used first): count it here
+      // instead of refetching the list.
+      const { templateId } = input
+      if (!templateId) return
+      queryClient.setQueryData<Template[]>(
+        queryKeys.templates(spaceId),
+        (templates) =>
+          templates?.map((template) =>
+            template.id === templateId
+              ? {
+                  ...template,
+                  useCount: template.useCount + 1,
+                  lastUsedAt: new Date().toISOString(),
+                }
+              : template
+          )
+      )
     },
+    onSettled: () => cache.settle(),
   })
 }
 
