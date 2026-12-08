@@ -128,6 +128,32 @@ async function requireTemplateCalendar(
   return calendarRef(calendar)
 }
 
+/**
+ * Postgres' foreign key violation (23503) on a template write: the calendar
+ * was deleted after `requireTemplateCalendar` looked at it. drizzle wraps the
+ * driver error, so the code sits on `cause`.
+ */
+async function orCalendarGone<T>(write: PromiseLike<T>): Promise<T> {
+  try {
+    return await write
+  } catch (error) {
+    const cause: unknown = error instanceof Error ? error.cause : null
+    if (
+      cause &&
+      typeof cause === "object" &&
+      "code" in cause &&
+      cause.code === "23503"
+    ) {
+      throw new ApiError(
+        400,
+        "TEMPLATE_CALENDAR_INVALID",
+        "A template needs a shared calendar of the space"
+      )
+    }
+    throw error
+  }
+}
+
 /** Names compare case-insensitively, the way the unique index does. */
 async function requireFreeName(
   tx: Executor,
@@ -217,19 +243,21 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         await requireTemplateCalendar(tx, organizationId, body.calendarId)
       }
 
-      const [created] = await tx
-        .insert(eventTemplates)
-        .values({
-          id: crypto.randomUUID(),
-          organizationId,
-          name: body.name,
-          title: body.title,
-          description: body.description,
-          calendarId: body.calendarId,
-          createdBy: c.var.user.id,
-          updatedBy: c.var.user.id,
-        })
-        .returning(templateColumns)
+      const [created] = await orCalendarGone(
+        tx
+          .insert(eventTemplates)
+          .values({
+            id: crypto.randomUUID(),
+            organizationId,
+            name: body.name,
+            title: body.title,
+            description: body.description,
+            calendarId: body.calendarId,
+            createdBy: c.var.user.id,
+            updatedBy: c.var.user.id,
+          })
+          .returning(templateColumns)
+      )
       if (!created) throw new Error("Template was not created")
       await recordTemplateAudit(tx, c, {
         action: "template.create",
@@ -275,21 +303,23 @@ export const templatesRoutes = new Hono<SpaceEnv>()
         await requireTemplateCalendar(tx, organizationId, body.calendarId)
       }
 
-      const [updated] = await tx
-        .update(eventTemplates)
-        .set({
-          ...(body.name === undefined ? {} : { name: body.name }),
-          ...(body.title === undefined ? {} : { title: body.title }),
-          ...(body.description === undefined
-            ? {}
-            : { description: body.description }),
-          ...(body.calendarId === undefined
-            ? {}
-            : { calendarId: body.calendarId }),
-          updatedBy: c.var.user.id,
-        })
-        .where(eq(eventTemplates.id, before.id))
-        .returning(templateColumns)
+      const [updated] = await orCalendarGone(
+        tx
+          .update(eventTemplates)
+          .set({
+            ...(body.name === undefined ? {} : { name: body.name }),
+            ...(body.title === undefined ? {} : { title: body.title }),
+            ...(body.description === undefined
+              ? {}
+              : { description: body.description }),
+            ...(body.calendarId === undefined
+              ? {}
+              : { calendarId: body.calendarId }),
+            updatedBy: c.var.user.id,
+          })
+          .where(eq(eventTemplates.id, before.id))
+          .returning(templateColumns)
+      )
       if (!updated) throw new ApiError(404, "NOT_FOUND", "Template not found")
 
       const changes: AuditChange[] = []
