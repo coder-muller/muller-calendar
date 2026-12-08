@@ -40,6 +40,20 @@ export function fieldCountLabel(count: number) {
   return count === 1 ? "1 campo" : `${count} campos`
 }
 
+/** A calendar's place when a template has none: a ring, visible in both themes. */
+export function NoCalendarDot() {
+  return (
+    <span
+      aria-hidden
+      className="size-2.5 shrink-0 rounded-full border-[1.5px] border-muted-foreground/50"
+    />
+  )
+}
+
+/** The chip as a row subtitle shows it: never taller than the line. */
+export const ROW_CHIP =
+  "inline-flex h-[18px] max-w-full items-center rounded-[5px] bg-muted px-1.5 align-middle text-[11px] leading-none text-muted-foreground"
+
 export function FieldChip({
   children,
   className,
@@ -63,15 +77,20 @@ export function FieldChip({
 export function ChipText({
   statics,
   fields,
-}: Pick<TemplateSummary, "statics" | "fields">) {
+  chipClassName,
+}: Pick<TemplateSummary, "statics" | "fields"> & { chipClassName?: string }) {
   const parts: ReactNode[] = []
   statics.forEach((chunk, index) => {
     if (chunk) parts.push(chunk)
     const name = fields[index]
     if (name !== undefined) {
       // Positional parts: their order is their identity.
-      // oxlint-disable-next-line react/no-array-index-key
-      parts.push(<FieldChip key={index}>{name}</FieldChip>)
+      parts.push(
+        // oxlint-disable-next-line react/no-array-index-key
+        <FieldChip key={index} className={chipClassName}>
+          {name}
+        </FieldChip>
+      )
     }
   })
   return <>{parts}</>
@@ -161,9 +180,9 @@ export function TemplatePreview({
             <div key={index} className="min-h-6">
               <Marked {...line} />
               {line.ranges.some((range) => range.list) ? (
-                <span className="ml-2 text-xs whitespace-nowrap text-muted-foreground/70">
-                  Enter cria outro item
-                </span>
+                <kbd className="ml-2 inline-flex h-5 items-center gap-1 rounded-[5px] border bg-background/60 px-1.5 align-middle font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground/80">
+                  ↵<span className="font-sans">novo item</span>
+                </kbd>
               ) : null}
             </div>
           ))}

@@ -7,7 +7,13 @@ import { CalendarDot } from "@/components/calendar/calendar-dot"
 import { LAYOUT_TRANSITION } from "@/components/settings/members/row-motion"
 import type { Template } from "@/lib/templates/types"
 
-import { ChipText, fieldCountLabel, summarize } from "./parts"
+import {
+  ChipText,
+  NoCalendarDot,
+  ROW_CHIP,
+  fieldCountLabel,
+  summarize,
+} from "./parts"
 
 const ROW_LAYOUT =
   "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left sm:px-5 md:gap-3.5"
@@ -43,6 +49,11 @@ export const TemplateRow = memo(function TemplateRow({
     [template.title, template.description]
   )
 
+  // A title that only repeats the name says nothing more.
+  const plain =
+    summary.fields.length === 0 &&
+    (summary.statics[0] ?? "").trim() === template.name.trim()
+
   return (
     <m.li
       layout={reduce || instant ? false : "position"}
@@ -61,19 +72,20 @@ export const TemplateRow = memo(function TemplateRow({
         aria-haspopup="dialog"
         className={`${ROW_LAYOUT} cursor-pointer transition-colors duration-150 outline-none [-webkit-tap-highlight-color:transparent] hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted/70`}
       >
-        {color ? (
-          <CalendarDot color={color} />
-        ) : (
-          <span
-            aria-hidden
-            className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30"
-          />
-        )}
+        {color ? <CalendarDot color={color} /> : <NoCalendarDot />}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium">{template.name}</span>
-          <span className="truncate text-[13px] leading-5 text-muted-foreground">
-            <ChipText statics={summary.statics} fields={summary.fields} />
+          <span className="truncate text-sm leading-5 font-medium">
+            {template.name}
           </span>
+          {plain ? null : (
+            <span className="h-5 truncate text-[13px] leading-5 text-muted-foreground">
+              <ChipText
+                statics={summary.statics}
+                fields={summary.fields}
+                chipClassName={ROW_CHIP}
+              />
+            </span>
+          )}
         </span>
         <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums max-sm:hidden">
           {fieldCountLabel(summary.count)}
