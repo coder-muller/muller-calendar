@@ -199,7 +199,8 @@ function loadPages(root: string, files: Map<string, StaticFile>) {
     routes.push({
       segments: path.split("/").filter(Boolean),
       file: target,
-      index: index !== false,
+      // Fail closed: an entry without the flag is never indexed.
+      index: index === true,
     })
   }
   const notFound = join(root, PAGES_DIR, NOT_FOUND_PAGE)
@@ -385,7 +386,11 @@ export function createServer(
           target,
           files,
           isAsset ? IMMUTABLE : NO_CACHE,
-          variants.get(target)
+          variants.get(target),
+          undefined,
+          // The SPA shells (/index.html, /calendar.html) are reachable under
+          // their file names too; only their routes may be indexed.
+          pages && extname(target) === ".html" ? { headers: NOINDEX } : {}
         )
       }
 

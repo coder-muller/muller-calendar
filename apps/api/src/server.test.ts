@@ -663,6 +663,12 @@ describe("server with baked pages", () => {
     }
   )
 
+  test("the SPA shell fetched by its file name would be indexed as a duplicate page", async () => {
+    const res = await baked.request("/index.html")
+    expect(res.status).toBe(200)
+    expect(res.headers.get("x-robots-tag")).toBe("noindex")
+  })
+
   test("a build without the manifest keeps answering 200 + index.html for any path", async () => {
     const dist = join(root, "old")
     await mkdir(dist, { recursive: true })
