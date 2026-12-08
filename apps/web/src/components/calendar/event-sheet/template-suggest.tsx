@@ -350,7 +350,7 @@ export function AppliedTemplate({
       <span aria-hidden>·</span>
       <button
         type="button"
-        className="shrink-0 cursor-pointer rounded-sm underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [@media(hover:hover)]:hover:text-foreground [@media(hover:hover)]:hover:underline"
+        className="relative shrink-0 cursor-pointer rounded-sm underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:before:absolute pointer-coarse:before:-inset-x-3 pointer-coarse:before:-inset-y-4 pointer-coarse:before:content-[''] [@media(hover:hover)]:hover:text-foreground [@media(hover:hover)]:hover:underline"
         onClick={onUndo}
       >
         Desfazer
