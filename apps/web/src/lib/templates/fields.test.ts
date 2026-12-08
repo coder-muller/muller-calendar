@@ -316,6 +316,16 @@ describe("finalize", () => {
     expect(finalize(state).description).toBe("Pauta: Revisão")
   })
 
+  test("an empty list's label goes even when ordinary text follows it", () => {
+    const state = fill(
+      tpl("", "Participantes:\n• {Membro}\nPauta: {Pauta}"),
+      "description",
+      1,
+      "Revisão"
+    ).state
+    expect(finalize(state).description).toBe("Pauta: Revisão")
+  })
+
   test("a filled list keeps its label and drops only its empty items", () => {
     const state = edit(
       fill(tpl("", description), "description", 0, "Ana").state,

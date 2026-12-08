@@ -699,9 +699,6 @@ function planDescription(state: EditorState): DescriptionPlan {
         spots.length > 0 &&
         spots.every((piece) => !status[piece.index]?.filled),
       list: spots.some((piece) => Boolean(parsed.lists?.[piece.index])),
-      blank: pieces.every(
-        (piece) => piece.kind === "text" && piece.text.trim() === ""
-      ),
       label: spots.length === 0 && plain.join("").trimEnd().endsWith(":"),
     }
   })
@@ -712,11 +709,7 @@ function planDescription(state: EditorState): DescriptionPlan {
     let end = index + 1
     while (info[end]?.list) end++
     if (end === index + 1) return false
-    if (!info.slice(index + 1, end).every((item) => item.dropped)) return false
-    let next = end
-    while (info[next]?.dropped) next++
-    const following = info[next]
-    return !following || following.blank || following.label
+    return info.slice(index + 1, end).every((item) => item.dropped)
   })
 
   const dim = new Set<number>()
