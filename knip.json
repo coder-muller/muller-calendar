@@ -17,5 +17,5 @@
       "includeEntryExports": true
     }
   },
-  "ignoreBinaries": ["openssl"]
+  "ignoreBinaries": ["openssl", "hk"]
 }
