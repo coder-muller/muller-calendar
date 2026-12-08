@@ -4,14 +4,9 @@
     ".": {},
     "apps/*": {
       "drizzle": false,
-      "entry": [
-        "drizzle.config.ts",
-        "scripts/perf/**/*.ts",
-        "src/prototypes/*/main.tsx"
-      ],
+      "entry": ["drizzle.config.ts", "scripts/perf/**/*.ts"],
       "ignoreIssues": {
-        "src/db/schema/auth.ts": ["exports"],
-        "src/prototypes/**": ["exports", "types"]
+        "src/db/schema/auth.ts": ["exports"]
       }
     },
     "packages/*": {
