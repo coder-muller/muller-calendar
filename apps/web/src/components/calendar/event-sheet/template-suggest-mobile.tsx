@@ -15,7 +15,7 @@ import {
   DrawerTitle,
 } from "@workspace/ui/components/drawer"
 
-import { CalendarDot } from "@/components/calendar/calendar-dot"
+import { TemplateDot } from "@/components/calendar/event-sheet/template-dot"
 import { matchCommand } from "@/components/search/command-match"
 import { matchTemplates } from "@/lib/templates/suggest"
 import type { Calendar } from "@/lib/calendar/types"
@@ -83,7 +83,7 @@ export function MobileTemplates({
                   }}
                   className="min-h-11 gap-2"
                 >
-                  {calendar ? <CalendarDot color={calendar.color} /> : null}
+                  <TemplateDot calendar={calendar} />
                   <span className="min-w-0 flex-1 truncate">
                     {template.name}
                   </span>

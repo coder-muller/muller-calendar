@@ -88,6 +88,7 @@ import { eventsLookupQueryOptions, useCalendars } from "@/lib/calendar/queries"
 import type { Calendar, CalendarEvent } from "@/lib/calendar/types"
 import { SpaceLogo } from "@/components/spaces/space-logo"
 import { useMySpaces } from "@/lib/spaces/queries"
+import { TemplateDot } from "@/components/calendar/event-sheet/template-dot"
 import { useTemplates } from "@/lib/templates/queries"
 import { sortTemplates } from "@/lib/templates/suggest"
 import { useActiveSpaceId } from "@/lib/spaces/use-active-space-id"
@@ -125,6 +126,8 @@ type Option = {
   space?: { name: string; logo: string | null }
   /** A template's calendar: its dot before the name, its name after. */
   calendar?: Calendar | undefined
+  /** Set for a template row: its dot is always shown, hollow when it has no calendar. */
+  template?: true
   action: CommandAction
 }
 
@@ -379,8 +382,8 @@ function CommandRow({
     const OptionIcon = row.icon
     lead = row.space ? (
       <SpaceLogo name={row.space.name} logo={row.space.logo} size="xs" />
-    ) : row.calendar ? (
-      <CalendarDot color={row.calendar.color} className="size-1.5" />
+    ) : row.template ? (
+      <TemplateDot calendar={row.calendar} className="size-1.5" />
     ) : OptionIcon ? (
       <OptionIcon
         aria-hidden
@@ -686,6 +689,7 @@ export function SearchPalette({
         ranges: match.ranges,
         checked: false,
         calendar,
+        template: true,
         action: { type: "template", templateId: template.id },
       }))
     }
