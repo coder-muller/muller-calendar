@@ -179,8 +179,9 @@ function isForeignModalOpen() {
 
 /**
  * The global event search: owns whether the palette is open, its keys
- * (⌘K / Ctrl+K toggles; Shift+⌘+, goes to the space settings; "/" opens outside a text field and with nothing else
- * open), and what happens to a result that is opened.
+ * (⌘K / Ctrl+K toggles; ⌘⇧, goes to the space settings; "/" opens outside a
+ * text field and with nothing else open), and what happens to a result that
+ * is opened.
  */
 export function SearchProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -390,7 +391,6 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           })
           switch (action.intent) {
             case "new-event":
-            case "new-event-from-template":
             case "new-calendar":
             case "export":
             case "toggle-sidebar":

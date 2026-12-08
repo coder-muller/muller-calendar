@@ -31,7 +31,10 @@ export type CommandAction =
   /** Goes to a settings page, optionally to one of its sections (`hash`). */
   | { type: "navigate"; to: SettingsPath; hash?: string }
   /** Goes to where `intent` lives (the calendar or a settings page), then asks for it. */
-  | { type: "intent"; intent: CommandIntent }
+  | {
+      type: "intent"
+      intent: Exclude<CommandIntent, "new-event-from-template">
+    }
   | { type: "view"; view: Extract<CalendarView, "day" | "week" | "month"> }
   | { type: "today" }
   | { type: "page"; page: CommandPage }
