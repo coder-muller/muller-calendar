@@ -8,12 +8,10 @@
         "drizzle.config.ts",
         "scripts/perf/**/*.ts",
         "scripts/brand/*.ts",
-        "src/**/*.integration.ts",
-        "src/prototypes/*/main.tsx"
+        "src/**/*.integration.ts"
       ],
       "ignoreIssues": {
-        "src/db/schema/auth.ts": ["exports"],
-        "src/prototypes/**": ["exports", "types"]
+        "src/db/schema/auth.ts": ["exports"]
       }
     },
     "packages/*": {
