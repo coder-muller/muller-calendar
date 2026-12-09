@@ -58,10 +58,9 @@ export default function CalendarHome() {
     return day
   }, [todayKey])
   const [selected, setSelected] = useState(today)
-  const [mode, setMode] = usePreference<Mode>("day-mode", "list", [
-    "list",
-    "hours",
-  ])
+  const [mode, setMode] = usePreference<Mode>("day-mode", "list", (stored) =>
+    stored === "list" || stored === "hours" ? stored : undefined
+  )
 
   const range = visibleRange("month", selected)
   const events = useVisibleEvents(range)

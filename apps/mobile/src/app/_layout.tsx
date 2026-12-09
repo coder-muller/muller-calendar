@@ -4,13 +4,17 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router"
 import * as SplashScreen from "expo-splash-screen"
 import { useEffect } from "react"
-import { StyleSheet } from "react-native"
+import { LogBox, StyleSheet } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { KeyboardProvider } from "react-native-keyboard-controller"
 
 import { authClient } from "@/lib/auth"
 import { queryClient, wireQueryLifecycle } from "@/lib/query"
 import { useTheme } from "@/theme/use-theme"
+
+// A benign react-native-screens notice for content inside a formSheet; its
+// dev banner would otherwise sit exactly where the toasts appear.
+LogBox.ignoreLogs(["Failed to find parent screen controller"])
 
 void SplashScreen.preventAutoHideAsync()
 wireQueryLifecycle()

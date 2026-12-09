@@ -2,6 +2,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { Stack } from "expo-router"
 import { useEffect } from "react"
 
+import { ToastProvider } from "@/components/toast"
 import { Onboarding } from "@/features/spaces/onboarding"
 import { useRefreshSpaces } from "@/features/spaces/api"
 import { setBelievedSpaceId, setSpaceChangedHandler } from "@/lib/api"
@@ -58,22 +59,28 @@ function SpaceGate() {
   if (!spaceId) return <Onboarding />
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen
-        name="event/[id]"
-        options={{
-          presentation: "formSheet",
-          sheetAllowedDetents: [0.55, 1],
-          sheetGrabberVisible: true,
-          sheetCornerRadius: 24,
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="event/edit"
-        options={{ presentation: "modal", headerShown: false }}
-      />
-    </Stack>
+    <ToastProvider>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="event/[id]"
+          options={{
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.55, 1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 24,
+            headerShown: false,
+          }}
+        />
+        <Stack.Screen
+          name="event/edit"
+          options={{
+            presentation: "modal",
+            headerShown: true,
+            title: "Novo evento",
+          }}
+        />
+      </Stack>
+    </ToastProvider>
   )
 }
