@@ -83,6 +83,9 @@ export function useVisibleEvents(range: EventsRange) {
     ...eventsQuery(spaceId, range),
     select: parseAll,
     placeholderData: keepPreviousData,
+    // Others' changes show up within a minute while the app is open (the web
+    // has a live stream; here focus, reconnect and this interval cover it).
+    refetchInterval: 60_000,
   })
   const calendars = useCalendars()
   const startMs = range.start.getTime()
