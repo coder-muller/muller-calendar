@@ -9,7 +9,8 @@
     "./calendar/recurrence-copy": "./src/lib/calendar/recurrence-copy.ts",
     "./calendar/links": "./src/lib/calendar/links.ts",
     "./api-messages": "./src/lib/api-messages.ts",
-    "./auth/error-messages": "./src/lib/auth/error-messages.ts"
+    "./auth/error-messages": "./src/lib/auth/error-messages.ts",
+    "./auth/credential-schemas": "./src/lib/auth/credential-schemas.ts"
   },
   "private": true,
   "scripts": {
