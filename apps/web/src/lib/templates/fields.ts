@@ -74,7 +74,7 @@ function listInfoAt(
   const after = statics[index + 1] ?? ""
   // Spaces typed after the spot (easy to miss) still leave it alone.
   const alone =
-    /^[ \t]*\n/.test(after) || (index === count - 1 && after.trim() === "")
+    /^[ \t]*\n/.test(after) || (index === count - 1 && /^[ \t]*$/.test(after))
   if (!alone) return null
   return {
     indent: match[1] ?? "",
