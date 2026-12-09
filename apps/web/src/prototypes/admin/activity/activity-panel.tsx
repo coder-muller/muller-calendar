@@ -24,6 +24,7 @@ import {
   KindBreakdown,
   LiveIndicator,
   niceTicks,
+  rangeDates,
   tickLabel,
   useWidth,
   type Feed,
@@ -89,7 +90,7 @@ function Headline({ data }: { data: Activity }) {
     <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
       <div className="flex min-w-0 flex-col gap-2">
         <span className="text-[13px] text-muted-foreground">
-          Interações · {RANGES[data.range].name.toLowerCase()}
+          Interações · {rangeDates(data.range)}
         </span>
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span

@@ -242,27 +242,33 @@ export type PickerProps = {
   onChange: (value: RangeKey) => void
 }
 
-function RangeItems({ value, onChange }: PickerProps) {
+/**
+ * The presets as plain rows: the name and the check, nothing else. The
+ * exact dates live under the chart's title, not in the menu.
+ */
+function RangeItems({
+  value,
+  onChange,
+  only,
+}: PickerProps & { only?: readonly RangeKey[] }) {
+  const groups = RANGE_GROUPS.map((group) =>
+    only ? group.filter((key) => only.includes(key)) : group
+  ).filter((group) => group.length > 0)
   return (
     <DropdownMenuRadioGroup
       value={value}
       onValueChange={(next) => onChange(next as RangeKey)}
     >
-      {RANGE_GROUPS.map((group, i) => (
+      {groups.map((group, i) => (
         <DropdownMenuGroup key={group[0]}>
           {i > 0 ? <DropdownMenuSeparator /> : null}
           {group.map((key) => (
             <DropdownMenuRadioItem
               key={key}
               value={key}
-              className="h-9 gap-6 pr-9 max-md:h-11"
+              className="h-8 pr-8 whitespace-nowrap max-md:h-11"
             >
-              <span className="flex-1 whitespace-nowrap">
-                {RANGES[key].name}
-              </span>
-              <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                {rangeDates(key)}
-              </span>
+              {RANGES[key].name}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuGroup>
@@ -289,7 +295,7 @@ export function MenuPicker({ value, onChange }: PickerProps) {
         </span>
         <IconChevronDown aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-72">
+      <DropdownMenuContent align="start" className="w-48">
         <RangeItems value={value} onChange={onChange} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -297,16 +303,18 @@ export function MenuPicker({ value, onChange }: PickerProps) {
 }
 
 const SHORTCUTS: RangeKey[] = ["24h", "7d", "30d"]
+const OTHERS = RANGE_GROUPS.flat().filter((key) => !SHORTCUTS.includes(key))
 
 /**
- * 2 · The three everyday ranges one click away; the rest behind "Mais".
- * A range picked from the menu joins the control as one more segment (the
- * control's own transient segment), so the choice is always on screen.
+ * 2 · The three everyday ranges one click away, and "Mais" as the last
+ * segment of the same control. Its menu holds only what is not already on
+ * screen; a range picked there joins the control as one more segment (the
+ * control's transient segment), so the choice is always visible.
  */
 export function ShortcutsPicker({ value, onChange }: PickerProps) {
   const extra = SHORTCUTS.includes(value) ? null : value
   return (
-    <div className="flex min-w-0 items-center gap-1.5 max-sm:w-full">
+    <div className="flex h-9 min-w-0 items-stretch rounded-lg border bg-muted/60 p-0.5 max-sm:h-11 max-sm:w-full">
       <SegmentedControl
         aria-label="Período"
         value={value}
@@ -328,23 +336,24 @@ export function ShortcutsPicker({ value, onChange }: PickerProps) {
               ]
             : []),
         ]}
-        className="h-9 max-sm:h-11 max-sm:flex-1"
+        className="border-0 bg-transparent p-0 max-sm:flex-1"
         itemClassName="px-3 text-[13px]"
       />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button
-              variant="ghost"
-              className="h-9 gap-1 px-2.5 text-muted-foreground max-sm:h-11"
+            <button
+              type="button"
+              aria-label="Mais períodos"
+              className="flex items-center gap-1 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground transition-[color,background-color] duration-150 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[popup-open]:bg-card data-[popup-open]:text-foreground data-[popup-open]:shadow-xs"
             />
           }
         >
           Mais
-          <IconChevronDown aria-hidden />
+          <IconChevronDown aria-hidden className="size-3.5" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto min-w-72">
-          <RangeItems value={value} onChange={onChange} />
+        <DropdownMenuContent align="end" className="w-44">
+          <RangeItems value={value} onChange={onChange} only={OTHERS} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
