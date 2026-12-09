@@ -13,7 +13,7 @@ import { siteName } from "@/lib/site"
 export function AdminHeader() {
   return (
     <header className="sticky top-0 z-40 border-b bg-card pt-[env(safe-area-inset-top)]">
-      <div className="container mx-auto flex h-14 items-center gap-1 px-3 sm:px-5">
+      <div className="flex h-14 items-center gap-1 px-3 sm:px-5">
         <Link
           to="/calendar"
           aria-label={`${siteName}, voltar ao calendário`}
