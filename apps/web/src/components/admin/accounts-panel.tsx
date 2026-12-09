@@ -143,17 +143,17 @@ export function AccountsPanel() {
             className="max-md:text-base"
             onChange={(event) => setQuery(event.target.value)}
           />
-          {count ? (
-            <InputGroupAddon align="inline-end">
-              <span
-                aria-live="polite"
-                title={count.title}
-                className="font-mono text-xs text-muted-foreground tabular-nums"
-              >
-                {count.label}
-              </span>
-            </InputGroupAddon>
-          ) : null}
+          {/* Mounted from the start: a live region inserted along with its
+              text is not announced by every screen reader. */}
+          <InputGroupAddon align="inline-end">
+            <span
+              aria-live="polite"
+              title={count?.title}
+              className="font-mono text-xs text-muted-foreground tabular-nums"
+            >
+              {count?.label}
+            </span>
+          </InputGroupAddon>
         </InputGroup>
 
         {usersQuery.isError && !usersQuery.data ? (
@@ -189,7 +189,7 @@ export function AccountsPanel() {
           </output>
         ) : (
           <ul
-            aria-label="Contas"
+            aria-label="Lista de contas"
             aria-busy={stale || undefined}
             className={cn(
               "relative divide-y overflow-hidden rounded-xl border bg-card text-card-foreground transition-opacity duration-150",

@@ -59,7 +59,13 @@ export function AdminPage() {
             <TabsTab value="accounts">Contas</TabsTab>
             <TabsTab value="activity">Atividade</TabsTab>
           </TabsList>
-          <TabsPanel value="accounts" className="animate-quiet-fade">
+          {/* Kept mounted so a search and "Mostrar mais" survive a look at
+              Atividade; the accounts query never polls. */}
+          <TabsPanel
+            value="accounts"
+            keepMounted
+            className="animate-quiet-fade"
+          >
             <AccountsPanel />
           </TabsPanel>
           <TabsPanel value="activity" className="animate-quiet-fade">
