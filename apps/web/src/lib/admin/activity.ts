@@ -38,6 +38,14 @@ export function useAdminActivity(range: ActivityRange) {
     queryFn: ({ signal }) => fetchActivity(range, tz, signal),
     placeholderData: keepPreviousData,
     staleTime: 0,
+    // The stream's reopen on a shown tab refetches already.
+    refetchOnWindowFocus: false,
+    // A safety net while the period is still open: a few audited changes
+    // (ownership, membership) do not publish to the stream.
+    refetchInterval: (query) => {
+      const report = query.state.data
+      return report && report.end > Date.now() ? 60_000 : false
+    },
   })
 }
 
@@ -133,8 +141,13 @@ export function useAdminActivityStream(enabled: boolean): {
           lastEventAt = Date.now()
         })
       }
-      stream.addEventListener("ready", () => {
+      // The backoff is forgiven only once the stream has proved it stays up
+      // (its first heartbeat), not on `ready`: a proxy that drops it right
+      // after would otherwise reconnect at the shortest delay forever.
+      stream.addEventListener("ping", () => {
         failures = 0
+      })
+      stream.addEventListener("ready", () => {
         setState("live")
         if (needsResync) {
           needsResync = false

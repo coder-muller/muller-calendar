@@ -51,7 +51,11 @@ describe("monotone", () => {
         .split(",")
         .map(Number)
         .filter((_, i) => i % 2 === 1)
-      for (const y of ys) expect(y).toBeLessThanOrEqual(100.05)
+      // Nor rises above the spike itself (y = 20).
+      for (const y of ys) {
+        expect(y).toBeLessThanOrEqual(100.05)
+        expect(y).toBeGreaterThanOrEqual(19.95)
+      }
     }
   })
 

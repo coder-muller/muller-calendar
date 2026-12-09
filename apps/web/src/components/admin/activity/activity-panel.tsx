@@ -93,10 +93,11 @@ export function ActivityPanel({
           </Button>
         </div>
       ) : (
-        <div aria-busy aria-label="Carregando" className="flex flex-col gap-6">
-          <div className="h-[420px] animate-pulse rounded-xl bg-muted/60" />
-          <div className="h-64 animate-pulse rounded-xl bg-muted/60" />
-        </div>
+        <output aria-busy className="flex flex-col gap-6">
+          <span className="sr-only">Carregando atividade</span>
+          <span className="block h-[420px] animate-pulse rounded-xl bg-muted/60" />
+          <span className="block h-64 animate-pulse rounded-xl bg-muted/60" />
+        </output>
       )}
     </div>
   )

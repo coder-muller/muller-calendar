@@ -20,7 +20,7 @@ import {
 
 const HEIGHT = 240
 /** Room on the left for the value ticks, so they never cross the line. */
-const GUTTER = 44
+const GUTTER = 52
 const X_AXIS = 28
 /** The closest two date labels may sit. */
 const MIN_TICK_GAP = 76
@@ -70,7 +70,10 @@ function layout(report: ActivityReport, width: number): Geometry | null {
 
   const plotW = Math.max(0, width - GUTTER)
   const { top, ticks } = niceTicks(
-    Math.max(...buckets.map((bucket) => bucket.count ?? 0), ...report.previous)
+    Math.max(
+      ...buckets.map((bucket) => bucket.count ?? 0),
+      ...report.previous.slice(0, count)
+    )
   )
   const x = (i: number) =>
     GUTTER + (count === 1 ? plotW / 2 : (i / (count - 1)) * plotW)
@@ -262,7 +265,7 @@ export function ActivityChart({
           <span
             key={tick}
             aria-hidden
-            className="pointer-events-none absolute left-0 -translate-y-1/2 text-right font-mono text-[10px] text-muted-foreground tabular-nums"
+            className="pointer-events-none absolute left-0 -translate-y-1/2 text-right font-mono text-[10px] whitespace-nowrap text-muted-foreground tabular-nums"
             style={{ top: y(tick), width: GUTTER - 10 }}
           >
             {formatCompact(tick)}
