@@ -10,6 +10,7 @@
     "./spaces-shared": "./src/spaces/shared.ts",
     "./audit-shared": "./src/audit/shared.ts",
     "./admin-shared": "./src/admin/shared.ts",
+    "./admin-activity": "./src/admin/activity-range.ts",
     "./calendar-shared": "./src/calendar/shared.ts",
     "./templates-shared": "./src/calendar/templates-shared.ts",
     "./calendar-recurrence": "./src/calendar/recurrence.ts",

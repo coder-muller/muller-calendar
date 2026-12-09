@@ -8,6 +8,8 @@ import {
   isUserAtCapacity,
   resyncAll,
   subscribe,
+  subscribeAdmin,
+  type AdminEvent,
   type RoomEvent,
 } from "./rooms"
 
@@ -166,5 +168,47 @@ describe("backoffDelay", () => {
     expect(backoffDelay(3, 1)).toBe(8000)
     expect(backoffDelay(20, 1)).toBe(30_000)
     expect(backoffDelay(20, 0)).toBe(15_000)
+  })
+})
+
+describe("admin activity streams", () => {
+  test("hear that any space changed, but nothing about which or who", () => {
+    const events: AdminEvent[] = []
+    const release = subscribeAdmin("admin", (event) => events.push(event))
+    if (!release) throw new Error("full")
+    releases.push(release)
+
+    dispatch({
+      kind: "change",
+      spaceId: "space-without-streams",
+      topics: ["events"],
+      actorId: "u1",
+      origin: "tab-origin-1",
+      userId: "u1",
+    })
+    dispatch({ kind: "revoke", spaceId: "space-a", userId: "u1" })
+    dispatch({ kind: "ping" })
+
+    expect(events).toEqual([{ type: "activity" }])
+  })
+
+  test("are told to refetch when the listener reconnects", () => {
+    const events: AdminEvent[] = []
+    const release = subscribeAdmin("admin", (event) => events.push(event))
+    if (!release) throw new Error("full")
+    releases.push(release)
+
+    resyncAll()
+    expect(events).toEqual([{ type: "resync" }])
+  })
+
+  test("count against the per-person limit like any stream", () => {
+    for (let i = 0; i < MAX_STREAMS_PER_USER; i++) {
+      const release = subscribeAdmin("admin", () => {})
+      if (!release) throw new Error("full too early")
+      releases.push(release)
+    }
+    expect(subscribeAdmin("admin", () => {})).toBeNull()
+    expect(subscribe("space-a", "admin", () => {})).toBeNull()
   })
 })
