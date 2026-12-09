@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics"
 import { router } from "expo-router"
-import { memo, useMemo } from "react"
+import { memo, useMemo, useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 import Animated, {
   type useAnimatedScrollHandler,
@@ -16,12 +16,15 @@ import { isLaneItem, layoutDay } from "web/calendar/layout"
 
 import { Txt } from "@/components/txt"
 import { useNow } from "@/lib/use-now"
+
+import { DraggableBlock } from "./draggable-block"
+import { HOUR_HEIGHT } from "./grid"
+import { useMoveEvent } from "./move-event"
 import { fonts, radius } from "@/theme/tokens"
 import { useTheme } from "@/theme/use-theme"
 
 import type { EventColor, VisibleEvent } from "./api"
 
-const HOUR_HEIGHT = 56
 const GUTTER = 52
 const MIN_BLOCK_MINUTES = 30
 
@@ -50,6 +53,8 @@ export const DayHours = memo(function DayHours({
 }) {
   const { colors } = useTheme()
   const clock = useNow()
+  const move = useMoveEvent()
+  const [dragging, setDragging] = useState(false)
   const isToday = isSameDay(day, clock)
   const now = minutesOfDay(clock)
   const lanes = events.filter(isLaneItem)
@@ -110,6 +115,8 @@ export const DayHours = memo(function DayHours({
         </View>
       ) : null}
       <Animated.ScrollView
+        // A held event owns the finger: the grid must not scroll under it.
+        scrollEnabled={!dragging}
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentOffset={{ x: 0, y: initialY }}
@@ -120,11 +127,9 @@ export const DayHours = memo(function DayHours({
           style={{ height: HOUR_HEIGHT * 24 + 16 }}
           onLongPress={(e) => createAt(e.nativeEvent.locationY)}
           delayLongPress={450}
-          accessibilityHint={
-            canCreate
-              ? "Toque e segure num horário para criar um evento"
-              : undefined
-          }
+          // Not one big element: VoiceOver must reach every event in it.
+          // (Creating at a time is a sighted shortcut; "+" does it for all.)
+          accessible={false}
         >
           {Array.from({ length: 24 }, (_, hour) => (
             <View
@@ -146,51 +151,19 @@ export const DayHours = memo(function DayHours({
               />
             </View>
           ))}
-          {placements.map((p) => {
-            const color = colorOf(p.item)
-            const left = GUTTER + (columnWidth * p.column) / p.columns
-            const blockWidth = (columnWidth * p.span) / p.columns - 2
-            const height = (p.height / 60) * HOUR_HEIGHT - 2
-            const roomy = height > 40
-            return (
-              <Pressable
-                key={p.item.id}
-                onPress={() =>
-                  router.push({
-                    pathname: "/event/[id]",
-                    params: { id: p.item.id },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.block,
-                  {
-                    top: (p.top / 60) * HOUR_HEIGHT + 1,
-                    left,
-                    width: blockWidth,
-                    height,
-                    backgroundColor: color.soft,
-                    borderLeftColor: color.solid,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`${p.item.title}, ${formatTime(p.item.start)} a ${formatTime(p.item.end)}`}
-              >
-                <Txt
-                  variant="footnote"
-                  numberOfLines={roomy ? 2 : 1}
-                  style={{ fontFamily: fonts.sansSemibold }}
-                >
-                  {p.item.title || "(sem título)"}
-                </Txt>
-                {roomy ? (
-                  <Txt variant="caption" tone="muted" tabular numberOfLines={1}>
-                    {formatTime(p.item.start)} – {formatTime(p.item.end)}
-                  </Txt>
-                ) : null}
-              </Pressable>
-            )
-          })}
+          {placements.map((p) => (
+            <DraggableBlock
+              key={p.item.id}
+              event={p.item}
+              color={colorOf(p.item)}
+              top={(p.top / 60) * HOUR_HEIGHT + 1}
+              left={GUTTER + (columnWidth * p.column) / p.columns}
+              width={(columnWidth * p.span) / p.columns - 2}
+              height={(p.height / 60) * HOUR_HEIGHT - 2}
+              onDragging={setDragging}
+              onMove={move}
+            />
+          ))}
           {isToday ? (
             <View
               style={[styles.now, { top: (now / 60) * HOUR_HEIGHT }]}
