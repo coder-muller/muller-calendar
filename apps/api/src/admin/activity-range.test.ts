@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   activityWindow,
-  isTimeZone,
+  canonicalTimeZone,
   kindOfDomain,
   zonedTime,
 } from "./activity-range"
@@ -113,12 +113,26 @@ describe("activity windows", () => {
 
 describe("time zones", () => {
   test("accepts IANA names and rejects anything else", () => {
-    expect(isTimeZone("America/Sao_Paulo")).toBe(true)
-    expect(isTimeZone("UTC")).toBe(true)
-    expect(isTimeZone("Mars/Olympus")).toBe(false)
-    expect(isTimeZone("'; drop table users; --")).toBe(false)
-    expect(isTimeZone("x".repeat(80))).toBe(false)
-    expect(isTimeZone(42)).toBe(false)
+    expect(canonicalTimeZone("America/Sao_Paulo")).toBe("America/Sao_Paulo")
+    expect(canonicalTimeZone("UTC")).toBe("UTC")
+    expect(canonicalTimeZone("Mars/Olympus")).toBeNull()
+    expect(canonicalTimeZone("'; drop table users; --")).toBeNull()
+    expect(canonicalTimeZone("x".repeat(80))).toBeNull()
+    expect(canonicalTimeZone(42)).toBeNull()
+  })
+
+  // Spelling variants would each get their own report cache entry.
+  test("folds spelling variants into one canonical name", () => {
+    expect(canonicalTimeZone("america/sao_paulo")).toBe("America/Sao_Paulo")
+  })
+
+  test("a skipped hour lands just after the gap, a repeated one on its first pass", () => {
+    // 8 Mar 2026, New York: 02:00 never happens; 03:00 EDT is 07:00Z.
+    expect(iso(zonedTime(NY, 2026, 2, 8, 2))).toBe("2026-03-08T07:00:00.000Z")
+    // 1 Nov 2026, New York: 01:00 happens twice; the first is 05:00Z (EDT).
+    expect(iso(zonedTime(NY, 2026, 10, 1, 1))).toBe("2026-11-01T05:00:00.000Z")
+    // The day after a change uses the new offset.
+    expect(iso(zonedTime(NY, 2026, 2, 9, 5))).toBe("2026-03-09T09:00:00.000Z")
   })
 
   test("a wall time maps to the right instant", () => {

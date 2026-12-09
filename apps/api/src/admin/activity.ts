@@ -67,11 +67,12 @@ async function query(
   const start = window.starts[0]
   const previousStart = window.previousStarts[0]
   // The same point of the period before: as far into it as now is into this
-  // one, and never past its end (February is shorter than March).
-  const previousCutoff = Math.min(
-    start,
-    previousStart + Math.max(0, Math.min(now, window.end) - start)
-  )
+  // one, never past its end (February is shorter than March), and all of it
+  // once this period is over (Mês passado against the whole month before).
+  const previousCutoff =
+    now >= window.end
+      ? start
+      : Math.min(start, previousStart + Math.max(0, now - start))
   // Contiguous: the period before ends where this one starts.
   const bounds = [...window.previousStarts, ...window.starts, window.end]
 

@@ -88,16 +88,23 @@ function formatterFor(timeZone: string) {
   return formatter
 }
 
-/** An IANA zone this runtime knows ("America/Sao_Paulo", "UTC"). */
-export function isTimeZone(value: unknown): value is string {
+/**
+ * The canonical name of an IANA zone this runtime knows
+ * ("america/sao_paulo" → "America/Sao_Paulo"), or null. Callers key caches by
+ * the canonical name, so spelling variants cannot multiply them.
+ */
+export function canonicalTimeZone(value: unknown): string | null {
   if (typeof value !== "string" || !TIME_ZONE_PATTERN.test(value)) {
-    return false
+    return null
   }
   try {
-    formatterFor(value)
-    return true
+    const canonical = new Intl.DateTimeFormat("en-US", {
+      timeZone: value,
+    }).resolvedOptions().timeZone
+    formatterFor(canonical)
+    return canonical
   } catch {
-    return false
+    return null
   }
 }
 
@@ -124,10 +131,20 @@ function offsetAt(ms: number, timeZone: string) {
   return Date.UTC(p.y, p.m, p.d, p.h, p.min, p.s) - Math.floor(ms / 1000) * 1000
 }
 
+const DAY = 24 * HOUR
+
+/** Whether the zone's wall clock at `instant` reads exactly `wall` (UTC fields). */
+function readsAs(instant: number, wall: number, timeZone: string) {
+  const p = partsIn(instant, timeZone)
+  return Date.UTC(p.y, p.m, p.d, p.h, p.min) === wall
+}
+
 /**
  * The instant the zone's wall clock reads that date and hour. Out-of-range
  * fields roll over like `Date.UTC` (day 0 is the last day of the month
- * before). A wall time skipped by daylight saving lands just after the gap.
+ * before). A wall time that happens twice (clocks going back) is its first
+ * occurrence; one skipped by daylight saving lands just after the gap, so a
+ * day whose midnight is skipped starts at 01:00 of that same day.
  */
 export function zonedTime(
   timeZone: string,
@@ -137,10 +154,12 @@ export function zonedTime(
   h = 0
 ) {
   const wall = Date.UTC(y, m, d, h)
-  let instant = wall - offsetAt(wall, timeZone)
-  const corrected = wall - offsetAt(instant, timeZone)
-  if (corrected !== instant) instant = corrected
-  return instant
+  // A day either side of the wall time is clear of any transition at it.
+  const withBefore = wall - offsetAt(wall - DAY, timeZone)
+  if (readsAs(withBefore, wall, timeZone)) return withBefore
+  const withAfter = wall - offsetAt(wall + DAY, timeZone)
+  if (readsAs(withAfter, wall, timeZone)) return withAfter
+  return withBefore
 }
 
 function steps(from: number, size: number, count: number) {

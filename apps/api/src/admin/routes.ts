@@ -28,7 +28,7 @@ import { escapeLike } from "../calendar/search"
 import { accessSnapshot } from "../spaces/member-audit"
 import { presetOf } from "../spaces/shared"
 import { loadActivity } from "./activity"
-import { ACTIVITY_RANGES, isTimeZone } from "./activity-range"
+import { ACTIVITY_RANGES, canonicalTimeZone } from "./activity-range"
 import {
   ADMIN_PAGE_SIZE,
   ADMIN_ROLE,
@@ -65,7 +65,17 @@ const userParam = z.string().min(1).max(100)
 
 const activityQuery = z.object({
   range: z.enum(ACTIVITY_RANGES),
-  tz: z.string().max(64).refine(isTimeZone, "Unknown time zone"),
+  tz: z
+    .string()
+    .max(64)
+    .transform((value, ctx) => {
+      const canonical = canonicalTimeZone(value)
+      if (!canonical) {
+        ctx.addIssue({ code: "custom", message: "Unknown time zone" })
+        return z.NEVER
+      }
+      return canonical
+    }),
 })
 
 /**
