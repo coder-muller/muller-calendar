@@ -37,4 +37,4 @@ appId: sh.muller.calendar
 - extendedWaitUntil:
     visible: "Calendário"
     timeout: 15000
-- takeScreenshot: ${OUT}/home
+- takeScreenshot: home

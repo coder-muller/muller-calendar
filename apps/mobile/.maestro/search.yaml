@@ -1,0 +1,33 @@
+# Creates an event, finds it from the search tab, opens it, then deletes it.
+appId: sh.muller.calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 20000
+- tapOn: "Novo evento"
+- tapOn: "Título"
+- inputText: "Audiência Busca E2E"
+- tapOn: "Adicionar"
+- extendedWaitUntil:
+    visible: "Evento criado"
+    timeout: 10000
+- tapOn: "Buscar"
+- extendedWaitUntil:
+    visible: "Busque por título, descrição, link ou calendário."
+    timeout: 5000
+- tapOn: "Eventos, pessoas, links…"
+- inputText: "busca e2e"
+- extendedWaitUntil:
+    visible: "Audiência Busca E2E.*"
+    timeout: 10000
+- takeScreenshot: search-results
+- tapOn: "Audiência Busca E2E.*"
+- extendedWaitUntil:
+    visible: "Excluir evento"
+    timeout: 5000
+- tapOn: "Excluir evento"
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000

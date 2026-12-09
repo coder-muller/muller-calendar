@@ -1,0 +1,41 @@
+# Creates an event for today, opens it, deletes it and undoes the delete.
+appId: sh.muller.calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 20000
+- tapOn: "Novo evento"
+- extendedWaitUntil:
+    visible: "Título"
+    timeout: 5000
+- tapOn: "Título"
+- inputText: "Reunião E2E"
+- tapOn: "Adicionar"
+- extendedWaitUntil:
+    visible: "Evento criado"
+    timeout: 10000
+- takeScreenshot: event-created
+- tapOn: "Reunião E2E.*"
+- extendedWaitUntil:
+    visible: "Excluir evento"
+    timeout: 5000
+- takeScreenshot: event-detail
+- tapOn: "Excluir evento"
+# The system confirmation; while it is up it is the only thing on screen.
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000
+- tapOn: "Desfazer"
+- extendedWaitUntil:
+    visible: "Reunião E2E.*"
+    timeout: 10000
+- takeScreenshot: event-restored
+# Leaves the calendar as it was: delete for good.
+- tapOn: "Reunião E2E.*"
+- tapOn: "Excluir evento"
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000
