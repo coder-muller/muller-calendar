@@ -71,6 +71,12 @@ export const queryKeys = {
   /** The accounts matching one search (an infinite list of pages). */
   adminUserSearch: (q: string) => ["admin", "users", q] as const,
 
+  /** Prefix of every cached activity report of the platform (/admin). */
+  adminActivity: ["admin", "activity"] as const,
+  /** One period's report, in the admin's time zone. */
+  adminActivityReport: (range: string, tz: string) =>
+    ["admin", "activity", range, tz] as const,
+
   /** The spaces I belong to (better-auth `organization.list`). */
   mySpaces: ["spaces", "mine"] as const,
   /** Invitations sent to my e-mail (`GET /api/account/invitations`). */

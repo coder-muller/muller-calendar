@@ -104,6 +104,21 @@
     }
   }
 
+  /* One ring sent out by a live mark when its data changed: it grows and
+     fades once, never loops. Gone under reduced motion. */
+  --animate-live-ring: live-ring 700ms var(--ease-out-strong) forwards;
+
+  @keyframes live-ring {
+    from {
+      opacity: calc(0.6 * var(--motion-scale, 1));
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(3.2);
+    }
+  }
+
   /* A time bar that runs out once, at constant speed. Callers pause it with
      animation-play-state, so it resumes where it stopped. */
   --animate-drain: drain 12s linear forwards;
