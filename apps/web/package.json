@@ -2,6 +2,22 @@
   "name": "web",
   "version": "0.0.1",
   "type": "module",
+  "exports": {
+    "./calendar/dates": "./src/lib/calendar/dates.ts",
+    "./calendar/layout": "./src/lib/calendar/layout.ts",
+    "./calendar/types": "./src/lib/calendar/types.ts",
+    "./calendar/recurrence-copy": "./src/lib/calendar/recurrence-copy.ts",
+    "./calendar/links": "./src/lib/calendar/links.ts",
+    "./api-messages": "./src/lib/api-messages.ts",
+    "./auth/error-messages": "./src/lib/auth/error-messages.ts",
+    "./auth/credential-schemas": "./src/lib/auth/credential-schemas.ts",
+    "./calendar/event-search": "./src/lib/calendar/event-search.ts",
+    "./templates/fields": "./src/lib/templates/fields.ts",
+    "./templates/types": "./src/lib/templates/types.ts",
+    "./spaces/member-access": "./src/lib/spaces/member-access.ts",
+    "./calendar/activity": "./src/lib/calendar/activity.ts",
+    "./calendar/activity-copy": "./src/lib/calendar/activity-copy.ts"
+  },
   "private": true,
   "scripts": {
     "dev": "vite",
