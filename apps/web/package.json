@@ -10,7 +10,11 @@
     "./calendar/links": "./src/lib/calendar/links.ts",
     "./api-messages": "./src/lib/api-messages.ts",
     "./auth/error-messages": "./src/lib/auth/error-messages.ts",
-    "./auth/credential-schemas": "./src/lib/auth/credential-schemas.ts"
+    "./auth/credential-schemas": "./src/lib/auth/credential-schemas.ts",
+    "./calendar/event-search": "./src/lib/calendar/event-search.ts",
+    "./templates/fields": "./src/lib/templates/fields.ts",
+    "./templates/types": "./src/lib/templates/types.ts",
+    "./spaces/member-access": "./src/lib/spaces/member-access.ts"
   },
   "private": true,
   "scripts": {
