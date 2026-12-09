@@ -26,6 +26,7 @@ appId: sh.muller.calendar
 - extendedWaitUntil:
     visible: "Excluir evento"
     timeout: 5000
+- waitForAnimationToEnd
 - tapOn: "Excluir evento"
 - tapOn: "Excluir evento"
 - extendedWaitUntil:
