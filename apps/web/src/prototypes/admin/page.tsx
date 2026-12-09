@@ -21,53 +21,49 @@ import { UserRow } from "@/components/admin/user-row"
 import { LogoMark } from "@/components/logo"
 import { HeaderSlash } from "@/components/shell/app-header"
 import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
 import { rowVariants } from "@/components/settings/members/row-motion"
 import { toast } from "@/lib/toast"
 
-import { makeUsers, type DataSet, type PeriodKey } from "./data"
+import { makeUsers, type DataSet, type RangeKey } from "./data"
+import { ActivityPanel } from "./activity/activity-panel"
 import {
   formatCompact,
   formatNumber,
   useSimulatedFeed,
-  type VariantProps,
+  type PickerProps,
 } from "./activity/shared"
 
 export type Tab = "accounts" | "activity"
-export type CountPlace = "tab" | "field"
 
 export function AdminProto({
   set,
   tab,
   onTab,
-  period,
-  onPeriod,
+  range,
+  onRange,
   live,
   showKinds,
-  countPlace,
-  Activity,
+  Picker,
 }: {
   set: DataSet
   tab: Tab
   onTab: (tab: Tab) => void
-  period: PeriodKey
-  onPeriod: (period: PeriodKey) => void
+  range: RangeKey
+  onRange: (range: RangeKey) => void
   live: "live" | "reconnecting"
   showKinds: boolean
-  countPlace: CountPlace
-  Activity: ComponentType<VariantProps>
+  Picker: ComponentType<PickerProps>
 }) {
-  const { total } = useMemo(() => makeUsers(set), [set])
   // The stream runs while the page is open, whichever tab shows.
-  const feed = useSimulatedFeed(set, period, live === "live")
+  const feed = useSimulatedFeed(set, range, live === "live")
 
   return (
     <LazyMotion features={domAnimation} strict>
       <div className="flex min-h-svh flex-col bg-background">
         <Header />
         <main className="flex min-w-0 flex-1 flex-col px-4 pt-8 pb-[max(6rem,env(safe-area-inset-bottom))] sm:px-6 md:pt-12">
-          <PageContainer className="gap-6">
+          <div className="container mx-auto flex flex-col gap-6">
             <PageHeader
               title="Admin"
               description="Contas e uso do app, de todos os espaços."
@@ -76,11 +72,7 @@ export function AdminProto({
               value={tab}
               onChange={onTab}
               tabs={[
-                {
-                  value: "accounts",
-                  label: "Contas",
-                  count: countPlace === "tab" ? total : undefined,
-                },
+                { value: "accounts", label: "Contas" },
                 { value: "activity", label: "Atividade" },
               ]}
             />
@@ -92,18 +84,19 @@ export function AdminProto({
               className="animate-quiet-fade"
             >
               {tab === "accounts" ? (
-                <Accounts set={set} countPlace={countPlace} />
+                <Accounts set={set} />
               ) : (
-                <Activity
+                <ActivityPanel
                   feed={feed}
-                  period={period}
-                  onPeriod={onPeriod}
+                  range={range}
+                  onRange={onRange}
                   live={live}
                   showKinds={showKinds}
+                  Picker={Picker}
                 />
               )}
             </div>
-          </PageContainer>
+          </div>
         </main>
       </div>
     </LazyMotion>
@@ -113,7 +106,7 @@ export function AdminProto({
 function Header() {
   return (
     <header className="sticky top-0 z-40 border-b bg-card pt-[env(safe-area-inset-top)]">
-      <div className="flex h-14 items-center gap-1 px-3 sm:px-5">
+      <div className="container mx-auto flex h-14 items-center gap-1 px-2 sm:px-4">
         <span className="flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2 font-display text-[15px] font-semibold tracking-tight">
           <LogoMark className="size-5 text-foreground" />
           <span className="max-sm:hidden">Muller Calendar</span>
@@ -231,13 +224,7 @@ function Tabs({
   )
 }
 
-function Accounts({
-  set,
-  countPlace,
-}: {
-  set: DataSet
-  countPlace: CountPlace
-}) {
+function Accounts({ set }: { set: DataSet }) {
   const reduce = useReducedMotion() ?? false
   const variants = useMemo(() => rowVariants(reduce), [reduce])
   const { users, total } = useMemo(() => makeUsers(set), [set])
@@ -253,9 +240,7 @@ function Accounts({
       ? shown.length === 1
         ? "1 resultado"
         : `${formatNumber(shown.length)} resultados`
-      : countPlace === "field"
-        ? `${formatCompact(total)} contas`
-        : null
+      : `${formatCompact(total)} ${total === 1 ? "conta" : "contas"}`
 
   return (
     <section aria-label="Contas" className="flex flex-col gap-3">

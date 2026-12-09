@@ -1,23 +1,31 @@
 /* oxlint-disable -- throwaway prototype: removed once a variant is chosen */
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { IconCalendar, IconChevronDown } from "@tabler/icons-react"
 
+import { Button } from "@workspace/ui/components/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { SegmentedControl } from "@/components/calendar/toolbar/segmented-control"
 
 import {
   makeActivity,
-  PERIOD_KEYS,
-  PERIODS,
+  RANGE_GROUPS,
+  RANGES,
+  rangeWindow,
   type Activity,
+  type Bucket,
   type DataSet,
-  type PeriodKey,
+  type RangeKey,
+  type Unit,
 } from "../data"
 
 /* ---- Numbers and dates ---- */
@@ -30,7 +38,6 @@ const COMPACT = new Intl.NumberFormat("pt-BR", {
 const PERCENT = new Intl.NumberFormat("pt-BR", {
   style: "percent",
   maximumFractionDigits: 0,
-  signDisplay: "exceptZero",
 })
 const WEEKDAY_DAY = new Intl.DateTimeFormat("pt-BR", {
   weekday: "short",
@@ -41,33 +48,91 @@ const DAY_MONTH = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
   month: "short",
 })
+const MONTH = new Intl.DateTimeFormat("pt-BR", { month: "short" })
+const MONTH_LONG = new Intl.DateTimeFormat("pt-BR", { month: "long" })
 
 export const formatNumber = (value: number) => NUMBER.format(value)
 export const formatCompact = (value: number) =>
   value < 10_000 ? NUMBER.format(value) : COMPACT.format(value)
+export const formatShare = (value: number) => PERCENT.format(value)
 
 export function interactionsLabel(count: number) {
   return count === 1 ? "1 interação" : `${formatNumber(count)} interações`
 }
 
-/** "ter., 9 de dez. · 14h–15h" for an hour, the day alone for a day. */
-export function bucketLabel(start: number, period: PeriodKey) {
-  const { bucketMs } = PERIODS[period]
-  const date = new Date(start)
-  const day = WEEKDAY_DAY.format(date)
-  if (bucketMs >= 24 * 60 * 60 * 1000) return day
-  const from = date.getHours()
-  const to = new Date(start + bucketMs).getHours()
-  return `${day} · ${from}h–${to === 0 ? 24 : to}h`
+/** "ter., 9 de dez. · 14h–15h", the day alone, or "3–9 de mar." for a week. */
+export function bucketLabel(bucket: Bucket, unit: Unit) {
+  const start = new Date(bucket.start)
+  if (unit === "week") {
+    const last = new Date(bucket.end - 1)
+    return start.getMonth() === last.getMonth()
+      ? `${start.getDate()}–${DAY_MONTH.format(last)}`
+      : `${DAY_MONTH.format(start)} – ${DAY_MONTH.format(last)}`
+  }
+  const day = WEEKDAY_DAY.format(start)
+  if (unit === "day") return day
+  const to = new Date(bucket.end).getHours()
+  return `${day} · ${start.getHours()}h–${to === 0 ? 24 : to}h`
 }
 
-/** Short tick under the axis. */
-export function tickLabel(start: number, period: PeriodKey) {
-  const date = new Date(start)
-  return period === "24h" ? `${date.getHours()}h` : DAY_MONTH.format(date)
+/** Whether the date axis may put a label on this bucket. */
+export function isTickBoundary(bucket: Bucket, range: RangeKey) {
+  const d = new Date(bucket.start)
+  switch (range) {
+    case "today":
+    case "24h":
+      return d.getHours() % 6 === 0
+    case "7d":
+      return d.getHours() === 0
+    case "30d":
+      return d.getDay() === 1
+    case "90d":
+      return d.getDate() === 1 || d.getDate() === 15
+    case "month":
+    case "last-month":
+      return [1, 8, 15, 22, 29].includes(d.getDate())
+    case "year":
+      // The week that holds the 1st of a month.
+      return (
+        d.getDate() === 1 ||
+        new Date(bucket.end - 1).getMonth() !== d.getMonth()
+      )
+  }
 }
 
-/** Change against the previous span, or null when there is nothing to compare. */
+export function tickLabel(bucket: Bucket, range: RangeKey) {
+  const d = new Date(bucket.start)
+  if (range === "today" || range === "24h") return `${d.getHours()}h`
+  if (range === "year") {
+    const month = d.getDate() === 1 ? d : new Date(bucket.end - 1)
+    return MONTH.format(month).replace(".", "")
+  }
+  return DAY_MONTH.format(d)
+}
+
+/** The dates a range covers right now, for the menu: "2–9 dez.", "dezembro". */
+export function rangeDates(key: RangeKey, now = Date.now()) {
+  const win = rangeWindow(key, now)
+  const first = new Date(win.starts[0]!)
+  const last = new Date(Math.min(win.end, now + 1) - 1)
+  switch (key) {
+    case "today":
+      return DAY_MONTH.format(first)
+    case "24h":
+      return `desde ${first.getHours()}h de ontem`
+    case "month":
+    case "last-month":
+      return MONTH_LONG.format(first)
+    case "year":
+      return String(first.getFullYear())
+    default:
+      return first.getMonth() === last.getMonth()
+        ? `${first.getDate()}–${DAY_MONTH.format(last)}`
+        : `${DAY_MONTH.format(first)} – ${DAY_MONTH.format(last)}`
+  }
+}
+
+/** Change against the period before (up to the same point), or null. */
 export function deltaOf(current: number, previous: number) {
   if (previous === 0) return null
   return (current - previous) / previous
@@ -75,77 +140,88 @@ export function deltaOf(current: number, previous: number) {
 
 export function Delta({
   value,
-  period,
+  range,
   className,
 }: {
   value: number | null
-  period: PeriodKey
+  range: RangeKey
   className?: string
 }) {
   if (value === null) return null
   const flat = Math.abs(value) < 0.005
   return (
     <span
-      className={cn("text-xs text-muted-foreground", className)}
-      title={`Comparado ${PERIODS[period].previous}`}
+      className={cn(
+        "text-xs whitespace-nowrap text-muted-foreground",
+        className
+      )}
+      title={`Comparado ${RANGES[range].previous}`}
     >
       <span className="font-medium text-foreground tabular-nums">
-        {flat ? "=" : value > 0 ? "↑" : "↓"} {PERCENT.format(Math.abs(value))}
+        {flat ? "=" : value > 0 ? "↑" : "↓"} {formatShare(Math.abs(value))}
       </span>{" "}
-      <span className="max-sm:hidden">vs. anterior</span>
+      vs. anterior
     </span>
   )
 }
 
-/* ---- The simulated feed: latency on a period change, ticks over "SSE" ---- */
+/* ---- The simulated feed: latency on a range change, ticks over "SSE" ---- */
 
 export type Feed = {
   data: Activity | null
-  /** A new period is loading; the old chart stays, dimmed. */
+  /** A new range is loading; the old chart stays, dimmed. */
   stale: boolean
   /** Increments on every live frame, so a mark can react to it. */
   pulse: number
 }
 
+/** Whether the range still holds "now" (Mês passado does not). */
+export const isOpenRange = (range: RangeKey) =>
+  rangeWindow(range).end > Date.now()
+
 export function useSimulatedFeed(
   set: DataSet,
-  period: PeriodKey,
+  range: RangeKey,
   live: boolean
 ): Feed {
   const [data, setData] = useState<Activity | null>(null)
   const [stale, setStale] = useState(false)
   const [pulse, setPulse] = useState(0)
-  const first = useRef(true)
+  const loaded = useRef(false)
 
   useEffect(() => {
     setStale(true)
     const timer = setTimeout(
       () => {
-        setData(makeActivity(set, period))
+        setData(makeActivity(set, range))
         setStale(false)
-        first.current = false
+        loaded.current = true
       },
-      first.current ? 700 : 380
+      loaded.current ? 380 : 700
     )
     return () => clearTimeout(timer)
-  }, [set, period])
+  }, [set, range])
 
   useEffect(() => {
-    if (!live || set === "empty") return undefined
+    if (!live || set === "empty" || !isOpenRange(range)) return undefined
     let timer: ReturnType<typeof setTimeout>
     const tick = () => {
       const k = 1 + Math.floor(Math.random() * (set === "worst" ? 400 : 3))
       setData((current) => {
         if (!current) return current
+        const now = Date.now()
+        const i = current.buckets.findIndex(
+          (b) => b.start <= now && b.end > now
+        )
+        if (i === -1) return current
         const buckets = current.buckets.slice()
-        const last = buckets.at(-1)!
-        buckets[buckets.length - 1] = { ...last, count: last.count + k }
+        buckets[i] = { ...buckets[i]!, count: (buckets[i]!.count ?? 0) + k }
         return {
           ...current,
           buckets,
           total: current.total + k,
-          byKind: current.byKind.map((row, i) =>
-            i === 0 ? { ...row, count: row.count + k } : row
+          byKind: current.byKind.map((row, j) =>
+            j === 0 ? { ...row, count: row.count + k } : row
           ),
         }
       })
@@ -154,47 +230,150 @@ export function useSimulatedFeed(
     }
     timer = setTimeout(tick, 1800)
     return () => clearTimeout(timer)
-  }, [live, set])
+  }, [live, set, range])
 
-  return { data: stale && first.current ? null : data, stale, pulse }
+  return { data: stale && !loaded.current ? null : data, stale, pulse }
 }
 
-/* ---- Toolbar: the period (URL-backed in the app) and the live state ---- */
+/* ---- The period: two ways to pick it ---- */
 
-export function PeriodControl({
-  value,
-  onChange,
-}: {
-  value: PeriodKey
-  onChange: (value: PeriodKey) => void
-}) {
+export type PickerProps = {
+  value: RangeKey
+  onChange: (value: RangeKey) => void
+}
+
+function RangeItems({ value, onChange }: PickerProps) {
   return (
-    <SegmentedControl
-      aria-label="Período"
+    <DropdownMenuRadioGroup
       value={value}
-      onChange={onChange}
-      options={PERIOD_KEYS.map((key) => ({
-        value: key,
-        label: PERIODS[key].label,
-        name: PERIODS[key].name,
-      }))}
-      className="h-9 max-sm:h-11 max-sm:w-full"
-      itemClassName="px-3 text-[13px] tabular-nums"
-    />
+      onValueChange={(next) => onChange(next as RangeKey)}
+    >
+      {RANGE_GROUPS.map((group, i) => (
+        <DropdownMenuGroup key={group[0]}>
+          {i > 0 ? <DropdownMenuSeparator /> : null}
+          {group.map((key) => (
+            <DropdownMenuRadioItem
+              key={key}
+              value={key}
+              className="h-9 gap-6 pr-9 max-md:h-11"
+            >
+              <span className="flex-1 whitespace-nowrap">
+                {RANGES[key].name}
+              </span>
+              <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                {rangeDates(key)}
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuGroup>
+      ))}
+    </DropdownMenuRadioGroup>
   )
 }
 
+/** 1 · One quiet button with the period's name; every preset in its menu. */
+export function MenuPicker({ value, onChange }: PickerProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            className="h-9 gap-2 pr-2.5 pl-3 font-medium max-sm:h-11 max-sm:w-full max-sm:justify-between"
+          />
+        }
+      >
+        <span className="flex items-center gap-2">
+          <IconCalendar aria-hidden className="text-muted-foreground" />
+          {RANGES[value].name}
+        </span>
+        <IconChevronDown aria-hidden className="text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-72">
+        <RangeItems value={value} onChange={onChange} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const SHORTCUTS: RangeKey[] = ["24h", "7d", "30d"]
+
+/**
+ * 2 · The three everyday ranges one click away; the rest behind "Mais".
+ * A range picked from the menu joins the control as one more segment (the
+ * control's own transient segment), so the choice is always on screen.
+ */
+export function ShortcutsPicker({ value, onChange }: PickerProps) {
+  const extra = SHORTCUTS.includes(value) ? null : value
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 max-sm:w-full">
+      <SegmentedControl
+        aria-label="Período"
+        value={value}
+        onChange={onChange}
+        options={[
+          ...SHORTCUTS.map((key) => ({
+            value: key,
+            label: RANGES[key].short,
+            name: RANGES[key].name,
+          })),
+          ...(extra
+            ? [
+                {
+                  value: extra,
+                  label: RANGES[extra].short,
+                  name: RANGES[extra].name,
+                  transient: true,
+                },
+              ]
+            : []),
+        ]}
+        className="h-9 max-sm:h-11 max-sm:flex-1"
+        itemClassName="px-3 text-[13px]"
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              className="h-9 gap-1 px-2.5 text-muted-foreground max-sm:h-11"
+            />
+          }
+        >
+          Mais
+          <IconChevronDown aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-72">
+          <RangeItems value={value} onChange={onChange} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
+/* ---- Live state ---- */
+
 /**
  * "Ao vivo": a still dot that sends out one ring on every frame the stream
- * delivers, so the dot moves only when something actually happened.
+ * delivers, so the dot moves only when something actually happened. A closed
+ * period (Mês passado) cannot change, so it says so instead.
  */
 export function LiveIndicator({
   state,
   pulse,
+  open,
 }: {
   state: "live" | "reconnecting"
   pulse: number
+  open: boolean
 }) {
+  if (!open) {
+    return (
+      <span className="inline-flex h-9 items-center text-xs text-muted-foreground">
+        Período encerrado
+      </span>
+    )
+  }
   return (
     <span
       className="inline-flex h-9 items-center gap-2 text-xs text-muted-foreground"
@@ -219,25 +398,6 @@ export function LiveIndicator({
   )
 }
 
-export function Toolbar({
-  period,
-  onPeriod,
-  live,
-  pulse,
-}: {
-  period: PeriodKey
-  onPeriod: (value: PeriodKey) => void
-  live: "live" | "reconnecting"
-  pulse: number
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <PeriodControl value={period} onChange={onPeriod} />
-      <LiveIndicator state={live} pulse={pulse} />
-    </div>
-  )
-}
-
 /* ---- Chart helpers ---- */
 
 /** The element's content width, kept current. */
@@ -248,7 +408,7 @@ export function useWidth<T extends HTMLElement>() {
     const el = ref.current
     if (!el) return undefined
     const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.round(entry.contentRect.width))
+      setWidth(Math.round(entry!.contentRect.width))
     )
     observer.observe(el)
     setWidth(el.clientWidth)
@@ -269,87 +429,14 @@ export function niceTicks(max: number) {
   return { top, ticks }
 }
 
-/**
- * A pointer (mouse, pen or a finger dragging sideways) picks the nearest
- * bucket; the arrow keys walk them when the chart has focus. Vertical swipes
- * still scroll the page (`touch-action: pan-y`).
- */
-export function useScrub(count: number, width: number) {
-  const [index, setIndex] = useState<number | null>(null)
-  const pick = (clientX: number, el: HTMLElement) => {
-    const rect = el.getBoundingClientRect()
-    const x = Math.min(Math.max(clientX - rect.left, 0), rect.width - 1)
-    setIndex(Math.min(count - 1, Math.floor((x / Math.max(width, 1)) * count)))
-  }
-  return {
-    index,
-    setIndex,
-    handlers: {
-      onPointerMove: (e: React.PointerEvent<HTMLElement>) =>
-        pick(e.clientX, e.currentTarget),
-      onPointerDown: (e: React.PointerEvent<HTMLElement>) =>
-        pick(e.clientX, e.currentTarget),
-      onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
-        if (e.pointerType === "mouse") setIndex(null)
-      },
-      onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
-        if (e.pointerType !== "mouse") setIndex(null)
-      },
-      onPointerCancel: () => setIndex(null),
-      onBlur: () => setIndex(null),
-      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          e.preventDefault()
-          setIndex((i) => {
-            const from = i ?? count - 1
-            return Math.min(
-              count - 1,
-              Math.max(0, from + (e.key === "ArrowRight" ? 1 : -1))
-            )
-          })
-        } else if (e.key === "Escape") setIndex(null)
-      },
-    },
-  }
-}
+/* ---- Pieces under the chart ---- */
 
-/** The readout above a mark: value first, then when. Clamped inside the chart. */
-export function ChartTooltip({
-  x,
-  width,
-  value,
-  label,
-  extra,
-}: {
-  x: number
-  width: number
-  value: ReactNode
-  label: ReactNode
-  extra?: ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [own, setOwn] = useState(140)
-  useLayoutEffect(() => {
-    if (ref.current) setOwn(ref.current.offsetWidth)
-  })
-  const left = Math.min(Math.max(x - own / 2, 0), Math.max(width - own, 0))
-  return (
-    <div
-      ref={ref}
-      role="presentation"
-      className="pointer-events-none absolute top-0 z-10 grid gap-0.5 rounded-lg border bg-popover px-2.5 py-1.5 whitespace-nowrap text-popover-foreground shadow-md"
-      style={{ transform: `translate3d(${left}px, 0, 0)` }}
-    >
-      <span className="text-sm font-semibold tabular-nums">{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-      {extra}
-    </div>
-  )
-}
-
-/* ---- Pieces every variant can show ---- */
-
+/** One row per kind, one under the other, with its share as a thin bar. */
 export function KindBreakdown({ data }: { data: Activity }) {
+  const total = Math.max(
+    1,
+    data.byKind.reduce((sum, row) => sum + row.count, 0)
+  )
   const max = Math.max(1, ...data.byKind.map((row) => row.count))
   return (
     <section aria-labelledby="kinds" className="flex flex-col gap-2.5">
@@ -360,17 +447,25 @@ export function KindBreakdown({ data }: { data: Activity }) {
         {data.byKind.map((row) => (
           <li
             key={row.kind}
-            className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-4 px-4 py-3 sm:px-5"
+            className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-x-6 px-4 py-3 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-2 sm:px-5"
           >
             <span className="truncate text-sm">{row.kind}</span>
-            <span className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <span className="h-1.5 overflow-hidden rounded-full bg-muted max-sm:order-last max-sm:col-span-2">
               <span
                 className="block h-full origin-left rounded-full bg-foreground/80 transition-transform duration-300 ease-[var(--ease-out-strong)] motion-reduce:transition-none"
                 style={{ transform: `scaleX(${row.count / max})` }}
               />
             </span>
-            <span className="min-w-14 text-right font-mono text-xs text-muted-foreground tabular-nums">
-              {formatCompact(row.count)}
+            <span className="flex items-baseline justify-end gap-3 text-right">
+              <span
+                className="font-mono text-xs tabular-nums"
+                title={formatNumber(row.count)}
+              >
+                {formatCompact(row.count)}
+              </span>
+              <span className="w-9 font-mono text-xs text-muted-foreground tabular-nums">
+                {formatShare(row.count / total)}
+              </span>
             </span>
           </li>
         ))}
@@ -379,12 +474,12 @@ export function KindBreakdown({ data }: { data: Activity }) {
   )
 }
 
-export function EmptyActivity({ period }: { period: PeriodKey }) {
+export function EmptyActivity({ range }: { range: RangeKey }) {
   return (
     <output className="flex min-h-56 flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-5 py-10 text-center">
       <span className="text-sm font-medium">Nenhuma interação</span>
       <span className="text-sm text-pretty text-muted-foreground">
-        Nada aconteceu nos espaços em {PERIODS[period].name.toLowerCase()}.
+        Nada aconteceu nos espaços em {RANGES[range].name.toLowerCase()}.
       </span>
     </output>
   )
@@ -398,12 +493,4 @@ export function ChartSkeleton({ className }: { className?: string }) {
       className={cn("h-56 animate-pulse rounded-xl bg-muted/60", className)}
     />
   )
-}
-
-export type VariantProps = {
-  feed: Feed
-  period: PeriodKey
-  onPeriod: (value: PeriodKey) => void
-  live: "live" | "reconnecting"
-  showKinds: boolean
 }

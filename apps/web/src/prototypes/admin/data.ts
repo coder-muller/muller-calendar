@@ -9,66 +9,205 @@ import type { AdminUser } from "@/lib/admin/queries"
 
 export type DataSet = "demo" | "worst" | "empty"
 
-export type PeriodKey = "24h" | "7d" | "30d" | "90d"
+/* ---- Periods ---- */
+
+export type RangeKey =
+  | "today"
+  | "24h"
+  | "7d"
+  | "30d"
+  | "90d"
+  | "month"
+  | "last-month"
+  | "year"
+
+export type Unit = "hour" | "6h" | "day" | "week"
+
+export const RANGES: Record<
+  RangeKey,
+  { name: string; short: string; previous: string }
+> = {
+  today: { name: "Hoje", short: "Hoje", previous: "ontem, até a mesma hora" },
+  "24h": {
+    name: "Últimas 24 horas",
+    short: "24 h",
+    previous: "às 24 h anteriores",
+  },
+  "7d": {
+    name: "Últimos 7 dias",
+    short: "7 dias",
+    previous: "aos 7 dias anteriores",
+  },
+  "30d": {
+    name: "Últimos 30 dias",
+    short: "30 dias",
+    previous: "aos 30 dias anteriores",
+  },
+  "90d": {
+    name: "Últimos 90 dias",
+    short: "90 dias",
+    previous: "aos 90 dias anteriores",
+  },
+  month: {
+    name: "Este mês",
+    short: "Este mês",
+    previous: "ao mês passado, até o mesmo dia",
+  },
+  "last-month": {
+    name: "Mês passado",
+    short: "Mês passado",
+    previous: "ao mês anterior",
+  },
+  year: {
+    name: "Este ano",
+    short: "Este ano",
+    previous: "ao ano passado, até a mesma semana",
+  },
+}
+
+/** In menu order, grouped by a separator. */
+export const RANGE_GROUPS: RangeKey[][] = [
+  ["today", "24h"],
+  ["7d", "30d", "90d"],
+  ["month", "last-month", "year"],
+]
+
+export const RANGE_KEYS = RANGE_GROUPS.flat()
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
-export const PERIODS: Record<
-  PeriodKey,
-  {
-    label: string
-    name: string
-    bucketMs: number
-    count: number
-    previous: string
-  }
-> = {
-  "24h": {
-    label: "24 h",
-    name: "Últimas 24 horas",
-    bucketMs: HOUR,
-    count: 24,
-    previous: "às 24 h anteriores",
-  },
-  "7d": {
-    label: "7 dias",
-    name: "Últimos 7 dias",
-    bucketMs: 6 * HOUR,
-    count: 28,
-    previous: "aos 7 dias anteriores",
-  },
-  "30d": {
-    label: "30 dias",
-    name: "Últimos 30 dias",
-    bucketMs: DAY,
-    count: 30,
-    previous: "aos 30 dias anteriores",
-  },
-  "90d": {
-    label: "90 dias",
-    name: "Últimos 90 dias",
-    bucketMs: DAY,
-    count: 90,
-    previous: "aos 90 dias anteriores",
-  },
+export type Window = {
+  unit: Unit
+  /** Bucket starts; the last bucket ends at `end`. */
+  starts: number[]
+  end: number
+  previousStarts: number[]
+  previousEnd: number
 }
 
-export const PERIOD_KEYS = Object.keys(PERIODS) as PeriodKey[]
+const at = (y: number, m: number, d: number, h = 0) =>
+  new Date(y, m, d, h).getTime()
 
-export type Bucket = { start: number; count: number }
+function days(from: Date, to: Date) {
+  const starts: number[] = []
+  for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
+    starts.push(d.getTime())
+  }
+  return starts
+}
+
+function weeks(from: Date, to: Date) {
+  const starts: number[] = []
+  for (let d = new Date(from); d < to; d.setDate(d.getDate() + 7)) {
+    starts.push(d.getTime())
+  }
+  return starts
+}
+
+/**
+ * The buckets a period is drawn with, in local time (days stay whole across
+ * daylight saving). Rolling periods end with the bucket that holds now;
+ * calendar periods span the whole month or year, so the line stops at now
+ * and the empty rest says how much is left.
+ */
+export function rangeWindow(key: RangeKey, now = Date.now()): Window {
+  const n = new Date(now)
+  const y = n.getFullYear()
+  const m = n.getMonth()
+  const d = n.getDate()
+  const rolling = (unit: Unit, size: number, count: number, end: number) => {
+    const starts = Array.from(
+      { length: count },
+      (_, i) => end - (count - i) * size
+    )
+    return {
+      unit,
+      starts,
+      end,
+      previousStarts: starts.map((s) => s - count * size),
+      previousEnd: starts[0]!,
+    }
+  }
+  switch (key) {
+    case "today": {
+      const starts = Array.from({ length: 24 }, (_, h) => at(y, m, d, h))
+      return {
+        unit: "hour",
+        starts,
+        end: at(y, m, d + 1),
+        previousStarts: Array.from({ length: 24 }, (_, h) =>
+          at(y, m, d - 1, h)
+        ),
+        previousEnd: at(y, m, d),
+      }
+    }
+    case "24h":
+      return rolling("hour", HOUR, 24, at(y, m, d, n.getHours() + 1))
+    case "7d":
+      return rolling(
+        "6h",
+        6 * HOUR,
+        28,
+        at(y, m, d, Math.floor(n.getHours() / 6) * 6 + 6)
+      )
+    case "30d":
+    case "90d": {
+      const count = key === "30d" ? 30 : 90
+      const starts = days(new Date(y, m, d - count + 1), new Date(y, m, d + 1))
+      return {
+        unit: "day",
+        starts,
+        end: at(y, m, d + 1),
+        previousStarts: days(
+          new Date(y, m, d - 2 * count + 1),
+          new Date(y, m, d - count + 1)
+        ),
+        previousEnd: starts[0]!,
+      }
+    }
+    case "month":
+    case "last-month": {
+      const k = key === "month" ? 0 : -1
+      return {
+        unit: "day",
+        starts: days(new Date(y, m + k, 1), new Date(y, m + k + 1, 1)),
+        end: at(y, m + k + 1, 1),
+        previousStarts: days(new Date(y, m + k - 1, 1), new Date(y, m + k, 1)),
+        previousEnd: at(y, m + k, 1),
+      }
+    }
+    case "year":
+      return {
+        unit: "week",
+        starts: weeks(new Date(y, 0, 1), new Date(y + 1, 0, 1)),
+        end: at(y + 1, 0, 1),
+        previousStarts: weeks(new Date(y - 1, 0, 1), new Date(y, 0, 1)),
+        previousEnd: at(y, 0, 1),
+      }
+  }
+}
+
+/* ---- Activity ---- */
+
+export type Bucket = {
+  start: number
+  end: number
+  /** Null for a bucket that has not started yet. */
+  count: number | null
+}
 
 export type Activity = {
-  period: PeriodKey
+  range: RangeKey
+  unit: Unit
   buckets: Bucket[]
-  /** The same span just before, bucket by bucket, for the comparison. */
+  /** The period before, bucket by bucket (it may be a day shorter or longer). */
   previous: number[]
   total: number
+  /** The period before, up to the same point. */
   previousTotal: number
   spaces: number
   people: number
-  /** [weekday 0=dom..6=sáb][hour 0..23] */
-  rhythm: number[][]
   byKind: { kind: string; count: number }[]
 }
 
@@ -94,72 +233,77 @@ function weight(date: Date) {
   return (weekend ? 0.25 : 1) * (work + night)
 }
 
-function alignedEnd(bucketMs: number, now: number) {
-  const offset = new Date(now).getTimezoneOffset() * 60 * 1000
-  return Math.floor((now - offset) / bucketMs) * bucketMs + offset + bucketMs
-}
-
 export function makeActivity(
   set: DataSet,
-  period: PeriodKey,
+  range: RangeKey,
   now = Date.now()
 ): Activity {
-  const { bucketMs, count } = PERIODS[period]
-  const end = alignedEnd(bucketMs, now)
-  const random = rng(period.length * 7919 + count)
+  const win = rangeWindow(range, now)
+  const random = rng(range.length * 7919 + win.starts.length)
   const scale = set === "worst" ? 9400 : set === "empty" ? 0 : 26
+  // A slow upward drift, so a year reads as growth, not as noise.
+  const drift = (t: number) => 1 + (t - now) / (400 * 24 * HOUR)
 
-  const sample = (start: number, factor: number) => {
+  const sample = (from: number, to: number, factor: number) => {
     let total = 0
-    for (let t = start; t < start + bucketMs; t += HOUR) {
-      total += weight(new Date(t)) * scale * factor * (0.7 + random() * 0.6)
+    for (let t = from; t < Math.min(to, now); t += HOUR) {
+      const part = Math.min(1, (Math.min(to, now) - t) / HOUR)
+      total +=
+        weight(new Date(t)) *
+        scale *
+        factor *
+        drift(t) *
+        part *
+        (0.7 + random() * 0.6)
     }
     return Math.round(total)
   }
 
-  const buckets: Bucket[] = []
-  const previous: number[] = []
-  for (let i = count - 1; i >= 0; i--) {
-    const start = end - (i + 1) * bucketMs
-    let value = sample(start, 1)
-    // The bucket in progress holds only the part that already happened.
-    if (i === 0)
-      value = Math.round(value * Math.min(1, (now - start) / bucketMs))
-    // One wild spike in the worst case (a bulk import).
-    if (set === "worst" && i === Math.floor(count / 3)) value *= 14
-    buckets.push({ start, count: value })
-    previous.push(sample(start - count * bucketMs, 0.86))
+  const ends = (starts: number[], end: number) =>
+    starts.map((_, i) => starts[i + 1] ?? end)
+  const curEnds = ends(win.starts, win.end)
+  const prevEnds = ends(win.previousStarts, win.previousEnd)
+
+  const buckets: Bucket[] = win.starts.map((start, i) => ({
+    start,
+    end: curEnds[i]!,
+    count: start > now ? null : sample(start, curEnds[i]!, 1),
+  }))
+  if (set === "worst") {
+    const spike = Math.floor(buckets.filter((b) => b.count !== null).length / 3)
+    buckets[spike]!.count = (buckets[spike]!.count ?? 0) * 14
   }
-
-  const total = buckets.reduce((sum, b) => sum + b.count, 0)
-  const previousTotal = previous.reduce((sum, v) => sum + v, 0)
-
-  const rhythm = Array.from({ length: 7 }, (_, day) =>
-    Array.from({ length: 24 }, (_, hour) => {
-      const d = new Date(2026, 11, 6 + day, hour, 30)
-      return Math.round(
-        weight(d) *
-          scale *
-          (period === "24h" ? 1 : count / 7) *
-          (0.8 + random() * 0.4)
-      )
-    })
+  const previous = win.previousStarts.map((s, i) =>
+    sample(s, prevEnds[i]!, 0.86)
   )
 
+  // Up to the same point: as many buckets, the last one cut at the same share.
+  const live = buckets.findIndex((b) => b.end > now)
+  let previousTotal = 0
+  previous.forEach((v, i) => {
+    if (live === -1 || i < live) previousTotal += v
+    else if (i === live) {
+      const b = buckets[live]!
+      previousTotal += v * ((now - b.start) / (b.end - b.start))
+    }
+  })
+
+  const total = buckets.reduce((sum, b) => sum + (b.count ?? 0), 0)
   const shares = [
     ["Eventos", 0.71],
-    ["Calendários", 0.09],
     ["Membros e convites", 0.11],
+    ["Calendários", 0.09],
     ["Modelos", 0.06],
     ["Espaços", 0.03],
   ] as const
 
   return {
-    period,
+    range,
+    unit: win.unit,
     buckets,
     previous,
     total,
-    previousTotal,
+    previousTotal: Math.round(previousTotal),
     spaces:
       set === "worst"
         ? 12_408
@@ -172,7 +316,6 @@ export function makeActivity(
         : set === "empty"
           ? 0
           : Math.max(4, Math.round(total / 23)),
-    rhythm,
     byKind: shares.map(([kind, share]) => ({
       kind,
       count: Math.round(total * share),

@@ -11,12 +11,13 @@ import {
 import { Toaster } from "@workspace/ui/components/sonner"
 import { TooltipProvider } from "@workspace/ui/components/tooltip"
 
-import { BarsVariant } from "./activity/bars"
-import { LineVariant } from "./activity/line"
-import { RhythmVariant } from "./activity/rhythm"
-import type { VariantProps } from "./activity/shared"
-import { PERIOD_KEYS, type DataSet, type PeriodKey } from "./data"
-import { AdminProto, type CountPlace, type Tab } from "./page"
+import {
+  MenuPicker,
+  ShortcutsPicker,
+  type PickerProps,
+} from "./activity/shared"
+import { RANGE_KEYS, type DataSet, type RangeKey } from "./data"
+import { AdminProto, type Tab } from "./page"
 
 /**
  * The admin prototype harness. The picker (bottom) switches the activity
@@ -26,12 +27,12 @@ import { AdminProto, type CountPlace, type Tab } from "./page"
  * and the period will in the app.
  */
 
-type Variant = { name: string; Chart: ComponentType<VariantProps> }
+type Variant = { name: string; Picker: ComponentType<PickerProps> }
 
+/** The chart is chosen (Linha); what is compared now is the period picker. */
 const VARIANTS: Variant[] = [
-  { name: "Colunas", Chart: BarsVariant },
-  { name: "Linha", Chart: LineVariant },
-  { name: "Ritmo", Chart: RhythmVariant },
+  { name: "Menu", Picker: MenuPicker },
+  { name: "Atalhos + Mais", Picker: ShortcutsPicker },
 ]
 
 type Theme = "light" | "dark"
@@ -90,7 +91,7 @@ function Segmented<T extends string>({
   )
 }
 
-function Picker({
+function VariantNav({
   current,
   onSelect,
   onReplay,
@@ -122,7 +123,11 @@ function Picker({
   }, [])
 
   return (
-    <nav ref={nav} className="proto-picker" aria-label="Variantes do gráfico">
+    <nav
+      ref={nav}
+      className="proto-picker"
+      aria-label="Variantes do seletor de período"
+    >
       <span
         ref={highlight}
         className="proto-picker-highlight"
@@ -160,27 +165,26 @@ function Picker({
 function Embedded() {
   const [state] = useState(() => readState())
   const [tab, setTab] = useState(state.tab)
-  const [period, setPeriod] = useState(state.period)
+  const [range, setRange] = useState(state.range)
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", state.theme === "dark")
   }, [state.theme])
   useEffect(() => {
-    setParams({ tab, period })
-    window.parent.postMessage({ proto: "admin", tab, period }, location.origin)
-  }, [tab, period])
-  const { Chart } = VARIANTS[state.variant]
+    setParams({ tab, range })
+    window.parent.postMessage({ proto: "admin", tab, range }, location.origin)
+  }, [tab, range])
+  const { Picker } = VARIANTS[state.variant]
   return (
     <TooltipProvider delay={350}>
       <AdminProto
         set={state.set}
         tab={tab}
         onTab={setTab}
-        period={period}
-        onPeriod={setPeriod}
+        range={range}
+        onRange={setRange}
         live={state.live}
         showKinds={state.kinds === "yes"}
-        countPlace={state.count}
-        Activity={Chart}
+        Picker={Picker}
       />
       <Toaster theme={state.theme} position="top-center" />
     </TooltipProvider>
@@ -194,10 +198,9 @@ function readState() {
     theme: param<Theme>("theme", ["light", "dark"], "light"),
     width: param<Width>("width", ["screen", "phone"], "screen"),
     live: param<Live>("live", ["live", "reconnecting"], "live"),
-    kinds: param<Kinds>("kinds", ["no", "yes"], "no"),
-    count: param<CountPlace>("count", ["tab", "field"], "tab"),
+    kinds: param<Kinds>("kinds", ["no", "yes"], "yes"),
     tab: param<Tab>("tab", ["accounts", "activity"], "activity"),
-    period: param<PeriodKey>("period", PERIOD_KEYS, "7d"),
+    range: param<RangeKey>("range", RANGE_KEYS, "7d"),
   }
 }
 
@@ -215,9 +218,8 @@ function Harness() {
   const [width, setWidth] = useState(initial.width)
   const [live, setLive] = useState(initial.live)
   const [kinds, setKinds] = useState(initial.kinds)
-  const [count, setCount] = useState(initial.count)
   const [tab, setTab] = useState(initial.tab)
-  const [period, setPeriod] = useState(initial.period)
+  const [range, setRange] = useState(initial.range)
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
@@ -230,21 +232,20 @@ function Harness() {
     width,
     live,
     kinds,
-    count,
     tab,
-    period,
+    range,
   }
   useEffect(() => {
     setParams(state)
   })
 
-  // The phone frame reports its tab and period, so switching back keeps them.
+  // The phone frame reports its tab and range, so switching back keeps them.
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (event.origin !== location.origin || event.data?.proto !== "admin")
         return
       setTab(event.data.tab)
-      setPeriod(event.data.period)
+      setRange(event.data.range)
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
@@ -276,7 +277,7 @@ function Harness() {
     return () => document.removeEventListener("keydown", onKey)
   })
 
-  const { Chart } = VARIANTS[current]
+  const { Picker } = VARIANTS[current]
   const frameSrc = `?${new URLSearchParams({ ...state, embed: "1" })}`
 
   return (
@@ -296,12 +297,11 @@ function Harness() {
           set={set}
           tab={tab}
           onTab={setTab}
-          period={period}
-          onPeriod={setPeriod}
+          range={range}
+          onRange={setRange}
           live={live}
           showKinds={kinds === "yes"}
-          countPlace={count}
-          Activity={Chart}
+          Picker={Picker}
         />
       )}
       <div className="proto-controls">
@@ -351,17 +351,8 @@ function Harness() {
           value={kinds}
           onChange={setKinds}
         />
-        <Segmented
-          label="Contagem"
-          options={[
-            { value: "tab", label: "Na aba" },
-            { value: "field", label: "Na busca" },
-          ]}
-          value={count}
-          onChange={setCount}
-        />
       </div>
-      <Picker current={current} onSelect={select} onReplay={replay} />
+      <VariantNav current={current} onSelect={select} onReplay={replay} />
       <Toaster theme={theme} position="bottom-right" />
     </TooltipProvider>
   )
