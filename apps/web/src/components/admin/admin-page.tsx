@@ -1,436 +1,78 @@
-import { useMemo, useState } from "react"
-import { IconSearch } from "@tabler/icons-react"
-import {
-  AnimatePresence,
-  LazyMotion,
-  domAnimation,
-  useReducedMotion,
-} from "motion/react"
+import { getRouteApi } from "@tanstack/react-router"
+import { DEFAULT_ACTIVITY_RANGE, type ActivityRange } from "api/admin-activity"
 
-import { Button } from "@workspace/ui/components/button"
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@workspace/ui/components/input-group"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Spinner } from "@workspace/ui/components/spinner"
-import { cn } from "@workspace/ui/lib/utils"
+  Tabs,
+  TabsList,
+  TabsPanel,
+  TabsTab,
+} from "@workspace/ui/components/tabs"
 
-import { rowVariants } from "@/components/settings/members/row-motion"
-import { ConfirmWithCodeDialog } from "@/components/spaces/confirm-with-code-dialog"
-import { MemberAvatar } from "@/components/spaces/member-avatar"
-import { PageContainer } from "@/components/spaces/page-container"
 import { PageHeader } from "@/components/spaces/page-header"
-import {
-  useAdminUsers,
-  useBanUser,
-  useRemoveUser,
-  useRevokeUserSessions,
-  useUnbanUser,
-  type AdminUser,
-} from "@/lib/admin/queries"
-import { apiErrorMessage } from "@/lib/api"
-import { toast } from "@/lib/toast"
-
-import { MS_PER_DAY } from "@/lib/calendar/dates"
-import { useDebounced } from "@/hooks/use-debounced"
+import { ActivityPanel } from "./activity/activity-panel"
+import { AccountsPanel } from "./accounts-panel"
 import { AdminHeader } from "./admin-header"
-import { BanDialog, type BanChoice } from "./ban-dialog"
-import { BAN_DURATION_LABELS, banUntilLong, devicesLabel } from "./format"
-import { UserRow } from "./user-row"
 
-const SEARCH_DELAY_MS = 250
-
-type Pending =
-  | { kind: "ban"; user: AdminUser; choice: BanChoice }
-  | { kind: "revoke"; user: AdminUser }
-  | { kind: "remove"; user: AdminUser }
+const route = getRouteApi("/_authed/admin")
 
 /**
- * /admin: every account of the platform, and the three things an admin can
- * do to one (suspend, sign out everywhere, remove). Built on the Membros
- * screen's anatomy: one quiet line with the count and the search, one card
- * of 64px rows. The page itself does not animate beyond the shell's fade;
- * a row's status swaps in place when an action lands, and a removed row
- * leaves while the rest close the gap.
+ * /admin: the platform's accounts and its usage, across every space. The
+ * tab and the activity period live in the URL. The panels swap at once with
+ * the shell's fade, and only the open one is mounted: the activity panel
+ * holds a live stream that must not run behind Contas.
  */
 export function AdminPage() {
-  const reduce = useReducedMotion() ?? false
-  const variants = useMemo(() => rowVariants(reduce), [reduce])
+  const { tab, range = DEFAULT_ACTIVITY_RANGE } = route.useSearch()
+  const navigate = route.useNavigate()
 
-  const [query, setQuery] = useState("")
-  const q = useDebounced(query.trim(), SEARCH_DELAY_MS)
-  const usersQuery = useAdminUsers(q)
-
-  const ban = useBanUser()
-  const unban = useUnbanUser()
-  const revoke = useRevokeUserSessions()
-  const remove = useRemoveUser()
-
-  // The last account opened for a suspension stays here while the dialog
-  // fades out, so its title never empties mid-exit.
-  const [banTarget, setBanTarget] = useState<AdminUser | null>(null)
-  const [banOpen, setBanOpen] = useState(false)
-  const [banKey, setBanKey] = useState(0)
-  const [pending, setPending] = useState<Pending | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-
-  const pages = usersQuery.data?.pages
-  // Offset pages can repeat a row when an account is created between them.
-  const users = useMemo(() => {
-    const seen = new Set<string>()
-    return (pages ?? [])
-      .flatMap((page) => page.users)
-      .filter((user) => !seen.has(user.id) && Boolean(seen.add(user.id)))
-  }, [pages])
-  const total = pages?.[0]?.total ?? 0
-  const searching = q !== ""
-  const stale = usersQuery.isPlaceholderData
-
-  function ask(next: Pending) {
-    setPending(next)
-    setConfirmOpen(true)
-  }
-
-  async function reactivate(user: AdminUser) {
-    try {
-      await unban.mutateAsync({ userId: user.id })
-    } catch (error) {
-      toast.error(
-        apiErrorMessage(
-          error,
-          `Não foi possível reativar a conta de ${user.name}. Tente de novo.`
-        )
-      )
-      return
-    }
-    toast(`Conta de ${user.name} reativada.`)
+  function changeRange(next: ActivityRange) {
+    void navigate({
+      search: (prev) => ({
+        ...prev,
+        range: next === DEFAULT_ACTIVITY_RANGE ? undefined : next,
+      }),
+      replace: true,
+    })
   }
 
   return (
-    <LazyMotion features={domAnimation} strict>
-      <div className="flex min-h-svh flex-col bg-background">
-        <AdminHeader />
-        <main className="flex min-w-0 flex-1 animate-quiet-fade flex-col px-4 pt-8 pb-[max(4rem,env(safe-area-inset-bottom))] sm:px-6 md:pt-12">
-          <PageContainer>
-            <PageHeader
-              title="Contas"
-              description="Suspenda quem não deveria estar aqui e encerre as sessões de quem teve a conta invadida. Os e-mails aparecem mascarados; para achar alguém pelo e-mail, digite o endereço completo."
-            />
-
-            <section
-              aria-labelledby="accounts-title"
-              className="flex flex-col gap-2.5"
-            >
-              <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-0.5">
-                <h2
-                  id="accounts-title"
-                  className="text-sm font-medium"
-                  aria-live="polite"
-                >
-                  {searching ? "Resultados" : "Todas as contas"}{" "}
-                  <span className="ml-1 font-mono text-xs font-normal text-muted-foreground tabular-nums">
-                    {usersQuery.data ? total : ""}
-                  </span>
-                </h2>
-                <InputGroup className="w-full max-md:h-11 sm:max-w-64">
-                  <InputGroupAddon>
-                    {stale ? <Spinner /> : <IconSearch aria-hidden />}
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    type="search"
-                    value={query}
-                    placeholder="Nome ou e-mail completo"
-                    aria-label="Buscar contas por nome ou pelo e-mail completo"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="max-md:text-base"
-                    onChange={(event) => setQuery(event.target.value)}
-                  />
-                </InputGroup>
-              </div>
-
-              {usersQuery.isError && !usersQuery.data ? (
-                <div
-                  role="alert"
-                  className="flex flex-col items-start gap-3 rounded-xl border bg-card px-5 py-6"
-                >
-                  <div className="flex flex-col gap-1">
-                    <p className="text-sm font-medium">
-                      Não foi possível carregar as contas
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Verifique sua conexão e tente de novo.
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="max-md:h-11"
-                    onClick={() => void usersQuery.refetch()}
-                  >
-                    Tentar de novo
-                  </Button>
-                </div>
-              ) : !usersQuery.data ? (
-                <RowsSkeleton />
-              ) : users.length === 0 ? (
-                <output className="block rounded-xl border border-dashed px-5 py-10 text-center text-sm text-pretty text-muted-foreground">
-                  {searching
-                    ? q.includes("@")
-                      ? `Nenhuma conta com o e-mail “${q}”.`
-                      : `Nenhuma conta encontrada para “${q}”. Para buscar por e-mail, digite o endereço completo.`
-                    : "Nenhuma conta ainda."}
-                </output>
-              ) : (
-                <ul
-                  aria-label="Contas"
-                  aria-busy={stale || undefined}
-                  className={cn(
-                    "relative divide-y overflow-hidden rounded-xl border bg-card text-card-foreground transition-opacity duration-150",
-                    stale && "opacity-60"
-                  )}
-                >
-                  <AnimatePresence
-                    initial={false}
-                    mode="popLayout"
-                    custom={stale}
-                  >
-                    {users.map((user) => (
-                      <UserRow
-                        key={user.id}
-                        user={user}
-                        // A new search swaps the list at once; only an
-                        // action's own row animates.
-                        instant={stale}
-                        reduce={reduce}
-                        variants={variants}
-                        actions={{
-                          onBan: (target) => {
-                            setBanTarget(target)
-                            setBanKey((key) => key + 1)
-                            setBanOpen(true)
-                          },
-                          onUnban: (target) => void reactivate(target),
-                          onRevoke: (target) =>
-                            ask({ kind: "revoke", user: target }),
-                          onRemove: (target) =>
-                            ask({ kind: "remove", user: target }),
-                        }}
-                      />
-                    ))}
-                  </AnimatePresence>
-                </ul>
-              )}
-
-              {usersQuery.hasNextPage ? (
-                <Button
-                  variant="ghost"
-                  className="self-center text-muted-foreground max-md:h-11"
-                  disabled={stale || usersQuery.isFetchingNextPage}
-                  onClick={() =>
-                    void usersQuery.fetchNextPage().then((result) => {
-                      if (result.isFetchNextPageError) {
-                        toast.error(
-                          "Não foi possível carregar mais contas. Tente de novo."
-                        )
-                      }
-                    })
-                  }
-                >
-                  {usersQuery.isFetchingNextPage ? <Spinner /> : null}
-                  Mostrar mais
-                </Button>
-              ) : null}
-            </section>
-          </PageContainer>
-        </main>
-      </div>
-
-      <BanDialog
-        open={banOpen}
-        onOpenChange={setBanOpen}
-        name={banTarget?.name ?? ""}
-        formKey={banKey}
-        onContinue={(choice) => {
-          if (!banTarget) return
-          setBanOpen(false)
-          ask({ kind: "ban", user: banTarget, choice })
-        }}
-      />
-
-      {pending ? (
-        <PendingConfirmation
-          key={`${pending.kind}:${pending.user.id}`}
-          pending={pending}
-          open={confirmOpen}
-          onOpenChange={(open) => {
-            setConfirmOpen(open)
-            // Unmounts the dialog, so the next action starts from scratch.
-            if (!open) setPending(null)
-          }}
-          onBan={(proof) =>
-            pending.kind === "ban"
-              ? ban.mutateAsync({
-                  userId: pending.user.id,
-                  ...pending.choice,
-                  ...proof,
-                })
-              : Promise.resolve()
-          }
-          onRevoke={(proof) =>
-            revoke.mutateAsync({ userId: pending.user.id, ...proof })
-          }
-          onRemove={(proof, confirmName) =>
-            remove.mutateAsync({
-              userId: pending.user.id,
-              confirmName,
-              ...proof,
+    <div className="flex min-h-svh flex-col bg-background">
+      <AdminHeader />
+      <main className="container mx-auto flex min-w-0 flex-1 animate-quiet-fade flex-col px-4 pt-8 pb-[max(4rem,env(safe-area-inset-bottom))] sm:px-6 md:pt-12">
+        <PageHeader
+          title="Admin"
+          description="Contas e uso do app, de todos os espaços."
+        />
+        <Tabs
+          value={tab ?? "accounts"}
+          onValueChange={(value) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                tab: value === "activity" ? "activity" : undefined,
+              }),
             })
           }
-        />
-      ) : null}
-    </LazyMotion>
-  )
-}
-
-type Proof = Parameters<
-  React.ComponentProps<typeof ConfirmWithCodeDialog>["onConfirm"]
->[0]["proof"]
-
-/** The step-up for each action: same dialog, its own words. */
-function PendingConfirmation({
-  pending,
-  open,
-  onOpenChange,
-  onBan,
-  onRevoke,
-  onRemove,
-}: {
-  pending: Pending
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onBan: (proof: Proof) => Promise<unknown>
-  onRevoke: (proof: Proof) => Promise<unknown>
-  onRemove: (proof: Proof, confirmName: string) => Promise<unknown>
-}) {
-  const { user } = pending
-  const who = (
-    <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
-      <MemberAvatar name={user.name} />
-      <span className="grid min-w-0">
-        <span className="truncate text-sm font-medium">{user.name}</span>
-        <span className="truncate text-xs text-muted-foreground">
-          {user.email}
-        </span>
-      </span>
-    </div>
-  )
-
-  if (pending.kind === "ban") {
-    const { duration, reason } = pending.choice
-    return (
-      <ConfirmWithCodeDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        action="ban-user"
-        title={`Suspender a conta de ${user.name}?`}
-        description={
-          duration === "permanent"
-            ? "A conta fica suspensa até alguém reativá-la. Todas as sessões terminam agora."
-            : `A conta fica suspensa por ${BAN_DURATION_LABELS[duration]} e volta sozinha depois. Todas as sessões terminam agora.`
-        }
-        confirmLabel="Suspender conta"
-        onConfirm={async ({ proof }) => {
-          await onBan(proof)
-          toast(`Conta de ${user.name} suspensa.`, {
-            description: `Suspensa ${banUntilLong(
-              duration === "permanent"
-                ? null
-                : new Date(Date.now() + DAYS[duration]).toISOString()
-            )}.`,
-          })
-        }}
-      >
-        <div className="grid gap-2">
-          {who}
-          <p className="rounded-lg border px-3 py-2.5 text-sm text-pretty [overflow-wrap:anywhere]">
-            <span className="text-muted-foreground">Motivo: </span>
-            {reason}
-          </p>
-        </div>
-      </ConfirmWithCodeDialog>
-    )
-  }
-
-  if (pending.kind === "revoke") {
-    return (
-      <ConfirmWithCodeDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        action="revoke-user-sessions"
-        title={`Encerrar as sessões de ${user.name}?`}
-        description={`A conta de ${user.name} é desconectada de ${devicesLabel(user.sessions)} agora. Ela continua ativa: quem tiver a senha ou um passkey dela entra de novo. Se foi invadida, peça para trocar a senha e revisar os passkeys.`}
-        confirmLabel="Encerrar sessões"
-        onConfirm={async ({ proof }) => {
-          await onRevoke(proof)
-          toast(`Sessões de ${user.name} encerradas.`)
-        }}
-      >
-        {who}
-      </ConfirmWithCodeDialog>
-    )
-  }
-
-  return (
-    <ConfirmWithCodeDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      action="remove-user"
-      title={`Remover a conta de ${user.name}?`}
-      description="A conta, os calendários só dela e os espaços em que ela está sozinha são excluídos. Nos outros espaços, ela deixa de ser membro. Esta ação não pode ser desfeita."
-      confirmLabel="Remover conta"
-      confirmName={{
-        expected: user.name,
-        label: "Digite o nome da conta para confirmar",
-      }}
-      onConfirm={async ({ proof, confirmName }) => {
-        await onRemove(proof, confirmName ?? "")
-        toast(`Conta de ${user.name} removida.`)
-      }}
-    >
-      {who}
-    </ConfirmWithCodeDialog>
-  )
-}
-
-const DAYS = {
-  "1d": MS_PER_DAY,
-  "7d": 7 * MS_PER_DAY,
-  "30d": 30 * MS_PER_DAY,
-} as const
-
-function RowsSkeleton() {
-  return (
-    <div
-      className="divide-y rounded-xl border bg-card"
-      aria-busy
-      aria-label="Carregando"
-    >
-      {Array.from({ length: 6 }, (_, index) => (
-        <div
-          key={index}
-          className="flex min-h-16 items-center gap-3 px-4 sm:px-5"
+          className="mt-8"
         >
-          <Skeleton className="size-8 shrink-0 rounded-full" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-32" />
-            <Skeleton className="h-3 w-40 max-w-full" />
-          </div>
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="size-8 rounded-md" />
-        </div>
-      ))}
+          <TabsList aria-label="Seções do admin">
+            <TabsTab value="accounts">Contas</TabsTab>
+            <TabsTab value="activity">Atividade</TabsTab>
+          </TabsList>
+          {/* Kept mounted so a search and "Mostrar mais" survive a look at
+              Atividade; the accounts query never polls. */}
+          <TabsPanel
+            value="accounts"
+            keepMounted
+            className="animate-quiet-fade"
+          >
+            <AccountsPanel />
+          </TabsPanel>
+          <TabsPanel value="activity" className="animate-quiet-fade">
+            <ActivityPanel range={range} onRangeChange={changeRange} />
+          </TabsPanel>
+        </Tabs>
+      </main>
     </div>
   )
 }

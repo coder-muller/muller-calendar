@@ -17,9 +17,20 @@ export type RoomSubscriber = (event: RoomEvent) => void
 
 type Entry = { userId: string; send: RoomSubscriber }
 
+/**
+ * What a platform admin's activity stream hears: only that something
+ * happened somewhere (never which space, who or what), or that signals may
+ * have been missed.
+ */
+export type AdminEvent = { type: "activity" } | { type: "resync" }
+
+type AdminEntry = { userId: string; send: (event: AdminEvent) => void }
+
 type Rooms = {
   /** spaceId -> the open streams of this process for that space */
   bySpace: Map<string, Set<Entry>>
+  /** The open admin activity streams of this process. */
+  admins: Set<AdminEntry>
   /** userId -> how many streams of this process they hold */
   byUser: Map<string, number>
   count: number
@@ -34,9 +45,12 @@ const globalRef = globalThis as typeof globalThis & {
 function rooms(): Rooms {
   globalRef.calendarRealtimeRooms ??= {
     bySpace: new Map(),
+    admins: new Set(),
     byUser: new Map(),
     count: 0,
   }
+  // A process hot-reloaded from before admin streams existed.
+  globalRef.calendarRealtimeRooms.admins ??= new Set()
   return globalRef.calendarRealtimeRooms
 }
 
@@ -82,6 +96,41 @@ export function subscribe(
   }
 }
 
+/**
+ * An admin activity stream. Counts against the same limits as the space
+ * streams; null when the process (or this person) is full.
+ */
+export function subscribeAdmin(
+  userId: string,
+  send: (event: AdminEvent) => void
+): (() => void) | null {
+  const state = rooms()
+  if (state.count >= MAX_STREAMS || isUserAtCapacity(userId)) return null
+
+  const entry: AdminEntry = { userId, send }
+  state.admins.add(entry)
+  state.count += 1
+  state.byUser.set(userId, (state.byUser.get(userId) ?? 0) + 1)
+
+  return () => {
+    if (!state.admins.delete(entry)) return
+    state.count -= 1
+    const held = (state.byUser.get(userId) ?? 1) - 1
+    if (held <= 0) state.byUser.delete(userId)
+    else state.byUser.set(userId, held)
+  }
+}
+
+function deliverAdmins(event: AdminEvent) {
+  for (const entry of Array.from(rooms().admins)) {
+    try {
+      entry.send(event)
+    } catch {
+      // A dead stream cleans itself up.
+    }
+  }
+}
+
 function deliver(
   entries: Iterable<Entry>,
   event: RoomEvent | ((entry: Entry) => RoomEvent)
@@ -99,6 +148,9 @@ function deliver(
 /** Routes one notification from Postgres to this process's streams. */
 export function dispatch(notification: Notification, now = Date.now()) {
   if (notification.kind === "ping") return
+  // Any change in any space, private ones included: the admin hears only
+  // that it happened and refetches the counts.
+  if (notification.kind === "change") deliverAdmins({ type: "activity" })
   const room = rooms().bySpace.get(notification.spaceId)
   if (!room) return
 
@@ -135,4 +187,5 @@ export function dispatch(notification: Notification, now = Date.now()) {
 /** The LISTEN dropped and came back: whatever was said meanwhile is lost. */
 export function resyncAll() {
   for (const room of rooms().bySpace.values()) deliver(room, { type: "resync" })
+  deliverAdmins({ type: "resync" })
 }

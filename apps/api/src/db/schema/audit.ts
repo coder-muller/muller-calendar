@@ -61,6 +61,9 @@ export const auditLog = pgTable(
       table.actorId,
       table.createdAt
     ),
+    // The platform admin's activity counts read a time range across every
+    // space; the indexes above all lead with the space.
+    index("auditLog_createdAt_idx").on(table.createdAt),
   ]
 )
 

@@ -14,6 +14,12 @@ import { deleteOwnedImages } from "../images/cleanup"
 import { requireSession, type SessionEnv } from "../http/session"
 import { jsonBody, queryParams } from "../http/validate"
 import { publishChange, publishRevoke } from "../realtime/publish"
+import {
+  isAtCapacity,
+  isUserAtCapacity,
+  subscribeAdmin,
+} from "../realtime/rooms"
+import { sseFrame, sseResponse } from "../realtime/sse"
 import type { Executor } from "../spaces/db"
 import { deleteSpace } from "../spaces/ownership"
 import { hasOwnerRole } from "../spaces/permissions"
@@ -21,6 +27,8 @@ import { loadOneMemberAccess } from "../calendar/member-access"
 import { escapeLike } from "../calendar/search"
 import { accessSnapshot } from "../spaces/member-audit"
 import { presetOf } from "../spaces/shared"
+import { loadActivity } from "./activity"
+import { ACTIVITY_RANGES, canonicalTimeZone } from "./activity-range"
 import {
   ADMIN_PAGE_SIZE,
   ADMIN_ROLE,
@@ -54,6 +62,28 @@ const listQuery = z.object({
 })
 
 const userParam = z.string().min(1).max(100)
+
+const activityQuery = z.object({
+  range: z.enum(ACTIVITY_RANGES),
+  tz: z
+    .string()
+    .max(64)
+    .transform((value, ctx) => {
+      const canonical = canonicalTimeZone(value)
+      if (!canonical) {
+        ctx.addIssue({ code: "custom", message: "Unknown time zone" })
+        return z.NEVER
+      }
+      return canonical
+    }),
+})
+
+/**
+ * The stream says "something happened" at most this often: a busy minute
+ * on the platform costs each admin tab one refetch per window, not one per
+ * change.
+ */
+const ACTIVITY_FRAME_MS = 2_000
 
 const banBody = withProof({
   reason: z.string().trim().min(1).max(BAN_REASON_MAX_LENGTH),
@@ -253,6 +283,59 @@ export const adminRoutes = new Hono<SessionEnv>()
       total: total?.value ?? 0,
       nextOffset:
         rows.length > ADMIN_PAGE_SIZE ? offset + ADMIN_PAGE_SIZE : null,
+    })
+  })
+
+  /**
+   * How much the spaces did over a period, in the admin's time zone: counts
+   * per bucket, the period before, distinct spaces and people, and counts
+   * per kind. Never a space, a person or what was done.
+   */
+  .get("/activity", queryParams(activityQuery), async (c) => {
+    const { range, tz } = c.req.valid("query")
+    const report = await loadActivity(range, tz)
+    return c.json(report, 200, { "Cache-Control": "no-store" })
+  })
+
+  /**
+   * `activity` frames (no data but the time) whenever any space changes,
+   * throttled to one per 2 s with the last one never dropped; `resync` when
+   * signals may have been missed. Same heartbeat, max age and limits as the
+   * spaces' stream.
+   */
+  .get("/activity/stream", (c) => {
+    const userId = c.var.user.id
+    if (isAtCapacity() || isUserAtCapacity(userId)) {
+      return c.json(
+        { code: "REALTIME_FULL", message: "Too many open streams" },
+        503,
+        { "Retry-After": "30" }
+      )
+    }
+
+    return sseResponse(c, ({ send }) => {
+      let lastSent = 0
+      let pending: ReturnType<typeof setTimeout> | null = null
+      const flush = () => {
+        pending = null
+        lastSent = Date.now()
+        send(sseFrame("activity", { at: lastSent }))
+      }
+      const release = subscribeAdmin(userId, (event) => {
+        if (event.type === "resync") {
+          send(sseFrame("resync", { at: Date.now() }))
+          return
+        }
+        if (pending) return
+        const wait = lastSent + ACTIVITY_FRAME_MS - Date.now()
+        if (wait <= 0) flush()
+        else pending = setTimeout(flush, wait)
+      })
+      if (!release) return null
+      return () => {
+        if (pending) clearTimeout(pending)
+        release()
+      }
     })
   })
 
