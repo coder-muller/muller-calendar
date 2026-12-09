@@ -65,6 +65,9 @@ export function useEvent(id: string) {
       return hit ? [hit] : undefined
     },
     initialDataUpdatedAt: 0,
+    // Dropped as soon as the sheet closes: a kept "not found" (from a delete
+    // later undone) would otherwise greet the next open of the same event.
+    gcTime: 0,
     select: (list): CalendarEvent | null => {
       const wire = list.find((e) => e.id === id)
       return wire ? parseEvent(wire) : null

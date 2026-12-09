@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query"
 import * as Haptics from "expo-haptics"
+import { useEffect } from "react"
 import { router, useLocalSearchParams } from "expo-router"
 import { SymbolView, type SFSymbol } from "expo-symbols"
 import {
@@ -29,6 +31,7 @@ import {
   useEvent,
   useRestoreEvent,
 } from "@/features/calendar/event-api"
+import { EventHistory } from "@/features/calendar/event-history"
 import { askSeriesScope } from "@/features/calendar/series-scope"
 import { errorMessage } from "@/lib/api"
 import { useNow } from "@/lib/use-now"
@@ -89,6 +92,13 @@ export default function EventDetail() {
   const restore = useRestoreEvent()
   const toast = useToast()
   const now = useNow()
+  const queryClient = useQueryClient()
+
+  // Opened from a stale window (deleted elsewhere): the lists drop it too.
+  const gone = !event.isPending && !event.isFetching && event.data === null
+  useEffect(() => {
+    if (gone) void queryClient.invalidateQueries({ queryKey: ["space"] })
+  }, [gone, queryClient])
 
   if (event.isPending) {
     return (
@@ -254,12 +264,6 @@ export default function EventDetail() {
         </Txt>
       ) : null}
 
-      {data.createdBy ? (
-        <Txt variant="footnote" tone="muted">
-          Criado por {data.createdBy.name}
-        </Txt>
-      ) : null}
-
       {remove.error ? (
         <Txt variant="footnote" tone="destructive" accessibilityRole="alert">
           {errorMessage(
@@ -314,6 +318,14 @@ export default function EventDetail() {
           ) : null}
         </View>
       )}
+
+      <EventHistory eventId={data.eventId} />
+
+      {data.createdBy ? (
+        <Txt variant="footnote" tone="muted">
+          Criado por {data.createdBy.name}
+        </Txt>
+      ) : null}
     </ScrollView>
   )
 }
