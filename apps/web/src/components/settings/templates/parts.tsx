@@ -144,8 +144,8 @@ function linesOf(text: string, ranges: readonly FieldRange[]) {
 }
 
 /**
- * How the new event opens, nothing filled in: each spot highlighted, and a
- * list spot as its first item with a hint that Enter makes the next one.
+ * How the new event opens, nothing filled in: each spot highlighted, and
+ * every list spot as its first item with a hint that Enter makes the next one.
  */
 export function TemplatePreview({
   title,
@@ -158,8 +158,7 @@ export function TemplatePreview({
   const titleText = state.text.title
   const titleRanges = rangesOf(state, "title")
   const lines = linesOf(state.text.description, rangesOf(state, "description"))
-  // One hint is enough: the first list item says how the rest are made.
-  const hintAt = lines.findIndex((line) => line.ranges.some((r) => r.list))
+  // Every list gets the hint, so a second one never reads as plain text.
 
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border bg-muted/30 px-4 py-3.5">
@@ -181,7 +180,7 @@ export function TemplatePreview({
             // oxlint-disable-next-line react/no-array-index-key
             <div key={index} className="min-h-6">
               <Marked {...line} />
-              {index === hintAt ? (
+              {line.ranges.some((range) => range.list) ? (
                 <kbd className="ml-2 inline-flex h-5 items-center gap-1 rounded-[5px] border bg-background/60 px-1.5 align-middle font-mono text-[11px] leading-none whitespace-nowrap text-muted-foreground/80">
                   ↵<span className="font-sans">novo item</span>
                 </kbd>

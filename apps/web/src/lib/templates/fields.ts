@@ -72,7 +72,9 @@ function listInfoAt(
   const match = LIST_LEAD.exec(before.slice(cut + 1))
   if (!match) return null
   const after = statics[index + 1] ?? ""
-  const alone = after.startsWith("\n") || (index === count - 1 && after === "")
+  // Spaces typed after the spot (easy to miss) still leave it alone.
+  const alone =
+    /^[ \t]*\n/.test(after) || (index === count - 1 && /^[ \t]*$/.test(after))
   if (!alone) return null
   return {
     indent: match[1] ?? "",

@@ -123,8 +123,11 @@ export function TemplatesPage() {
   )
   const openNew = useCallback(() => openTarget({ kind: "new" }), [openTarget])
 
+  // The discard question closes with the panel: its "Descartar" button is a
+  // plain button, not a dialog close.
   const closeNow = useCallback(() => {
     dirtyRef.current = false
+    setDiscardOpen(false)
     setOpen(false)
   }, [])
   const requestClose = useCallback(() => {

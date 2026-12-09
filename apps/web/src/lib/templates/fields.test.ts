@@ -187,6 +187,27 @@ describe("lists", () => {
     expect(result?.selection).toEqual([5, 5])
   })
 
+  test("a list spot followed by trailing spaces is still a list, last spot included", () => {
+    const state = tpl(
+      "",
+      "Acusação: \n1. {Acusação} \n\nDefesa: \n1. {Defesa} "
+    )
+    const lists = rangesOf(state, "description").map((r) => Boolean(r.list))
+    expect(lists).toEqual([true, true])
+    const filled = fill(state, "description", 1, "Bia").state
+    const text = filled.text.description
+    const end = text.length - 1
+    const next = edit(
+      filled,
+      "description",
+      text.slice(0, end) + "\n" + text.slice(end),
+      end + 1
+    )
+    expect(next.state.text.description).toBe(
+      "Acusação: \n1. Acusação \n\nDefesa: \n1. Bia\n2.  "
+    )
+  })
+
   test("Backspace elsewhere in an item is not taken over", () => {
     const state = tpl("", "• {Membro}")
     const two = edit(
