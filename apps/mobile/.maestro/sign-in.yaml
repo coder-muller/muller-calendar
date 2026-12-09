@@ -1,0 +1,40 @@
+# Signs in with the local test account (see scripts/e2e.sh) and lands on the calendar.
+appId: sh.muller.calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Entrar"
+    timeout: 20000
+- tapOn: "nome@exemplo.com"
+- inputText: ${EMAIL}
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible: "Sua senha"
+    timeout: 5000
+- tapOn:
+    text: "Senha"
+    index: 1
+- inputText: ${PASSWORD}
+- tapOn: "Entrar"
+- extendedWaitUntil:
+    visible:
+      text: "Calendário|Seu espaço"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "SEUS ESPAÇOS"
+    commands:
+      - tapOn:
+          text: "Abrir"
+          index: 0
+- runFlow:
+    when:
+      visible: "Seu espaço"
+    commands:
+      - tapOn: "Escritório, Família, Clube…"
+      - inputText: "Escritório E2E"
+      - tapOn: "Criar espaço"
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 15000
+- takeScreenshot: ${OUT}/home
