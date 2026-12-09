@@ -14,7 +14,9 @@
     "./calendar/event-search": "./src/lib/calendar/event-search.ts",
     "./templates/fields": "./src/lib/templates/fields.ts",
     "./templates/types": "./src/lib/templates/types.ts",
-    "./spaces/member-access": "./src/lib/spaces/member-access.ts"
+    "./spaces/member-access": "./src/lib/spaces/member-access.ts",
+    "./calendar/activity": "./src/lib/calendar/activity.ts",
+    "./calendar/activity-copy": "./src/lib/calendar/activity-copy.ts"
   },
   "private": true,
   "scripts": {
