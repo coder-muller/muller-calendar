@@ -147,7 +147,14 @@ export function ListRow({
       ) : (
         leading
       )}
-      <View style={[styles.text, centered ? styles.centered : null]}>
+      <View
+        style={[
+          styles.text,
+          centered ? styles.centered : null,
+          // Beside a control the label keeps its width and the control gives way.
+          trailing ? styles.textBesideControl : null,
+        ]}
+      >
         <Txt
           tone={tone === "destructive" ? "destructive" : "default"}
           style={disabled ? styles.dim : null}
@@ -179,7 +186,7 @@ export function ListRow({
           tintColor={colors.foreground}
         />
       ) : null}
-      {trailing}
+      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       {chevron && !pending ? (
         <SymbolView
           name="chevron.right"
@@ -259,6 +266,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   text: { flex: 1, gap: 2 },
+  textBesideControl: { flexShrink: 0 },
+  trailing: { flexShrink: 1, alignItems: "flex-end" },
   centered: { alignItems: "center" },
   value: { flexShrink: 1, maxWidth: "50%", textAlign: "right" },
   dim: { opacity: 0.5 },

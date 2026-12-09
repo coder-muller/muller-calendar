@@ -158,7 +158,12 @@ function EventForm({
     ...(preset
       ? []
       : [{ value: "custom", label: "Personalizado (definido no site)" }]),
-    ...presets.map((p) => ({ value: p.key as string, label: p.label })),
+    ...presets.map((p) => ({
+      value: p.key as string,
+      // The menu's button shows the choice beside "Repetir": the web's long
+      // weekdays label would push the row past the screen.
+      label: p.key === "weekdays" ? "Dias úteis (seg. a sex.)" : p.label,
+    })),
   ]
 
   function change(next: EventInput) {
@@ -334,20 +339,22 @@ function EventForm({
         {applied && applied.fields.length > 0 ? (
           <ListSection footer="Campos deixados em branco saem do texto.">
             {applied.fields.map((field) => (
-              <TextInput
-                key={field.name}
-                value={fields[field.name] ?? ""}
-                onChangeText={(text) =>
-                  setFields({ ...fields, [field.name]: text })
-                }
-                placeholder={
-                  field.list ? `${field.name} (um por linha)` : field.name
-                }
-                placeholderTextColor={colors.ring}
-                multiline={field.list}
-                accessibilityLabel={field.name}
-                style={[styles.rowInput, { color: colors.foreground }]}
-              />
+              <View key={field.name} style={styles.fieldRow}>
+                <Txt variant="footnote" tone="muted" numberOfLines={1}>
+                  {field.name}
+                </Txt>
+                <TextInput
+                  value={fields[field.name] ?? ""}
+                  onChangeText={(text) =>
+                    setFields({ ...fields, [field.name]: text })
+                  }
+                  placeholder={field.list ? "Um item por linha" : "Preencher"}
+                  placeholderTextColor={colors.ring}
+                  multiline={field.list}
+                  accessibilityLabel={field.name}
+                  style={[styles.fieldInput, { color: colors.foreground }]}
+                />
+              </View>
             ))}
           </ListSection>
         ) : null}
@@ -603,6 +610,14 @@ const styles = StyleSheet.create({
   description: { minHeight: 120, textAlignVertical: "top" },
   failure: { paddingHorizontal: 16 },
   hidden: { display: "none" },
+  // A template field: its name above what is typed, so a filled one still says what it is.
+  fieldRow: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 2 },
+  fieldInput: {
+    fontFamily: fonts.sans,
+    fontSize: 17,
+    minHeight: 26,
+    padding: 0,
+  },
   preview: { padding: 16, lineHeight: 22 },
   headerButton: { paddingHorizontal: 4 },
 })
