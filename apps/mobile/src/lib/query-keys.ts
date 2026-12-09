@@ -21,4 +21,11 @@ export const queryKeys = {
   mySpaces: ["spaces", "mine"] as const,
   myInvitations: ["invitations", "mine"] as const,
   sessions: ["account", "sessions"] as const,
+  /** The space's Brazilian-holidays setting (on/off and categories). */
+  holidays: (spaceId: string | null) => ["space", spaceId, "holidays"] as const,
+  /** Prefix of every event search of the space. */
+  eventSearches: (spaceId: string | null) =>
+    ["space", spaceId, "event-search"] as const,
+  /** Spaces I own, with who could take each over (the delete-account plan). */
+  ownedSpaces: ["account", "owned-spaces"] as const,
 } as const
