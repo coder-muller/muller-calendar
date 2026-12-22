@@ -16,7 +16,7 @@ Em uso em [calendar.muller.sh](https://calendar.muller.sh).
 
 ## Rodando localmente
 
-Você precisa do [Bun](https://bun.sh) 1.3, do Node 20.19 ou mais recente e de um PostgreSQL (o CI usa o 18).
+Você precisa do [Bun](https://bun.sh) 1.5, do Node 20.19 ou mais recente e de um PostgreSQL (o CI usa o 18).
 
 ```bash
 git clone https://github.com/coder-muller/muller-calendar.git
