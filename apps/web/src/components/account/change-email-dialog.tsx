@@ -238,7 +238,9 @@ function ChangeEmailBody({
                 }
                 onSuccess={() => {
                   close()
-                  toast.success("E-mail alterado. Avisamos o endereço antigo.")
+                  toast.success("E-mail alterado", {
+                    description: "Avisamos o endereço antigo.",
+                  })
                 }}
                 onResend={resendToNewEmail}
               />

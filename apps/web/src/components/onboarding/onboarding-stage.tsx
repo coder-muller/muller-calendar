@@ -73,7 +73,7 @@ export function OnboardingShell({
                       toast.error(
                         apiErrorMessage(
                           error,
-                          "Não foi possível sair. Tente novamente."
+                          "Não foi possível sair. Tente de novo."
                         )
                       ),
                   })

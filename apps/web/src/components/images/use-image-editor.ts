@@ -167,7 +167,7 @@ export function useImageEditor({
       await latest.current.ops.restore?.(target)
     } catch (failure) {
       toast.error(
-        apiErrorMessage(failure, "Não foi possível desfazer. Tente novamente.")
+        apiErrorMessage(failure, "Não foi possível desfazer. Tente de novo.")
       )
     }
   }, [])
@@ -328,7 +328,7 @@ export function useImageEditor({
       if (!silent) announce(copy.updated, previous, change, at)
     } catch (failure) {
       toast.error(
-        apiErrorMessage(failure, "Não foi possível salvar. Tente novamente.")
+        apiErrorMessage(failure, "Não foi possível salvar. Tente de novo.")
       )
     } finally {
       busyRef.current = false

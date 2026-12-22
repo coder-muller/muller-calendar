@@ -157,7 +157,7 @@ export function useSetCalendarHidden() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível mostrar ou ocultar o calendário. Tente novamente."
+          "Não foi possível mostrar ou ocultar o calendário. Tente de novo."
         )
       )
     },
@@ -208,7 +208,7 @@ export function useShowOnlyCalendar() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível mudar os calendários visíveis. Tente novamente."
+          "Não foi possível mudar os calendários visíveis. Tente de novo."
         )
       )
     },

@@ -483,9 +483,8 @@ export function TransferFlow({
               ...proof,
             })
             toast.success(
-              result.left
-                ? `${choice.member.name} agora é ${owner} do espaço. Você saiu do espaço.`
-                : `${choice.member.name} agora é ${owner} do espaço.`
+              `${choice.member.name} agora é ${owner} do espaço`,
+              result.left ? { description: "Você saiu do espaço." } : undefined
             )
           }}
         >

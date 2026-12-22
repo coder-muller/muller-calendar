@@ -120,7 +120,7 @@ export function useUpdateEventPalette() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível salvar as cores. Tente novamente."
+          "Não foi possível salvar as cores. Tente de novo."
         )
       )
     },

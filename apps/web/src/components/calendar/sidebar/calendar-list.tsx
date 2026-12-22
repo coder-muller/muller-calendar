@@ -131,7 +131,7 @@ export function CalendarList() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível excluir o calendário. Tente novamente."
+          "Não foi possível excluir o calendário. Tente de novo."
         )
       )
     } finally {

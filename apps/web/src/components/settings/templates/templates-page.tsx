@@ -190,7 +190,7 @@ export function TemplatesPage() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível excluir o modelo. Tente novamente."
+          "Não foi possível excluir o modelo. Tente de novo."
         )
       )
     }
