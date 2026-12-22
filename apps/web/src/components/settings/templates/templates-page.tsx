@@ -147,7 +147,7 @@ export function TemplatesPage() {
   useEffect(() => {
     if (canUpdate || !lostEditsRef.current) return
     lostEditsRef.current = false
-    toast("Seu acesso a modelos mudou.")
+    toast("Seu acesso a modelos mudou")
   }, [canUpdate])
 
   const found =
@@ -178,14 +178,14 @@ export function TemplatesPage() {
   useEffect(() => {
     if (!goneId) return
     dirtyRef.current = false
-    toast("Este modelo foi excluído por outra pessoa.")
+    toast("Este modelo foi excluído por outra pessoa")
   }, [goneId])
 
   async function deleteTemplate(template: Template) {
     closeNow()
     try {
       await remove.mutateAsync({ id: template.id })
-      toast("Modelo excluído")
+      toast.success("Modelo excluído")
     } catch (error) {
       toast.error(
         apiErrorMessage(

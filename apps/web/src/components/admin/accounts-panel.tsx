@@ -123,7 +123,7 @@ export function AccountsPanel() {
       )
       return
     }
-    toast(`Conta de ${user.name} reativada`)
+    toast.success(`Conta de ${user.name} reativada`)
   }
 
   return (
@@ -339,7 +339,7 @@ function PendingConfirmation({
         confirmLabel="Suspender conta"
         onConfirm={async ({ proof }) => {
           await onBan(proof)
-          toast(`Conta de ${user.name} suspensa`, {
+          toast.success(`Conta de ${user.name} suspensa`, {
             description: `Suspensa ${banUntilLong(
               duration === "permanent"
                 ? null
@@ -370,7 +370,7 @@ function PendingConfirmation({
         confirmLabel="Encerrar sessões"
         onConfirm={async ({ proof }) => {
           await onRevoke(proof)
-          toast(`Sessões de ${user.name} encerradas`)
+          toast.success(`Sessões de ${user.name} encerradas`)
         }}
       >
         {who}
@@ -392,7 +392,7 @@ function PendingConfirmation({
       }}
       onConfirm={async ({ proof, confirmName }) => {
         await onRemove(proof, confirmName ?? "")
-        toast(`Conta de ${user.name} removida`)
+        toast.success(`Conta de ${user.name} removida`)
       }}
     >
       {who}

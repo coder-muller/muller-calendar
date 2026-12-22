@@ -158,7 +158,9 @@ export function useImageEditor({
    */
   const sameScope = useCallback((at: string | null | undefined) => {
     if (latest.current.ops.scope?.() === at) return true
-    toast.error("Você trocou de espaço. Refaça a alteração por lá.")
+    toast.error("Você trocou de espaço", {
+      description: "Refaça a alteração por lá.",
+    })
     return false
   }, [])
 

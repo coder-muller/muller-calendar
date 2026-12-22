@@ -218,7 +218,7 @@ export function useUpdateMemberAccess() {
               show(chain.confirmed)
               const message = apiErrorMessage(
                 error,
-                "Não foi possível salvar o acesso. Tente novamente."
+                "Não foi possível salvar o acesso. Tente de novo."
               )
               if (message) toast.error(message)
               return
