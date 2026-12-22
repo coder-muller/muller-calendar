@@ -38,7 +38,7 @@ export function ToastCard({
       role={kind === "error" ? "alert" : "status"}
       aria-atomic="true"
       className={cn(
-        "relative flex w-full items-stretch rounded-xl bg-popover text-popover-foreground",
+        "toast-card relative flex w-full items-stretch rounded-xl bg-popover text-popover-foreground",
         "shadow-[0_0_0_1px_oklch(0_0_0/0.06),0_1px_2px_oklch(0_0_0/0.06),0_10px_28px_-8px_oklch(0_0_0/0.18)]",
         "dark:shadow-[0_0_0_1px_oklch(1_0_0/0.1),0_10px_28px_-8px_oklch(0_0_0/0.6)]"
       )}

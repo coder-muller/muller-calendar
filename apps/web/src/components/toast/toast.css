@@ -2,7 +2,7 @@
  * The toast's place and motion: the success check draws in once the card
  * lands, and the ring around the close button counts the time down. The
  * countdown stops whenever Sonner stops its timer: the stack open (hover), a
- * swipe under way, or the page hidden.
+ * press or swipe under way, or the page hidden.
  */
 :root {
   --toast-bottom: 24px;
@@ -13,6 +13,23 @@
   :root {
     --toast-bottom: calc(1rem + env(safe-area-inset-bottom, 0px) + 56px + 16px);
   }
+}
+
+/*
+ * The stack closed: the cards behind are only an edge, as tall as the front
+ * one (Sonner sizes the row; it hides the content of its own toasts only).
+ */
+[data-sonner-toast] .toast-card > * {
+  transition: opacity 200ms var(--ease-out-strong);
+}
+
+[data-sonner-toast][data-expanded="false"][data-front="false"] .toast-card {
+  height: 100%;
+}
+
+[data-sonner-toast][data-expanded="false"][data-front="false"] .toast-card > * {
+  opacity: 0;
+  pointer-events: none;
 }
 
 @keyframes toast-draw {
@@ -41,6 +58,7 @@
   animation: toast-timer linear forwards;
 }
 
+[data-sonner-toaster]:active .toast-timer,
 [data-sonner-toast][data-expanded="true"] .toast-timer,
 [data-sonner-toast][data-swiping="true"] .toast-timer,
 html[data-page-hidden] .toast-timer {
