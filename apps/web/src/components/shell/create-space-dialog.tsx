@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router"
-import { toast } from "@/lib/toast"
 
 import {
   Dialog,
@@ -42,7 +41,6 @@ export function CreateSpaceDialog({
           onCancel={() => onOpenChange(false)}
           onCreated={async () => {
             onOpenChange(false)
-            toast.success("Espaço criado")
             await navigate({ to: "/calendar" })
           }}
         />

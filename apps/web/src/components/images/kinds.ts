@@ -22,7 +22,7 @@ export const KINDS = {
     save: "Salvar foto",
     uploading: "Enviando foto",
     uploadFailed: "Não foi possível enviar a foto.",
-    removeFailed: "Não foi possível remover a foto. Tente novamente.",
+    removeFailed: "Não foi possível remover a foto. Tente de novo.",
   },
   space: {
     slot: "logo",
@@ -41,7 +41,7 @@ export const KINDS = {
     save: "Salvar logo",
     uploading: "Enviando logo",
     uploadFailed: "Não foi possível enviar o logo.",
-    removeFailed: "Não foi possível remover o logo. Tente novamente.",
+    removeFailed: "Não foi possível remover o logo. Tente de novo.",
   },
 } as const satisfies Record<
   ImageKind,

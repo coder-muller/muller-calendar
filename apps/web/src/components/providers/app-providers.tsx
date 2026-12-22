@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react"
 import { QueryClientProvider } from "@tanstack/react-query"
 
-import { AppToaster } from "@/components/shell/app-toaster"
+import { AppToaster } from "@/components/toast/app-toaster"
 import { queryClient } from "@/lib/query-client"
 
 /**

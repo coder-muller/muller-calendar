@@ -7,7 +7,7 @@ import { FormError, TextField } from "@/components/auth/text-field"
 import { ImageField } from "@/components/images/image-field"
 import { useLocalLogo } from "@/components/images/use-local-logo"
 import { apiErrorMessage } from "@/lib/api"
-import { LOGO_NOT_SENT } from "@/lib/spaces/logo"
+import { LOGO_NOT_SENT, LOGO_NOT_SENT_HINT } from "@/lib/spaces/logo"
 import { spaceNameSchema, SPACE_NAME_MAX } from "@/lib/spaces/schemas"
 import { useCreateSpace } from "@/lib/spaces/space-mutations"
 import { toast } from "@/lib/toast"
@@ -62,7 +62,8 @@ export function CreateSpaceForm({
     }
 
     await onCreated()
-    if (!logoSent) toast.warning(LOGO_NOT_SENT)
+    if (!logoSent)
+      toast.warning(LOGO_NOT_SENT, { description: LOGO_NOT_SENT_HINT })
   }
 
   return (

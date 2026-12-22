@@ -372,7 +372,7 @@ export function EventSheetProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         // Someone else put it back first: it is there, which is what was asked.
         if (isApiError(error) && error.code === "ALREADY_RESTORED") {
-          toast.success(apiErrorMessage(error, "Evento restaurado"))
+          toast.success("Evento restaurado")
           return
         }
         restoring.current.delete(undo)

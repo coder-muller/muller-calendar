@@ -11,7 +11,7 @@ import { useLocalLogo } from "@/components/images/use-local-logo"
 import { OnboardingPane } from "@/components/onboarding/onboarding-stage"
 import { useCreateFirstSpace } from "@/components/onboarding/use-onboarding-actions"
 import { apiErrorMessage } from "@/lib/api"
-import { LOGO_NOT_SENT } from "@/lib/spaces/logo"
+import { LOGO_NOT_SENT, LOGO_NOT_SENT_HINT } from "@/lib/spaces/logo"
 import { SPACE_NAME_MAX, spaceNameSchema } from "@/lib/spaces/schemas"
 import { toast } from "@/lib/toast"
 
@@ -45,7 +45,8 @@ export function CreateStep({ onBack }: { onBack?: (() => void) | undefined }) {
         logo: logo.drawn,
         logoBlob: logo.blob,
       })
-      if (!result.logoSent) toast.warning(LOGO_NOT_SENT)
+      if (!result.logoSent)
+        toast.warning(LOGO_NOT_SENT, { description: LOGO_NOT_SENT_HINT })
     } catch (error) {
       form.setError("root", {
         message: apiErrorMessage(

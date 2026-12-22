@@ -1,8 +1,8 @@
 import { randomLogoSeed, spaceLogoUrl } from "api/spaces-shared"
 
 /** Shown when a space was created but the picture chosen for it did not go up. */
-export const LOGO_NOT_SENT =
-  "Espaço criado, mas o logo não foi enviado. Você pode enviar de novo em Configurações."
+export const LOGO_NOT_SENT = "Espaço criado, mas o logo não foi enviado"
+export const LOGO_NOT_SENT_HINT = "Você pode enviar de novo em Configurações."
 
 /** A fresh logo in the shared style: a new space's default, and "Sortear logo". */
 export function randomSpaceLogo(): string {

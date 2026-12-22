@@ -352,7 +352,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
               toast.error(
                 apiErrorMessage(
                   error,
-                  "Não foi possível trocar de espaço. Tente novamente."
+                  "Não foi possível trocar de espaço. Tente de novo."
                 )
               )
             }
@@ -363,10 +363,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
           signOut(undefined, {
             onError: (error) =>
               toast.error(
-                apiErrorMessage(
-                  error,
-                  "Não foi possível sair. Tente novamente."
-                )
+                apiErrorMessage(error, "Não foi possível sair. Tente de novo.")
               ),
           })
           return

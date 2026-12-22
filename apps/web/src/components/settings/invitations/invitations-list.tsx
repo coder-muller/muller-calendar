@@ -63,8 +63,8 @@ export function InvitationsList() {
         apiErrorMessage(
           error,
           outcome === "accepted"
-            ? "Não foi possível aceitar o convite. Tente novamente."
-            : "Não foi possível recusar o convite. Tente novamente."
+            ? "Não foi possível aceitar o convite. Tente de novo."
+            : "Não foi possível recusar o convite. Tente de novo."
         )
       )
     } finally {
@@ -81,7 +81,7 @@ export function InvitationsList() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível abrir o espaço. Tente novamente."
+          "Não foi possível abrir o espaço. Tente de novo."
         )
       )
       setBusy(null)

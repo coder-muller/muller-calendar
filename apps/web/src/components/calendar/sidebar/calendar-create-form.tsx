@@ -88,7 +88,7 @@ export function CalendarCreateForm({
           toast.error(
             apiErrorMessage(
               error,
-              "Não foi possível criar o calendário. Tente novamente."
+              "Não foi possível criar o calendário. Tente de novo."
             )
           ),
       }

@@ -57,7 +57,7 @@ export function DangerZone({ spaceName }: { spaceName: string }) {
             confirmName: confirmName ?? spaceName,
             ...proof,
           })
-          toast.success("Espaço excluído.")
+          toast.success("Espaço excluído")
         }}
       />
     </>
@@ -75,7 +75,7 @@ export function LeaveSection({ spaceName }: { spaceName: string }) {
     try {
       await leave.mutateAsync()
       setOpen(false)
-      toast.success(`Você saiu de ${spaceName}.`)
+      toast.success(`Você saiu de ${spaceName}`)
     } catch (failure) {
       setError(
         apiErrorMessage(failure, "Não foi possível sair. Tente novamente.")

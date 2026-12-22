@@ -147,12 +147,6 @@ export type FormInitial = {
   templateId?: string
 }
 
-const SAVED: Record<SeriesScope, string> = {
-  this: "Alterações salvas",
-  following: "Salvo neste e nos seguintes",
-  all: "Salvo em todos os eventos",
-}
-
 /** Only this field re-renders as the description grows past the warning. */
 function DescriptionCount({ control }: { control: Control<Input> }) {
   const length = useWatch({ control, name: "description" }).length
@@ -437,11 +431,6 @@ export function EventForm({
     }
 
     if (isCreate) rememberCalendar(values.calendarId)
-    toast.success(
-      isCreate
-        ? "Evento criado"
-        : (SAVED[scope ?? "this"] ?? "Alterações salvas")
-    )
     onClose()
   }
 
