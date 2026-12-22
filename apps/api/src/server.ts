@@ -286,6 +286,7 @@ async function finalizeJson(
     if (ifNoneMatchHits(request.get("If-None-Match"), etag)) {
       headers.delete("Content-Type")
       headers.delete("Content-Length")
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- @types/bun's Headers is not undici's class
       return new Response(null, { status: 304, headers })
     }
   }
@@ -299,6 +300,7 @@ async function finalizeJson(
   return new Response(body, {
     status: res.status,
     statusText: res.statusText,
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- @types/bun's Headers is not undici's class
     headers,
   })
 }
