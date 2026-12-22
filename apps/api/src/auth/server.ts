@@ -1,3 +1,4 @@
+import { expo } from "@better-auth/expo"
 import { passkey } from "@better-auth/passkey"
 import { betterAuth } from "better-auth"
 import { and, eq, or } from "drizzle-orm"
@@ -123,6 +124,9 @@ function checkUserFields<T extends Record<string, unknown>>(user: T) {
   return data ? { data: { ...row, ...data } } : undefined
 }
 
+/** The iOS app's URL scheme (`scheme` in apps/mobile/app.json). */
+const MOBILE_ORIGIN = "mullercalendar://"
+
 function forbidden() {
   return APIError.from("FORBIDDEN", {
     code: "FORBIDDEN",
@@ -136,7 +140,11 @@ function createAuth() {
     appName: "Müller Calendar",
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin],
+    /**
+     * The iOS app (apps/mobile) has no web origin: it sends its URL scheme,
+     * which the expo plugin below turns into the `Origin` of the request.
+     */
+    trustedOrigins: [new URL(env.BETTER_AUTH_URL).origin, MOBILE_ORIGIN],
 
     /**
      * Raw HTTP routes the browser must not call (`auth.api.*` still works).
@@ -205,6 +213,8 @@ function createAuth() {
       "/admin/set-role",
       "/admin/set-user-password",
       "/admin/update-user",
+      // The app signs in with e-mail, code or password only: no OAuth to proxy.
+      "/expo-authorization-proxy",
     ],
 
     advanced: {
@@ -469,6 +479,13 @@ function createAuth() {
     },
 
     plugins: [
+      /**
+       * The native app's requests carry `expo-origin` (no browser sets an
+       * `Origin` there); the plugin copies it into `Origin`, so the same
+       * trusted-origin check covers web and app. A browser cannot use it: it
+       * always sends `Origin`, which the plugin then leaves alone.
+       */
+      expo(),
       /**
        * Bans (with their reason and end date) and the `role` column. A ban
        * deletes every session at once and refuses new ones whatever the way

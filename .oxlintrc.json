@@ -35,6 +35,16 @@
         "typescript/no-unsafe-type-assertion": "off",
         "eslint/no-shadow": "off"
       }
+    },
+    {
+      // The iOS app renders native views, not DOM: there is no <search> tag
+      // to prefer (NativeTabs takes role="search"), and focusing the one
+      // field of a sign-in step is the platform's own convention.
+      "files": ["apps/mobile/**"],
+      "rules": {
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "jsx-a11y/no-autofocus": "off"
+      }
     }
   ],
   "ignorePatterns": [
@@ -43,6 +53,10 @@
     "**/.turbo/**",
     "**/coverage/**",
     "**/routeTree.gen.ts",
-    "**/*.gen.ts"
+    "**/*.gen.ts",
+    "apps/mobile/ios/**",
+    "apps/mobile/android/**",
+    "apps/mobile/.expo/**",
+    "apps/mobile/expo-env.d.ts"
   ]
 }

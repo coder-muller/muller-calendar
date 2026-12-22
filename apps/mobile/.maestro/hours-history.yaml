@@ -1,0 +1,31 @@
+# The hour grid shows a new event as a block; its sheet shows the history.
+appId: sh.muller.calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 20000
+- tapOn: "Novo evento"
+- tapOn: "Título"
+- inputText: "Bloco E2E"
+- tapOn: "Adicionar"
+- extendedWaitUntil:
+    visible: "Evento criado"
+    timeout: 10000
+- tapOn: "Horas"
+- extendedWaitUntil:
+    visible: "Bloco E2E.*"
+    timeout: 5000
+- takeScreenshot: hours
+- tapOn: "Bloco E2E.*"
+- extendedWaitUntil:
+    visible: "Histórico"
+    timeout: 10000
+- takeScreenshot: history
+- waitForAnimationToEnd
+- tapOn: "Excluir evento"
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000
+- tapOn: "Lista"

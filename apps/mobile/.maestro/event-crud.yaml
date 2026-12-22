@@ -1,0 +1,55 @@
+# Creates an event for today, opens it, deletes it and undoes the delete.
+appId: sh.muller.calendar
+---
+- evalScript: ${output.title = 'Reunião E2E ' + Date.now().toString(36)}
+- launchApp
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 20000
+- tapOn: "Novo evento"
+- extendedWaitUntil:
+    visible: "Título"
+    timeout: 5000
+- tapOn: "Título"
+- inputText: ${output.title}
+- tapOn: "Adicionar"
+- extendedWaitUntil:
+    visible: "Evento criado"
+    timeout: 10000
+- takeScreenshot: event-created
+- scrollUntilVisible:
+    element: ${output.title + ".*"}
+    direction: DOWN
+    centerElement: true
+- tapOn: ${output.title + ".*"}
+- extendedWaitUntil:
+    visible: "Excluir evento"
+    timeout: 5000
+- takeScreenshot: event-detail
+- tapOn: "Excluir evento"
+# The system confirmation; while it is up it is the only thing on screen.
+- waitForAnimationToEnd
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000
+- tapOn: "Desfazer"
+- extendedWaitUntil:
+    visible: ${output.title + ".*"}
+    timeout: 10000
+- takeScreenshot: event-restored
+# Leaves the calendar as it was: delete for good.
+- scrollUntilVisible:
+    element: ${output.title + ".*"}
+    direction: DOWN
+    centerElement: true
+- tapOn: ${output.title + ".*"}
+- extendedWaitUntil:
+    visible: "Excluir evento"
+    timeout: 5000
+- waitForAnimationToEnd
+- tapOn: "Excluir evento"
+- tapOn: "Excluir evento"
+- extendedWaitUntil:
+    visible: "Evento excluído.*"
+    timeout: 10000

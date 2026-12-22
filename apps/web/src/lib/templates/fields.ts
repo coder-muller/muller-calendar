@@ -433,6 +433,24 @@ export function rangesOf(state: EditorState, side: Side): FieldRange[] {
   return render(state.parsed[side], state.values, state.listNames).ranges
 }
 
+/**
+ * Every field filled at once, as the iOS app's form does (one input per
+ * field instead of spots inside the text). A list field's value comes one
+ * item per line and gets the template's markers here.
+ */
+export function fillTemplate(
+  state: EditorState,
+  values: Readonly<Record<string, string>>
+): EditorState {
+  const { fields, lists } = state.parsed.description
+  const next: Values = {}
+  for (const [name, value] of Object.entries(values)) {
+    const info = lists?.[fields.indexOf(name)] ?? null
+    next[name] = info ? formatList(itemTexts(value), info) : value
+  }
+  return withValues(state, next)
+}
+
 /** New values, the attached sides rendered again. */
 function withValues(state: EditorState, values: Values): EditorState {
   const text = { ...state.text }
