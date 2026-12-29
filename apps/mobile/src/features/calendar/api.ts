@@ -16,6 +16,7 @@ import {
 import { useActiveSpaceId, useCurrentSpace } from "@/features/spaces/api"
 import { api, getBelievedSpaceId, SPACE_HEADER, unwrap } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
+import { freshnessOf } from "./freshness"
 import { eventColors, withAlpha, type ColorScheme } from "@/theme/tokens"
 import { useTheme } from "@/theme/use-theme"
 
@@ -116,6 +117,7 @@ export function useVisibleEvents(range: EventsRange) {
     isFetching: events.isFetching,
     isError: events.isError || calendars.isError,
     error: events.error ?? calendars.error,
+    freshness: freshnessOf(events),
     refetch: events.refetch,
   }
 }
