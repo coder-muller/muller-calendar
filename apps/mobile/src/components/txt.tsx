@@ -1,6 +1,7 @@
 import { Text, type TextProps, type TextStyle } from "react-native"
 
 import { fonts } from "@/theme/tokens"
+import { MAX_TEXT_SCALE } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 type Variant =
@@ -74,7 +75,7 @@ export function Txt({
 
   return (
     <Text
-      maxFontSizeMultiplier={1.6}
+      maxFontSizeMultiplier={MAX_TEXT_SCALE}
       {...rest}
       style={[
         VARIANTS[variant],

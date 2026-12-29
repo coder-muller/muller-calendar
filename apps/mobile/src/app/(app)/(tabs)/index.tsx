@@ -27,6 +27,7 @@ import { EventRow } from "@/features/calendar/event-row"
 import { MonthFold } from "@/features/calendar/month-fold"
 import { usePreference } from "@/lib/preferences"
 import { useNow } from "@/lib/use-now"
+import { useTextScale } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 const monthTitle = new Intl.DateTimeFormat("pt-BR", { month: "long" })
@@ -48,6 +49,7 @@ const MODES = [
 export default function CalendarHome() {
   const { colors } = useTheme()
   const { width } = useWindowDimensions()
+  const textScale = useTextScale()
   const insets = useSafeAreaInsets()
   const now = useNow()
   const todayKey = toDateKey(now)
@@ -110,6 +112,9 @@ export default function CalendarHome() {
           accessibilityRole="header"
           style={styles.flex}
           numberOfLines={1}
+          // The year is what a long month would push out: shrink to keep it.
+          adjustsFontSizeToFit
+          minimumFontScale={0.5}
         >
           {capitalize(monthTitle.format(selected))}
           <Txt variant="largeTitle" tone="muted">
@@ -144,7 +149,7 @@ export default function CalendarHome() {
         panelHeader={
           <View style={styles.panelHeader}>
             <View style={styles.flex}>
-              <Txt variant="headline" numberOfLines={1}>
+              <Txt variant="headline" numberOfLines={textScale > 1.2 ? 2 : 1}>
                 {isToday
                   ? `Hoje, ${label.split(", ")[1] ?? label}`
                   : capitalize(label)}
