@@ -35,7 +35,9 @@ export const queryClient = new QueryClient({
       // Offline: show what is cached, refetch once the network is back.
       networkMode: "offlineFirst",
     },
-    mutations: { retry: false, networkMode: "online" },
+    // "online" would hold a save made without a network until it came back: the
+    // spinner never ends, and the change lands later with nobody looking.
+    mutations: { retry: false, networkMode: "always" },
   },
 })
 
