@@ -1,0 +1,44 @@
+# Walks every screen of the space tab and back (no destructive action).
+appId: sh.muller.calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Calendário"
+    timeout: 20000
+- tapOn: "Espaço"
+- extendedWaitUntil:
+    visible: "Membros.*"
+    timeout: 10000
+- takeScreenshot: space-root
+- tapOn: "Membros.*"
+- extendedWaitUntil:
+    visible: "Teste iOS.*"
+    timeout: 10000
+- takeScreenshot: space-members
+# The header's back button (top left).
+- tapOn:
+    point: 5%, 9%
+- tapOn: "Calendários.*"
+- extendedWaitUntil:
+    visible: "Geral.*"
+    timeout: 10000
+- takeScreenshot: space-calendars
+# The header's back button (top left).
+- tapOn:
+    point: 5%, 9%
+- tapOn: "Ajustes do espaço.*"
+- extendedWaitUntil:
+    visible: "Cores vivas.*"
+    timeout: 10000
+- takeScreenshot: space-settings
+# The header's back button (top left).
+- tapOn:
+    point: 5%, 9%
+- scrollUntilVisible:
+    element: "Teste iOS.*"
+    direction: DOWN
+- tapOn: "Teste iOS.*"
+- extendedWaitUntil:
+    visible: "Alterar senha|Trocar senha|Senha"
+    timeout: 10000
+- takeScreenshot: space-account

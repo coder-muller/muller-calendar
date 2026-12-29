@@ -1,7 +1,7 @@
 import type { RecurrenceRule } from "api/calendar-recurrence"
 import type { CalendarColor } from "api/calendar-shared"
 
-import type { SeriesScope, WireTimes } from "@/lib/calendar/types"
+import type { SeriesScope, WireTimes } from "./types"
 
 /**
  * An event's history as `GET /api/spaces/events/:id/activity` sends it, newest

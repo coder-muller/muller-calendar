@@ -1,10 +1,6 @@
 import type { RecurrenceRule } from "api/calendar-recurrence"
 
-import type {
-  ActivityActor,
-  ActivityChange,
-  ActivityEntry,
-} from "@/lib/calendar/activity"
+import type { ActivityActor, ActivityChange, ActivityEntry } from "./activity"
 import {
   addDays,
   formatTime,
@@ -14,9 +10,9 @@ import {
   parseDateKey,
   startOfDay,
   toDateKey,
-} from "@/lib/calendar/dates"
-import { describeRule } from "@/lib/calendar/recurrence-copy"
-import { parseTimes, type WireTimes } from "@/lib/calendar/types"
+} from "./dates"
+import { describeRule } from "./recurrence-copy"
+import { parseTimes, type WireTimes } from "./types"
 
 /**
  * pt-BR copy for an event's history, pure so it can be tested: who did it,

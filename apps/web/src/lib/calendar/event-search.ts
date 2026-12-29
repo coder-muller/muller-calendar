@@ -1,6 +1,6 @@
 import { foldForSearch } from "api/calendar-shared"
 
-import { isSameDay } from "@/lib/calendar/dates"
+import { isSameDay } from "./dates"
 
 /** A `[start, end)` span of UTF-16 code units of the text it was found in. */
 export type Range = readonly [start: number, end: number]

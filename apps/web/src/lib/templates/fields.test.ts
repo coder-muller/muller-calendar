@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  fillTemplate,
   adjacentRange,
   droppedLines,
   edit,
@@ -418,5 +419,23 @@ describe("finalize", () => {
     expect(state.text.description).toBe("• Ana\n• ")
     expect([...droppedLines(state)]).toEqual([6])
     expect(finalize(state).description).toBe("• Ana")
+  })
+})
+
+describe("fillTemplate", () => {
+  // Bug: a list field filled one item per line (the iOS form) lost the
+  // template's bullets after the first item.
+  test("a list field's lines become items with the template's marker", () => {
+    const state = fillTemplate(
+      templateState({
+        title: "Reunião com {Cliente}",
+        description: "Pauta:\n• {Item}",
+      }),
+      { Cliente: "Acme", Item: "Contrato\nPrazos" }
+    )
+    expect(finalize(state)).toEqual({
+      title: "Reunião com Acme",
+      description: "Pauta:\n• Contrato\n• Prazos",
+    })
   })
 })
