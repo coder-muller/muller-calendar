@@ -79,10 +79,37 @@ function flush() {
   pending = null
 }
 
+/**
+ * A failed refresh belongs to the launch it happened in: the next one starts
+ * from the data and its age, and finds out by itself if the network is back.
+ */
+function withoutFailures(client: PersistedClient): PersistedClient {
+  return {
+    ...client,
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) =>
+        query.state.status === "error"
+          ? {
+              ...query,
+              state: {
+                ...query.state,
+                status: "success",
+                error: null,
+                fetchFailureCount: 0,
+                fetchFailureReason: null,
+              },
+            }
+          : query
+      ),
+    },
+  }
+}
+
 /** The query cache on the encrypted MMKV store, written at most once a second. */
 export const persister: Persister = {
   persistClient(client) {
-    pending = client
+    pending = withoutFailures(client)
     timer ??= setTimeout(flush, WRITE_THROTTLE_MS)
   },
   restoreClient() {

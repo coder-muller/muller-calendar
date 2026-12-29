@@ -32,8 +32,10 @@ export default function AppLayout() {
         maxAge: PERSIST_MAX_AGE_MS,
         buster: userId,
         dehydrateOptions: {
+          // Not only the ones that last succeeded: a refresh that fails keeps
+          // its data, and dropping it here would empty the offline copy.
           shouldDehydrateQuery: (query) =>
-            query.state.status === "success" &&
+            query.state.data !== undefined &&
             PERSISTED_ROOTS.has(String(query.queryKey[0])),
         },
       }}
