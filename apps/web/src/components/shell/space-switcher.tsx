@@ -76,7 +76,7 @@ export function SpaceSwitcher() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível trocar de espaço. Tente novamente."
+          "Não foi possível trocar de espaço. Tente de novo."
         )
       )
     }

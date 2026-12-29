@@ -544,11 +544,9 @@ export function TemplateEditor({
           if (dirtyFields.description) patch.description = input.description
           if (dirtyFields.calendarId) patch.calendarId = input.calendarId
           await update.mutateAsync({ id: template.id, ...patch })
-          toast("Alterações salvas")
         }
       } else {
         await create.mutateAsync(input)
-        toast("Modelo criado")
       }
     } catch (error) {
       if (isApiError(error) && error.code === "TEMPLATE_NAME_TAKEN") {
@@ -569,7 +567,7 @@ export function TemplateEditor({
         toast.error(
           apiErrorMessage(
             error,
-            "Não foi possível salvar o modelo. Tente novamente."
+            "Não foi possível salvar o modelo. Tente de novo."
           )
         )
       }

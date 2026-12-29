@@ -144,7 +144,7 @@ export function MembersPage() {
       toast.error(
         apiErrorMessage(
           error,
-          `Não foi possível remover ${member.name}. Tente novamente.`
+          `Não foi possível remover ${member.name}. Tente de novo.`
         )
       )
     } finally {
@@ -171,7 +171,7 @@ export function MembersPage() {
     }
 
     setConfirmOpen(false)
-    toast(`Você saiu de ${spaceName}.`)
+    toast.success(`Você saiu de ${spaceName}`)
   }
 
   function confirm() {

@@ -330,7 +330,7 @@ function RenameField({
       toast.error(
         apiErrorMessage(
           failure,
-          "Não foi possível renomear o passkey. Tente novamente."
+          "Não foi possível renomear o passkey. Tente de novo."
         )
       )
     }
@@ -390,12 +390,12 @@ function RemovePasskeyDialog({
       await remove.mutateAsync({ id: passkey.id })
       removed.current = true
       onClose()
-      toast.success("Passkey removido.")
+      toast.success("Passkey removido")
     } catch (failure) {
       toast.error(
         apiErrorMessage(
           failure,
-          "Não foi possível remover o passkey. Tente novamente."
+          "Não foi possível remover o passkey. Tente de novo."
         )
       )
     }

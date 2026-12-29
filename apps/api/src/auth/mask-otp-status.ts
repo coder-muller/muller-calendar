@@ -38,5 +38,6 @@ export async function maskOtpStatus(
 
   if (!masked) return response
 
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- @types/bun's Headers is not undici's class
   return new Response(body, { status: 400, headers: response.headers })
 }

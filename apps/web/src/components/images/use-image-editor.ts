@@ -158,7 +158,9 @@ export function useImageEditor({
    */
   const sameScope = useCallback((at: string | null | undefined) => {
     if (latest.current.ops.scope?.() === at) return true
-    toast.error("Você trocou de espaço. Refaça a alteração por lá.")
+    toast.error("Você trocou de espaço", {
+      description: "Refaça a alteração por lá.",
+    })
     return false
   }, [])
 
@@ -167,7 +169,7 @@ export function useImageEditor({
       await latest.current.ops.restore?.(target)
     } catch (failure) {
       toast.error(
-        apiErrorMessage(failure, "Não foi possível desfazer. Tente novamente.")
+        apiErrorMessage(failure, "Não foi possível desfazer. Tente de novo.")
       )
     }
   }, [])
@@ -328,7 +330,7 @@ export function useImageEditor({
       if (!silent) announce(copy.updated, previous, change, at)
     } catch (failure) {
       toast.error(
-        apiErrorMessage(failure, "Não foi possível salvar. Tente novamente.")
+        apiErrorMessage(failure, "Não foi possível salvar. Tente de novo.")
       )
     } finally {
       busyRef.current = false

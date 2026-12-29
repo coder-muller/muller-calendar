@@ -98,7 +98,7 @@ export function useEventActions() {
       }
 
       let undone = false
-      const toastId = toast("Evento duplicado", {
+      const toastId = toast.success("Evento duplicado", {
         action: {
           label: "Desfazer",
           onClick: () => {
@@ -166,7 +166,7 @@ export function useEventActions() {
       const target = calendarsRef.current?.find(
         (calendar) => calendar.id === calendarId
       )
-      toast(target ? `Movido para ${target.name}` : "Evento movido")
+      toast.success(target ? `Movido para ${target.name}` : "Evento movido")
       return true
     },
     [ask, updateEvent]
@@ -181,7 +181,7 @@ export function useEventActions() {
       toast.error("Não foi possível copiar o link.")
       return false
     }
-    toast("Link copiado")
+    toast.success("Link copiado")
     return true
   }, [])
 

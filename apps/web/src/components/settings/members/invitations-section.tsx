@@ -76,7 +76,7 @@ export function InvitationsSection({
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível cancelar o convite. Tente novamente."
+          "Não foi possível cancelar o convite. Tente de novo."
         )
       )
     } finally {
@@ -191,7 +191,7 @@ function InvitationRow({
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível reenviar o convite. Tente novamente."
+          "Não foi possível reenviar o convite. Tente de novo."
         )
       )
       return

@@ -34,7 +34,7 @@ export function AddPasskeyDialog({
         label: "Criar passkey",
         run: async () => {
           const created = await add.mutateAsync(undefined)
-          if (created) toast.success("Passkey adicionado.")
+          if (created) toast.success("Passkey adicionado")
           return created
         },
       }}

@@ -90,10 +90,10 @@ export function useDeleteRunner({
         : null
 
     if (!undo) {
-      toast(DELETED[scope ?? "all"])
+      toast.success(DELETED[scope ?? "all"])
     } else {
       let undone = false
-      const toastId = toast("Evento excluído", {
+      const toastId = toast.success("Evento excluído", {
         action: {
           label: "Desfazer",
           onClick: () => {

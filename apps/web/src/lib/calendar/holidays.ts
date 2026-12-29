@@ -67,7 +67,7 @@ export function useUpdateHolidaySettings() {
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível salvar os feriados. Tente novamente."
+          "Não foi possível salvar os feriados. Tente de novo."
         )
       )
     },

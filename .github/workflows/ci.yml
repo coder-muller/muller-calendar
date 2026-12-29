@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  BUN_VERSION: 1.3.5
+  BUN_VERSION: 1.5.0
 
 jobs:
   # format, lint and knip share one job (each is a few seconds) and all three

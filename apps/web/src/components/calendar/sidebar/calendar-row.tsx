@@ -146,7 +146,7 @@ export function CalendarRow({
       toast.error(
         apiErrorMessage(
           error,
-          "Não foi possível renomear o calendário. Tente novamente."
+          "Não foi possível renomear o calendário. Tente de novo."
         )
       )
     } finally {
@@ -180,7 +180,7 @@ export function CalendarRow({
       await update.mutateAsync({ id: calendar.id, color: next })
     } catch (error) {
       toast.error(
-        apiErrorMessage(error, "Não foi possível mudar a cor. Tente novamente.")
+        apiErrorMessage(error, "Não foi possível mudar a cor. Tente de novo.")
       )
     } finally {
       setShown((current) =>

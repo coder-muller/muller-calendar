@@ -77,9 +77,10 @@ function PasswordForm({ close }: { close: () => void }) {
       await change.mutateAsync(values)
       close()
       toast.success(
+        "Senha alterada",
         values.revokeOtherSessions
-          ? "Senha alterada. Os outros dispositivos foram desconectados."
-          : "Senha alterada."
+          ? { description: "Os outros dispositivos foram desconectados." }
+          : undefined
       )
     } catch (failure) {
       const code = isApiError(failure) ? failure.code : ""

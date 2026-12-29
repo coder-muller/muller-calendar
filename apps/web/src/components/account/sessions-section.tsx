@@ -46,12 +46,12 @@ export function SessionsSection() {
       await revokeOthers.mutateAsync()
       setConfirmOpen(false)
       headingRef.current?.focus()
-      toast.success("Outras sessões encerradas.")
+      toast.success("Outras sessões encerradas")
     } catch (failure) {
       toast.error(
         apiErrorMessage(
           failure,
-          "Não foi possível encerrar as sessões. Tente novamente."
+          "Não foi possível encerrar as sessões. Tente de novo."
         )
       )
     }
@@ -191,12 +191,12 @@ function SessionList({ sessions }: { sessions: SessionRow[] }) {
     try {
       await revoke.mutateAsync({ token: session.token })
       neighbour?.focus()
-      toast.success("Sessão encerrada.")
+      toast.success("Sessão encerrada")
     } catch (failure) {
       toast.error(
         apiErrorMessage(
           failure,
-          "Não foi possível encerrar a sessão. Tente novamente."
+          "Não foi possível encerrar a sessão. Tente de novo."
         )
       )
     } finally {
