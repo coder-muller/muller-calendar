@@ -24,6 +24,7 @@ import {
 import { eventsByDay } from "@/features/calendar/by-day"
 import { DayHours } from "@/features/calendar/day-hours"
 import { EventRow } from "@/features/calendar/event-row"
+import { outdatedLabel } from "@/features/calendar/freshness"
 import { MonthFold } from "@/features/calendar/month-fold"
 import { usePreference } from "@/lib/preferences"
 import { useNow } from "@/lib/use-now"
@@ -90,6 +91,8 @@ export default function CalendarHome() {
     [byDay, colorOf]
   )
 
+  const { freshness } = events
+  const isMissing = freshness.kind === "missing"
   const dayEvents = byDay.get(toDateKey(selected)) ?? []
   const isToday = isSameDay(selected, today)
   const label = dayTitle.format(selected)
@@ -155,12 +158,19 @@ export default function CalendarHome() {
                   : capitalize(label)}
               </Txt>
               <Txt variant="footnote" tone="muted">
-                {events.isPending && dayEvents.length === 0
-                  ? "Carregando…"
-                  : dayEvents.length === 0
-                    ? "Nada marcado"
-                    : `${dayEvents.length} ${dayEvents.length === 1 ? "evento" : "eventos"}`}
+                {isMissing
+                  ? "Não foi possível carregar"
+                  : events.isPending && dayEvents.length === 0
+                    ? "Carregando…"
+                    : dayEvents.length === 0
+                      ? "Nada marcado"
+                      : `${dayEvents.length} ${dayEvents.length === 1 ? "evento" : "eventos"}`}
               </Txt>
+              {freshness.kind === "outdated" ? (
+                <Txt variant="footnote" tone="muted">
+                  {outdatedLabel(freshness.since, now)}
+                </Txt>
+              ) : null}
             </View>
             <Segmented options={MODES} value={mode} onChange={setMode} />
           </View>
@@ -197,11 +207,21 @@ export default function CalendarHome() {
               {dayEvents.length === 0 && !events.isPending ? (
                 <View style={styles.empty}>
                   <Txt variant="subhead" tone="muted">
-                    {isToday
-                      ? "Seu dia está livre."
-                      : "Nenhum evento neste dia."}
+                    {isMissing
+                      ? "Os eventos deste período não carregaram. Confira a sua conexão."
+                      : isToday
+                        ? "Seu dia está livre."
+                        : "Nenhum evento neste dia."}
                   </Txt>
-                  {canCreate ? (
+                  {isMissing ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => void events.refetch()}
+                    >
+                      Tentar de novo
+                    </Button>
+                  ) : canCreate ? (
                     <Button size="sm" variant="secondary" onPress={newEvent}>
                       Criar evento
                     </Button>
