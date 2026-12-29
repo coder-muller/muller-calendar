@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react"
 import {
   ActionSheetIOS,
   ActivityIndicator,
+  Alert,
+  Keyboard,
   Pressable,
   StyleSheet,
   TextInput,
@@ -143,7 +145,6 @@ function EventForm({
   const offerTemplates =
     !editing && !duplicate && (templates.data?.length ?? 0) > 0
   const pending = create.isPending || update.isPending
-  const failure = create.error ?? update.error
 
   const calendar = (calendars.data ?? []).find(
     (c) => c.id === values.calendarId
@@ -229,7 +230,9 @@ function EventForm({
     setErrors(found)
     if (Object.keys(found).length) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
+      // The other messages sit further down, where the keyboard would cover them.
       if (found.title) titleInput.current?.focus()
+      else Keyboard.dismiss()
       return
     }
 
@@ -252,11 +255,14 @@ function EventForm({
       }
       update.mutate(
         { event: source, values: input, scope },
-        { onSuccess: () => done("Evento salvo") }
+        { onSuccess: () => done("Evento salvo"), onError: showSaveError }
       )
       return
     }
-    create.mutate(input, { onSuccess: () => done("Evento criado") })
+    create.mutate(input, {
+      onSuccess: () => done("Evento criado"),
+      onError: showSaveError,
+    })
   }
 
   const lastDay = values.allDay ? addDays(values.end, -1) : values.end
@@ -542,22 +548,20 @@ function EventForm({
             />
           </ListSection>
         )}
-
-        {failure ? (
-          <Txt
-            variant="footnote"
-            tone="destructive"
-            accessibilityRole="alert"
-            style={styles.failure}
-          >
-            {errorMessage(
-              failure,
-              "Não foi possível salvar o evento. Tente novamente."
-            )}
-          </Txt>
-        ) : null}
       </KeyboardAwareScrollView>
     </>
+  )
+}
+
+/**
+ * A system alert: a message in the form can be scrolled away or sit behind the
+ * keyboard, and the save would look like a button that does nothing.
+ */
+function showSaveError(error: Error) {
+  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
+  Alert.alert(
+    "O evento não foi salvo",
+    errorMessage(error, "Tente novamente. O que você preencheu continua aqui.")
   )
 }
 
@@ -608,7 +612,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   description: { minHeight: 120, textAlignVertical: "top" },
-  failure: { paddingHorizontal: 16 },
   hidden: { display: "none" },
   // A template field: its name above what is typed, so a filled one still says what it is.
   fieldRow: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 2 },
