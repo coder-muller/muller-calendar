@@ -6,6 +6,7 @@ import { addDays, formatTime, startOfDay } from "web/calendar/dates"
 
 import { Txt } from "@/components/txt"
 import { radius } from "@/theme/tokens"
+import { useTextScale } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 import type { EventColor, VisibleEvent } from "./api"
@@ -35,6 +36,7 @@ export const EventRow = memo(function EventRow({
   color: EventColor
 }) {
   const { colors } = useTheme()
+  const textScale = useTextScale()
   const times = timesOn(event, day)
   const hasCall = event.links.length > 0
 
@@ -52,7 +54,7 @@ export const EventRow = memo(function EventRow({
         times.bottom ? ` a ${times.bottom}` : ""
       }, ${event.calendar.name}`}
     >
-      <View style={styles.times}>
+      <View style={[styles.times, { width: Math.round(58 * textScale) }]}>
         <Txt variant="number" numberOfLines={1}>
           {times.top}
         </Txt>
@@ -107,7 +109,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderCurve: "continuous",
   },
-  times: { width: 58, alignItems: "flex-end", paddingTop: 1 },
+  times: { alignItems: "flex-end", paddingTop: 1 },
   rule: { width: 3, borderRadius: 1.5 },
   body: { flex: 1, gap: 2 },
   meta: { flexDirection: "row", alignItems: "center", gap: 6 },

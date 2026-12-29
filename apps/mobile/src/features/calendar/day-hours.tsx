@@ -21,11 +21,14 @@ import { DraggableBlock } from "./draggable-block"
 import { HOUR_HEIGHT } from "./grid"
 import { useMoveEvent } from "./move-event"
 import { fonts, radius } from "@/theme/tokens"
+import { useTextScale } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 import type { EventColor, VisibleEvent } from "./api"
 
-const GUTTER = 52
+/** The column of the times: 44 for the text, which grows, and 8 of air. */
+const gutterFor = (textScale: number) => Math.round(44 * textScale) + 8
+const NOW_HEIGHT = 18
 const MIN_BLOCK_MINUTES = 30
 
 /**
@@ -52,6 +55,9 @@ export const DayHours = memo(function DayHours({
   onScroll?: ReturnType<typeof useAnimatedScrollHandler>
 }) {
   const { colors } = useTheme()
+  const textScale = useTextScale()
+  const gutter = gutterFor(textScale)
+  const nowHeight = Math.round(NOW_HEIGHT * textScale)
   const clock = useNow()
   const move = useMoveEvent()
   const [dragging, setDragging] = useState(false)
@@ -63,7 +69,7 @@ export const DayHours = memo(function DayHours({
     () => layoutDay(timed, day, { minMinutes: MIN_BLOCK_MINUTES }),
     [timed, day]
   )
-  const columnWidth = width - GUTTER - 12
+  const columnWidth = width - gutter - 12
   // Opens an hour before now (today) or at the first event, else at 07:00.
   const firstMinutes = isToday ? now - 60 : (placements[0]?.top ?? 7 * 60) - 30
   const initialY = Math.max(0, (firstMinutes / 60) * HOUR_HEIGHT)
@@ -84,7 +90,12 @@ export const DayHours = memo(function DayHours({
   return (
     <View style={styles.flex}>
       {lanes.length > 0 ? (
-        <View style={[styles.lanes, { borderBottomColor: colors.border }]}>
+        <View
+          style={[
+            styles.lanes,
+            { paddingLeft: gutter, borderBottomColor: colors.border },
+          ]}
+        >
           {lanes.map((event) => {
             const color = colorOf(event)
             return (
@@ -141,13 +152,20 @@ export const DayHours = memo(function DayHours({
                   variant="caption"
                   tone="muted"
                   tabular
-                  style={styles.hourLabel}
+                  numberOfLines={1}
+                  style={[
+                    styles.hourLabel,
+                    { top: -8 * textScale, width: gutter - 8 },
+                  ]}
                 >
                   {formatHourLabel(hour)}
                 </Txt>
               ) : null}
               <View
-                style={[styles.hourLine, { backgroundColor: colors.border }]}
+                style={[
+                  styles.hourLine,
+                  { left: gutter, backgroundColor: colors.border },
+                ]}
               />
             </View>
           ))}
@@ -157,7 +175,7 @@ export const DayHours = memo(function DayHours({
               event={p.item}
               color={colorOf(p.item)}
               top={(p.top / 60) * HOUR_HEIGHT + 1}
-              left={GUTTER + (columnWidth * p.column) / p.columns}
+              left={gutter + (columnWidth * p.column) / p.columns}
               width={(columnWidth * p.span) / p.columns - 2}
               height={(p.height / 60) * HOUR_HEIGHT - 2}
               onDragging={setDragging}
@@ -166,11 +184,28 @@ export const DayHours = memo(function DayHours({
           ))}
           {isToday ? (
             <View
-              style={[styles.now, { top: (now / 60) * HOUR_HEIGHT }]}
+              style={[
+                styles.now,
+                {
+                  top: (now / 60) * HOUR_HEIGHT,
+                  height: nowHeight,
+                  marginTop: -nowHeight / 2,
+                },
+              ]}
               pointerEvents="none"
             >
-              <View style={[styles.nowChip, { backgroundColor: colors.now }]}>
-                <Txt variant="caption" tabular style={styles.nowText}>
+              <View
+                style={[
+                  styles.nowChip,
+                  { width: gutter - 4, backgroundColor: colors.now },
+                ]}
+              >
+                <Txt
+                  variant="caption"
+                  tabular
+                  numberOfLines={1}
+                  style={styles.nowText}
+                >
                   {formatTime(clock)}
                 </Txt>
               </View>
@@ -189,7 +224,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
-    paddingLeft: GUTTER,
     paddingRight: 12,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -209,15 +243,12 @@ const styles = StyleSheet.create({
   hourRow: { position: "absolute", left: 0, right: 0, height: HOUR_HEIGHT },
   hourLabel: {
     position: "absolute",
-    top: -8,
     left: 0,
-    width: GUTTER - 8,
     textAlign: "right",
   },
   hourLine: {
     position: "absolute",
     top: 0,
-    left: GUTTER,
     right: 0,
     height: StyleSheet.hairlineWidth,
   },
@@ -234,13 +265,10 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    height: 18,
-    marginTop: -9,
     flexDirection: "row",
     alignItems: "center",
   },
   nowChip: {
-    width: GUTTER - 4,
     marginLeft: 2,
     borderRadius: 4,
     alignItems: "center",

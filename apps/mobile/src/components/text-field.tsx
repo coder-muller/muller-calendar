@@ -9,6 +9,7 @@ import {
 
 import { Txt } from "@/components/txt"
 import { fonts, radius } from "@/theme/tokens"
+import { MAX_TEXT_SCALE } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 type Props = TextInputProps & {
@@ -49,7 +50,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(
           placeholderTextColor={colors.ring}
           selectionColor={colors.foreground}
           cursorColor={colors.foreground}
-          maxFontSizeMultiplier={1.6}
+          maxFontSizeMultiplier={MAX_TEXT_SCALE}
           onFocus={(event) => {
             setFocused(true)
             onFocus?.(event)

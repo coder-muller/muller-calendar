@@ -34,6 +34,7 @@ import {
 
 import { Txt } from "@/components/txt"
 import { radius } from "@/theme/tokens"
+import { useTextScale } from "@/theme/use-text-scale"
 import { useTheme } from "@/theme/use-theme"
 
 const ROW = 52
@@ -199,6 +200,7 @@ export function MonthFold({
   const { colors } = useTheme()
   const { width } = useWindowDimensions()
   const reduced = useReducedMotion()
+  const weekdayRow = Math.round(WEEKDAY_ROW * useTextScale())
   const [height, setHeight] = useState(0)
 
   const month = startOfMonth(selected)
@@ -374,7 +376,10 @@ export function MonthFold({
       style={styles.flex}
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
     >
-      <View style={styles.weekdays} accessible={false}>
+      <View
+        style={[styles.weekdays, { height: weekdayRow }]}
+        accessible={false}
+      >
         {WEEKDAYS.map((letter, i) => (
           <Txt
             key={WEEKDAY_NAMES[i]}
@@ -411,8 +416,8 @@ export function MonthFold({
         style={[
           styles.panel,
           {
-            top: ROW * ROWS + WEEKDAY_ROW,
-            height: Math.max(0, height - ROW - WEEKDAY_ROW),
+            top: ROW * ROWS + weekdayRow,
+            height: Math.max(0, height - ROW - weekdayRow),
             backgroundColor: colors.card,
             borderColor: colors.border,
           },
@@ -435,7 +440,7 @@ const WEEKDAY_ROW = 22
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  weekdays: { flexDirection: "row", paddingHorizontal: 8, height: WEEKDAY_ROW },
+  weekdays: { flexDirection: "row", paddingHorizontal: 8 },
   weekday: { flex: 1, textAlign: "center" },
   gridClip: { height: ROW * ROWS, overflow: "hidden" },
   row: { flexDirection: "row", height: ROW, paddingHorizontal: 8 },
