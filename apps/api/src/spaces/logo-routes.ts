@@ -41,7 +41,7 @@ function logoStore(
   return {
     slot: "logo",
     ownerId: organizationId,
-    write: (value) =>
+    write: (value, settle) =>
       getDb().transaction(async (tx) => {
         const [current] = await tx
           .select({ name: organizations.name, logo: organizations.logo })
@@ -64,17 +64,17 @@ function logoStore(
             details: { changes },
           })
         }
-        return current.logo
+        return settle(tx, current.logo)
       }),
   }
 }
 
 /**
- * The space's logo: an upload (signed PUT to R2, then finalize), a DiceBear
+ * The space's logo: an upload (signed PUT, then finalize), a DiceBear
  * seed, or none (the monogram). Needs the permission to edit the space.
  */
 export const logoRoutes = new Hono<SpaceEnv>()
-  .post("/upload-url", jsonBody(uploadUrlBody), async (c) => {
+  .post("/uploads", jsonBody(uploadUrlBody), async (c) => {
     requirePermission(c.var.space, { organization: ["update"] })
     const { contentType, size } = c.req.valid("json")
     return c.json(

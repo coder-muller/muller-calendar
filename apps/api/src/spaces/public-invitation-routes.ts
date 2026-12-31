@@ -4,8 +4,8 @@ import { Hono } from "hono"
 import { auth } from "../auth/server"
 import { getDb } from "../db"
 import { invitations, organizations, users } from "../db/schema"
-import { parseImageUrl } from "../images/policy"
-import { signedImageUrl } from "../images/service"
+import { linkObjects } from "../images/objects"
+import { buildImageKey, parseImageUrl } from "../images/policy"
 import { maskEmail } from "./invitations"
 import { presetOrBasic, type AccessPresetKey } from "./shared"
 
@@ -100,7 +100,10 @@ export const publicInvitationRoutes = new Hono().get("/:id", async (c) => {
   // The visitor holds no session, so an uploaded logo is a signed URL (the
   // invitation id is the proof); DiceBear and legacy values stay as they are.
   const upload = parseImageUrl(row.spaceLogo)
-  const logo = upload ? (await signedImageUrl(upload)).url : row.spaceLogo
+  const uploadKey = upload && buildImageKey(upload)
+  const logo = uploadKey
+    ? ((await linkObjects([uploadKey])).get(uploadKey) ?? null)
+    : row.spaceLogo
 
   const preview: InvitationPreview = {
     status,

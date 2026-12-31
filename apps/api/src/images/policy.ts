@@ -15,13 +15,8 @@ const SLOTS = {
 
 const SLOT_NAMES: ImageSlot[] = ["avatar", "logo"]
 
-/** One signing date per window keeps the redirect target (and its cache) stable. */
-const SIGNING_WINDOW_SECONDS = 6 * 24 * 60 * 60
-/** R2 allows 7 days at most. */
-export const URL_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60
-/** Margin so a cached redirect never outlives the signature. */
-const REDIRECT_MARGIN_SECONDS = 60 * 60
-export const OBJECT_CACHE_CONTROL = "private, max-age=31536000, immutable"
+/** The bytes of a key never change; who may see them does. */
+export const IMAGE_CACHE_CONTROL = "private, max-age=604800, immutable"
 
 const TMP_PREFIX = "tmp/"
 const OWNER_ID = "[a-zA-Z0-9_-]{1,128}"
@@ -123,15 +118,6 @@ export function userPrefixes(userId: string) {
 /** Everything a space owns (cleared on space deletion), final and tmp. */
 export function spacePrefixes(spaceId: string) {
   return [`spaces/${spaceId}/`, `${TMP_PREFIX}spaces/${spaceId}/`]
-}
-
-/** Signing date of the current window and how long a redirect may be cached. */
-export function signingWindow(now = Date.now()) {
-  const windowMs = SIGNING_WINDOW_SECONDS * 1000
-  const signingMs = Math.floor(now / windowMs) * windowMs
-  const expiresMs = signingMs + URL_EXPIRES_IN_SECONDS * 1000
-  const seconds = Math.floor((expiresMs - now) / 1000 - REDIRECT_MARGIN_SECONDS)
-  return { signingDate: new Date(signingMs), maxAge: Math.max(0, seconds) }
 }
 
 /** The first bytes of a WebP ("RIFF"...."WEBP") or JPEG (FF D8 FF) file. */
