@@ -8,51 +8,47 @@ import {
   contentTypeForExtension,
   hasImageSignature,
   newTmpKey,
-  OBJECT_CACHE_CONTROL,
   parseImageUrl,
   parseTmpKey,
-  signingWindow,
   tmpKeyFor,
-  URL_EXPIRES_IN_SECONDS,
   type ImageSlot,
-  type ParsedImage,
 } from "./policy"
 import {
-  copyObject,
-  createPresignedGetUrl,
-  createPresignedPutUrl,
-  deleteObject,
+  bringOver,
+  createUploadTicket,
+  fileIdOf,
   headObject,
-  readObjectHead,
+  keepObject,
+  moveObject,
+  readObject,
+  type Executor,
 } from "./objects"
+import { deleteOldObjects } from "./r2"
 import { IMAGE_MAX_BYTES, type ImageContentType } from "./shared"
 
 /** Upload URLs per user and slot per hour: far past honest use. */
 const UPLOAD_URLS_PER_HOUR = 30
 
+/** Enough for the WebP and JPEG signatures. */
+const SIGNATURE_BYTES = 16
+
 /**
  * Whose image it is and how to write it. `write` runs the row update (and
- * any audit entry) in one transaction holding a lock on the row, and returns
- * the value it replaced.
+ * any audit entry) in one transaction holding a lock on the row, and ends it
+ * with `settle`, given the value it replaced: the files change keys with the
+ * row or not at all.
  */
 export type ImageStore = {
   slot: ImageSlot
   ownerId: string
-  write: (value: string | null) => Promise<string | null>
+  write: <T>(
+    value: string | null,
+    settle: (tx: Executor, previous: string | null) => Promise<T>
+  ) => Promise<T>
 }
 
-/** A signed GET for a stored image, stable inside one signing window. */
-export async function signedImageUrl(image: ParsedImage) {
-  const { signingDate, maxAge } = signingWindow()
-  const url = await createPresignedGetUrl({
-    key: buildImageKey(image),
-    signingDate,
-    expiresIn: URL_EXPIRES_IN_SECONDS,
-  })
-  return { url, maxAge }
-}
-
-function storageFailed(): never {
+export function storageFailed(error: unknown): never {
+  console.error("[images] the storage failed", error)
   throw new ApiError(
     502,
     "IMAGE_STORAGE_FAILED",
@@ -60,14 +56,8 @@ function storageFailed(): never {
   )
 }
 
-/** Best effort: whatever is left behind is cleaned by the lifecycle rule. */
-async function tryDelete(key: string) {
-  try {
-    await deleteObject(key)
-  } catch (error) {
-    console.error("[images] could not delete an object", error)
-  }
-}
+const notUploaded = () =>
+  new ApiError(404, "IMAGE_NOT_FOUND", "The file was not uploaded")
 
 export async function createUploadUrl(input: {
   userId: string
@@ -104,60 +94,79 @@ export async function createUploadUrl(input: {
   })
 
   const key = newTmpKey(input)
-  try {
-    const url = await createPresignedPutUrl({
-      key,
-      contentType: input.contentType,
-      contentLength: input.size,
-    })
-    return { url, key }
-  } catch (error) {
-    console.error("[images] could not sign an upload", error)
-    return storageFailed()
-  }
+  const ticket = await createUploadTicket({
+    key,
+    contentType: input.contentType,
+    contentLength: input.size,
+  }).catch(storageFailed)
+  return { ...ticket, key }
 }
 
 /**
- * Moves the replaced upload back to `tmp/`: the lifecycle rule removes it
- * after a day, and until then finalizing that tmp key undoes the change.
- * Null when there is nothing of ours to move (DiceBear, legacy URL, null).
+ * Writes the value and, with it, gives the upload its final key and the
+ * replaced one its tmp key back: for a day, finalizing that key undoes the
+ * change. Answers it, or null when there is nothing of ours to put back
+ * (DiceBear, legacy URL, null).
  */
-async function moveToTmp(
+async function change(
   store: ImageStore,
-  previous: string | null,
-  value: string | null
+  value: string | null,
+  place?: (tx: Executor) => Promise<void>
 ) {
-  const image = parseImageUrl(previous)
-  if (
-    !image ||
-    previous === value ||
-    image.slot !== store.slot ||
-    image.ownerId !== store.ownerId
-  ) {
-    return null
-  }
+  const replaced = await store.write(value, async (tx, previous) => {
+    await place?.(tx)
+    const image = parseImageUrl(previous)
+    if (
+      !image ||
+      previous === value ||
+      image.slot !== store.slot ||
+      image.ownerId !== store.ownerId
+    ) {
+      return null
+    }
+    const key = buildImageKey(image)
+    const tmpKey = tmpKeyFor(image)
+    return { key, tmpKey, isMoved: await moveObject(tx, key, tmpKey) }
+  })
+  if (!replaced) return null
 
-  const finalKey = buildImageKey(image)
-  const tmpKey = tmpKeyFor(image)
+  const { key, tmpKey } = replaced
+  let canUndo = replaced.isMoved
   try {
-    await copyObject(finalKey, tmpKey)
-    await deleteObject(finalKey)
-    return tmpKey
+    canUndo ||= (await bringOver(key, tmpKey)) !== null
+    // A copied image is in the old bucket too, and must leave both.
+    await deleteOldObjects(key)
   } catch (error) {
-    console.error("[images] could not move an image to tmp", error)
-    return null
+    console.error("[images] could not clear the old bucket", error)
   }
+  return canUndo ? tmpKey : null
 }
 
 /** Dice and removal: writes a value that needs no upload. */
 export async function replaceValue(store: ImageStore, value: string | null) {
-  const previous = await store.write(value)
-  return { previousKey: await moveToTmp(store, previous, value) }
+  return { previousKey: await change(store, value) }
+}
+
+/** Refuses what is not an image of the announced type; it goes by itself. */
+async function checkUpload(tmpKey: string, extension: "webp" | "jpg") {
+  const object = await headObject(tmpKey).catch(storageFailed)
+  if (!object) throw notUploaded()
+  if (object.contentLength > IMAGE_MAX_BYTES) {
+    throw new ApiError(400, "IMAGE_TOO_LARGE", "The image is over 1 MB")
+  }
+  if (object.contentType !== contentTypeForExtension(extension)) {
+    throw new ApiError(400, "IMAGE_TYPE", "Only WebP and JPEG are accepted")
+  }
+  const head = await readObject(tmpKey, SIGNATURE_BYTES).catch(storageFailed)
+  if (!head) throw notUploaded()
+  if (!hasImageSignature(head, extension)) {
+    throw new ApiError(400, "IMAGE_INVALID", "The file is not a valid image")
+  }
 }
 
 /**
- * Checks an uploaded (or restorable tmp) object, promotes it to its final
- * key and points the row at it.
+ * Checks an uploaded (or restorable tmp) object, makes it permanent and points
+ * the row at it. Repeating it after a lost answer changes nothing.
  */
 export async function finalizeUpload(store: ImageStore, tmpKey: string) {
   const parsed = parseTmpKey(tmpKey, store.slot, store.ownerId)
@@ -165,59 +174,16 @@ export async function finalizeUpload(store: ImageStore, tmpKey: string) {
     throw new ApiError(400, "IMAGE_INVALID", "Not an upload of yours")
   }
 
-  const object = await headObject(tmpKey).catch((error: unknown) => {
-    console.error("[images] could not read an object", error)
-    return storageFailed()
-  })
-  if (!object) {
-    throw new ApiError(404, "IMAGE_NOT_FOUND", "The file was not uploaded")
-  }
-
-  const reject = async (code: string, message: string) => {
-    await tryDelete(tmpKey)
-    return new ApiError(400, code, message)
-  }
-
-  if (object.contentLength <= 0) {
-    throw await reject("IMAGE_INVALID", "The file is empty")
-  }
-  if (object.contentLength > IMAGE_MAX_BYTES) {
-    throw await reject("IMAGE_TOO_LARGE", "The image is over 1 MB")
-  }
-  const contentType = contentTypeForExtension(parsed.extension)
-  if (object.contentType !== contentType) {
-    throw await reject("IMAGE_TYPE", "Only WebP and JPEG are accepted")
-  }
-
-  const head = await readObjectHead(tmpKey).catch((error: unknown) => {
-    console.error("[images] could not read an object", error)
-    return storageFailed()
-  })
-  if (!hasImageSignature(head, parsed.extension)) {
-    throw await reject("IMAGE_INVALID", "The file is not a valid image")
-  }
-
   const finalKey = buildImageKey(parsed)
-  try {
-    await copyObject(tmpKey, finalKey, {
-      contentType,
-      cacheControl: OBJECT_CACHE_CONTROL,
-    })
-  } catch (error) {
-    console.error("[images] could not promote an image", error)
-    return storageFailed()
+  const isSaved = (await fileIdOf(finalKey)) !== null
+  if (!isSaved) {
+    await checkUpload(tmpKey, parsed.extension)
+    if (!(await keepObject(tmpKey).catch(storageFailed))) throw notUploaded()
   }
 
   const image = buildImageUrl(parsed)
-  let previous: string | null
-  try {
-    previous = await store.write(image)
-  } catch (error) {
-    // The row never pointed at the copy, so nothing references it.
-    await tryDelete(finalKey)
-    throw error
-  }
-
-  await tryDelete(tmpKey)
-  return { image, previousKey: await moveToTmp(store, previous, image) }
+  const previousKey = await change(store, image, async (tx) => {
+    if (!(await moveObject(tx, tmpKey, finalKey))) throw notUploaded()
+  })
+  return { image, previousKey }
 }

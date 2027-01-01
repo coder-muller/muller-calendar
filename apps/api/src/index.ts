@@ -3,7 +3,7 @@ import { join, resolve } from "node:path"
 
 import { getEnv } from "./env"
 import { startRealtimeListener } from "./realtime/listener"
-import { r2Origin } from "./images/r2"
+import { startImageSweep } from "./images/sweep"
 import { createServer } from "./server"
 
 // Fail at boot, not on the first sign-up, when the environment is wrong
@@ -26,11 +26,9 @@ if (webDist && !existsSync(join(webDist, "index.html"))) {
 // One dedicated LISTEN connection per process fans every change out to the
 // streams this process holds, whichever process served the mutation.
 startRealtimeListener()
+startImageSweep()
 
 export default {
   port,
-  fetch: createServer({
-    webDist,
-    uploadOrigin: r2Origin(env.R2_ACCOUNT_ID),
-  }).fetch,
+  fetch: createServer({ webDist }).fetch,
 }

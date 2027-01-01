@@ -29,7 +29,7 @@ No `.env`, preencha:
 
 - `DATABASE_URL`: um banco vazio, que você cria com `createdb calendar`
 - `BETTER_AUTH_SECRET`: gere com `openssl rand -base64 32`
-- `R2_*`: credenciais do Cloudflare R2, usado nas fotos e logos. Se não for testar upload, qualquer valor serve, só não pode ficar vazio.
+- `MULLER_UPLOAD_KEY`: chave de um bucket privado do [Müller Upload](https://upload.muller.sh), usado nas fotos e logos. Se não for testar upload, qualquer valor serve, só não pode ficar vazio.
 
 Depois:
 
